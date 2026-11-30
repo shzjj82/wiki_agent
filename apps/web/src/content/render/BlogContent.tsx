@@ -32,6 +32,24 @@ function listItems(data: Record<string, unknown>): string[] {
   });
 }
 
+type MindMapViewNode = { text?: string; topic?: string; children?: MindMapViewNode[] };
+
+function MindMapItem({ node }: { node: MindMapViewNode }) {
+  const children = Array.isArray(node.children) ? node.children : [];
+  return (
+    <li>
+      {String(node.topic ?? node.text ?? "")}
+      {children.length ? (
+        <ul>
+          {children.map((child, index) => (
+            <MindMapItem key={index} node={child} />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 function BlockView({ block }: { block: EditorJsBlock }) {
   const { type, data } = block;
 
@@ -146,6 +164,18 @@ function BlockView({ block }: { block: EditorJsBlock }) {
         </span>
         <span className="block-page-link-title">{title}</span>
       </Link>
+    );
+  }
+
+  if (type === "mindmap") {
+    const root = (data.nodeData ?? data.root) as { text?: string; topic?: string; children?: unknown } | undefined;
+    if (!root) {
+      return null;
+    }
+    return (
+      <ul className="block-list block-mindmap">
+        <MindMapItem node={root} />
+      </ul>
     );
   }
 

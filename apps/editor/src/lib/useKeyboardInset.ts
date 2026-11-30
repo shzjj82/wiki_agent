@@ -188,7 +188,7 @@ function liftOverlay(node: Node, rect: DOMRect, visibleBottom: number) {
 /** 代码块自己管换行和光标，不走页面级的「把光标抬到键盘上方」 */
 function inCodeBlock(node: Node): boolean {
   const el = node instanceof Element ? node : node.parentElement;
-  return Boolean(el?.closest(".cdx-code"));
+  return Boolean(el?.closest(".cdx-code, .cdx-mindmap"));
 }
 
 export function revealCaret(): void {

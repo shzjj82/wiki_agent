@@ -43,7 +43,7 @@ function repairEditable(target: EventTarget | null) {
     return;
   }
   const editable = target.closest<HTMLElement>("[contenteditable='true']");
-  if (!editable || editable.closest(".tc-table, .cdx-quote__caption")) {
+  if (!editable || editable.closest(".tc-table, .cdx-quote__caption, .cdx-mindmap")) {
     return;
   }
   const offset = caretOffset(editable);
@@ -132,14 +132,18 @@ export function bindEditingGuards(holder: HTMLElement, editor: EditorJS): () => 
       documentSelected = false;
       return;
     }
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".cdx-mindmap")) {
+      documentSelected = false;
+      return;
+    }
     if (event.key === "Enter" && swallowEnter(event)) {
       event.preventDefault();
       event.stopPropagation();
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a" && !swallowEnter(event)) {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("input, textarea, .tc-table, .cdx-quote__caption")) {
+      if (target?.closest("input, textarea, .tc-table, .cdx-quote__caption, .cdx-mindmap")) {
         return;
       }
       const redactor = holder.querySelector<HTMLElement>(".codex-editor__redactor");

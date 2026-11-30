@@ -50,6 +50,13 @@ function summarizeDocument(document?: EditorJsDocument): string {
     if (block.type === "delimiter") {
       return `${index + 1}. [delimiter]`;
     }
+    if (block.type === "mindmap") {
+      const root = (data.nodeData ?? data.root) as { text?: string; topic?: string; children?: { text?: string; topic?: string }[] } | undefined;
+      const kids = Array.isArray(root?.children)
+        ? root.children.map((child) => String(child.topic ?? child.text ?? "")).filter(Boolean)
+        : [];
+      return `${index + 1}. [mindmap] ${String(root?.topic ?? root?.text ?? "")}${kids.length ? ` → ${kids.join(" / ")}` : ""}`.slice(0, 240);
+    }
     if (block.type === "todo") {
       const lines = (Array.isArray(data.items) ? data.items : [])
         .map((item) => {

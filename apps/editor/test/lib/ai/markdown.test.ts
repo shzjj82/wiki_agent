@@ -58,4 +58,14 @@ describe("markdown import", () => {
     expect(String(blocks[0]?.data.text)).toContain("<strong>期初情况");
     expect(String(blocks[0]?.data.text)).not.toContain("<b>");
   });
+
+  it("turns a mindmap fence into a mind map block", () => {
+    const blocks = markdownToEditorBlocks("```mindmap\n产品\n- 设计\n  - 交互\n```");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.type).toBe("mindmap");
+    const root = blocks[0]?.data.nodeData as { topic?: string; children?: { topic?: string; children?: { topic?: string }[] }[] };
+    expect(root.topic).toBe("产品");
+    expect(root.children?.[0]?.topic).toBe("设计");
+    expect(root.children?.[0]?.children?.[0]?.topic).toBe("交互");
+  });
 });

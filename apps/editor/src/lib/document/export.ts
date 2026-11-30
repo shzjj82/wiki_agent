@@ -22,6 +22,7 @@ import {
 import type { EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
+import { normalizeMindMap, toMindMapNode, type MindMapNode } from "./mindmap";
 import { renderPdf } from "./pdf";
 
 export type ExportFormat = "pdf" | "word";
@@ -301,6 +302,23 @@ function blocksToChildren(doc: EditorJsDocument): FileChild[] {
           children.push(cardLine(String(data.name)));
         }
         break;
+      case "mindmap": {
+        const walk = (node: MindMapNode, depth: number) => {
+          const label = node.text.trim();
+          if (label) {
+            children.push(
+              new Paragraph({
+                spacing: BODY_SPACING,
+                indent: { left: depth * 360 },
+                children: [textRun(depth === 0 ? label : `• ${label}`, depth === 0 ? { bold: true } : {})],
+              }),
+            );
+          }
+          node.children.forEach((child) => walk(child, depth + 1));
+        };
+        walk(toMindMapNode(normalizeMindMap(data, "").nodeData), 0);
+        break;
+      }
       case "todo": {
         const todos =
           (data.items as { text?: string; status?: string; done?: boolean; start?: string; end?: string }[] | undefined) ?? [];
