@@ -14,10 +14,12 @@ use required_update::enforce_required_update;
 use serde::Deserialize;
 use tauri::Manager;
 
+#[cfg(target_os = "macos")]
 const CHECK_UPDATE_MENU_ID: &str = "check-update";
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct NativeMenuLabels {
     check_update: String,
     about: String,
@@ -43,6 +45,7 @@ struct NativeMenuLabels {
     help: String,
 }
 
+#[cfg(target_os = "macos")]
 impl NativeMenuLabels {
     fn zh() -> Self {
         Self {
