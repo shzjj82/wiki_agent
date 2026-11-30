@@ -156,6 +156,7 @@ export function EditorView() {
     reveal,
     editorEpoch,
     openPage,
+    flushDrafts,
     createPage,
     createChildLink,
     writeTodoPage,
@@ -187,6 +188,9 @@ export function EditorView() {
     refreshRemote,
     setEmptyTeamId,
   });
+
+  const flushDraftsRef = useRef(flushDrafts);
+  flushDraftsRef.current = flushDrafts;
 
   useEffect(() => {
     const onPop = () => {
@@ -304,6 +308,7 @@ export function EditorView() {
           setHint(t("attachment.promotedMany", { count: touched.length }));
         }
       })
+      .then(() => flushDraftsRef.current())
       .catch(() => undefined)
       .finally(() => {
         if (alive) setBooted(true);
@@ -332,10 +337,22 @@ export function EditorView() {
             setHint(t("attachment.promotedMany", { count: touched.length }));
           }
         })
+        .then(() => flushDraftsRef.current())
         .catch(() => undefined);
     };
+    const onVisible = () => {
+      if (!document.hidden) {
+        void flushDraftsRef.current();
+      }
+    };
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, [session]);
 
   usePageCommands({

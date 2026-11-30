@@ -48,6 +48,7 @@ export const en: Messages = {
     failedToMovePage: "Failed to move page",
     failedToSave: "Failed to save",
     saved: "Saved",
+    savedLocally: "Saved on this device. It will sync when you're back online.",
     saving: "Saving…",
     importFailed: "Import failed",
     failedToCreatePage: "Failed to create page",

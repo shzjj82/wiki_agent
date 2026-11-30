@@ -46,6 +46,7 @@ export const zh = {
     failedToMovePage: "无法调整层级",
     failedToSave: "保存失败",
     saved: "已保存",
+    savedLocally: "已保存在本机，网络恢复后会提交",
     saving: "保存中…",
     importFailed: "导入失败",
     failedToCreatePage: "新建失败",

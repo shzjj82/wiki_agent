@@ -31,6 +31,8 @@ import { createRemote, listRemote, loadRemote, removeRemote, reparentRemote, sav
 import { canWriteTeam, writeActiveTeamId } from "@/store/teamStore";
 import { promoteAttachment, promoteDocument, saveAttachment, type AttachmentData } from "@/store/fileStore";
 import { mergeDocuments, sameDocument, type ConflictChoice, type MergeResult } from "@/lib/document/merge";
+import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } from "@/lib/document/syncDraft";
+import { draftUser, listDirtyDrafts, readDraft, writeDraft, type PageDraft } from "@/store/draftStore";
 
 type HistoryMode = "push" | "replace" | "none";
 /** 服务端上我们最后见过的那一版，三方合并的 base */
@@ -86,6 +88,10 @@ export function usePageActions({
   const baseRef = useRef<BaseVersion | null>(null);
   /** 保存串行执行，后一次要拿前一次保存后的 base 做比较 */
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  /** 页面已不存在，避免每次回到窗口都再提交一次 */
+  const giveUpRef = useRef(new Set<string>());
+  /** 当前这个编辑器实例是为哪一篇建的。换页后、新编辑器就绪前，不能拿旧实例里的正文来合并。 */
+  const editorPageRef = useRef<string | null>(null);
   const [conflict, setConflict] = useState<SaveConflict | null>(null);
   const conflictRef = useRef<SaveConflict | null>(null);
   const openPageRef = useRef<(id: string, history?: HistoryMode) => Promise<void>>(async () => undefined);
@@ -146,6 +152,10 @@ export function usePageActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, session]);
 
+  useEffect(() => {
+    editorPageRef.current = editorReady ? (pageRef.current?.id ?? null) : null;
+  }, [editorReady, pageRef]);
+
   /** 把远端版本换进编辑器；正在输入时编辑器会重建，光标会丢，所以只在合并或空闲时调用 */
   function showRemote(next: EditorPage, dirty: boolean) {
     draftDirtyRef.current = dirty;
@@ -153,6 +163,52 @@ export function usePageActions({
     setPage(next);
     setEditorEpoch((value) => value + 1);
     patchSidebarNode(next);
+  }
+
+  async function rememberDirty(active: RemoteSession, next: EditorPage) {
+    const user = draftUser(active);
+    const existing = await readDraft(user, next.id).catch(() => null);
+    const base = baseRef.current?.id === next.id ? baseRef.current : null;
+    await writeDraft({
+      user,
+      pageId: next.id,
+      title: next.title,
+      parentId: next.parentId,
+      teamId: next.teamId ?? null,
+      body: next.body,
+      baseUpdatedAt: base?.updatedAt ?? existing?.baseUpdatedAt ?? next.updatedAt,
+      baseBody: base?.body ?? existing?.baseBody ?? next.body,
+      dirty: true,
+      savedAt: new Date().toISOString(),
+    }).catch(() => undefined);
+  }
+
+  async function rememberClean(active: RemoteSession, saved: EditorPage) {
+    await writeDraft({
+      user: draftUser(active),
+      pageId: saved.id,
+      title: saved.title,
+      parentId: saved.parentId,
+      teamId: saved.teamId ?? null,
+      body: saved.body,
+      baseUpdatedAt: saved.updatedAt,
+      baseBody: saved.body,
+      dirty: false,
+      savedAt: saved.updatedAt,
+    }).catch(() => undefined);
+  }
+
+  function noteRetryable(err: unknown, pageId: string): boolean {
+    if (isMissingPageError(err)) {
+      giveUpRef.current.add(pageId);
+      return false;
+    }
+    if (!isRetryableSaveError(err)) {
+      return false;
+    }
+    setHint(t("app.savedLocally"));
+    setError("");
+    return true;
   }
 
   function persist(next: EditorPage): Promise<boolean> {
@@ -180,11 +236,21 @@ export function usePageActions({
         }
         patchSidebarNode(saved);
       } else {
+        await rememberDirty(session, next);
+        giveUpRef.current.delete(next.id);
         let { body } = await promoteDocument(session, next.body);
         let merged = false;
         const base = baseRef.current;
         if (next.teamId && base?.id === next.id) {
-          const latest = await loadRemote(session, next.id);
+          let latest: EditorPage;
+          try {
+            latest = await loadRemote(session, next.id);
+          } catch (err) {
+            if (noteRetryable(err, next.id)) {
+              return false;
+            }
+            throw err;
+          }
           if (stale(session)) {
             return true;
           }
@@ -204,6 +270,7 @@ export function usePageActions({
         }
         const previousTitle = base?.id === next.id ? titleFromBody(base.body) : null;
         const saved = await saveRemote(session, { ...next, body, title: titleFromBody(body) });
+        await rememberClean(session, saved);
         // 父页面里的子页面块只在标题变了才要改。每次保存都去 GET 父页面是多余的。
         const titleChanged = previousTitle === null || previousTitle !== saved.title;
         if (saved.parentId && pageRef.current?.id !== saved.parentId && titleChanged) {
@@ -237,6 +304,9 @@ export function usePageActions({
       setError("");
       return true;
     } catch (err) {
+      if (session && noteRetryable(err, next.id)) {
+        return false;
+      }
       setHint("");
       setError(err instanceof Error ? err.message : t("app.failedToSave"));
       return false;
@@ -282,27 +352,189 @@ export function usePageActions({
       }
       return;
     }
-    const list = await listRemote(session);
+    const user = draftUser(session);
+    const draft = await readDraft(user, id).catch(() => null);
+    let list: Awaited<ReturnType<typeof listRemote>>;
+    let loaded: EditorPage;
+    try {
+      list = await listRemote(session);
+      if (stale(session)) {
+        return;
+      }
+      if (!list.some((node) => node.id === id)) {
+        await refreshRemote(session, null, "replace");
+        return;
+      }
+      loaded = await loadRemote(session, id);
+    } catch (err) {
+      if (draft?.dirty && isRetryableSaveError(err)) {
+        showStoredDraft(draft);
+        setHint(t("app.savedLocally"));
+        return;
+      }
+      setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
+      return;
+    }
     if (stale(session)) {
       return;
     }
-    if (!list.some((node) => node.id === id)) {
-      await refreshRemote(session, null, "replace");
-      return;
-    }
-    const loaded = await loadRemote(session, id);
-    if (stale(session)) {
+    if (draft?.dirty) {
+      const healed = withLivePageLinks({ ...loaded, body: draft.body, title: titleFromBody(draft.body) }, list);
+      draftDirtyRef.current = true;
+      baseRef.current = { id, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
+      setNodes(list);
+      setPage(healed);
+      revealDocument();
+      void flushDrafts();
       return;
     }
     const healed = withLivePageLinks(loaded, list);
     setNodes(list);
     setPage(healed);
     revealDocument();
+    await rememberClean(session, healed).catch(() => undefined);
     if (healed !== loaded) {
       void saveRemote(session, healed).catch(() => undefined);
     }
   }
   openPageRef.current = openPage;
+
+  function showStoredDraft(draft: PageDraft) {
+    const page: EditorPage = {
+      id: draft.pageId,
+      title: titleFromBody(draft.body),
+      parentId: draft.parentId,
+      teamId: draft.teamId,
+      body: draft.body,
+      updatedAt: draft.savedAt,
+    };
+    draftDirtyRef.current = true;
+    baseRef.current = { id: draft.pageId, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
+    setPage(page);
+    revealDocument();
+  }
+
+  function flushDrafts(): Promise<void> {
+    const active = sessionRef.current;
+    if (!active) {
+      return Promise.resolve();
+    }
+    const run = saveChain.current.then(() => flushDraftsNow(active));
+    saveChain.current = run.catch(() => undefined);
+    return run;
+  }
+
+  async function flushDraftsNow(active: RemoteSession) {
+    if (conflictRef.current || stale(active)) {
+      return;
+    }
+    const drafts = orderDrafts(await listDirtyDrafts(draftUser(active)).catch(() => [] as PageDraft[]));
+    let syncedOpen = false;
+    for (const draft of drafts) {
+      if (stale(active) || conflictRef.current) {
+        return;
+      }
+      if (giveUpRef.current.has(draft.pageId)) {
+        continue;
+      }
+      let latest: EditorPage;
+      try {
+        latest = await loadRemote(active, draft.pageId);
+      } catch (err) {
+        if (noteRetryable(err, draft.pageId) || isMissingPageError(err)) {
+          if (isMissingPageError(err) && pageRef.current?.id === draft.pageId) {
+            setError(err instanceof Error ? err.message : t("app.pageNotFound"));
+          }
+          if (isRetryableSaveError(err)) {
+            return;
+          }
+          continue;
+        }
+        continue;
+      }
+      if (stale(active)) {
+        return;
+      }
+      const decision = planDraftSync({
+        baseBody: draft.baseBody,
+        localBody: draft.body,
+        latestBody: latest.body,
+        personal: !draft.teamId,
+      });
+      if (decision.kind === "unchanged") {
+        await rememberClean(active, latest);
+        if (pageRef.current?.id === draft.pageId) {
+          draftDirtyRef.current = false;
+          baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+          syncedOpen = true;
+        }
+        patchSidebarNode(latest);
+        continue;
+      }
+      if (decision.kind === "conflict") {
+        if (pageRef.current?.id === draft.pageId) {
+          const found = {
+            mine: { ...latest, body: draft.body, title: titleFromBody(draft.body), parentId: draft.parentId, teamId: draft.teamId },
+            latest,
+            result: decision.result,
+          };
+          conflictRef.current = found;
+          setConflict(found);
+          setHint("");
+        }
+        continue;
+      }
+      try {
+        const promoted = await promoteDocument(active, decision.body);
+        const saved = await saveRemote(active, {
+          ...latest,
+          body: promoted.body,
+          title: titleFromBody(promoted.body),
+          parentId: draft.parentId,
+          teamId: draft.teamId,
+        });
+        await rememberClean(active, saved);
+        if (stale(active)) {
+          return;
+        }
+        if (pageRef.current?.id !== draft.pageId) {
+          patchSidebarNode(saved);
+          continue;
+        }
+        const editor = editorPageRef.current === draft.pageId ? editorRef.current : null;
+        if (!editor) {
+          showRemote(saved, false);
+          syncedOpen = true;
+          continue;
+        }
+        const typed = (await editor.save()) as EditorJsDocument;
+        const shown = mergeDocuments(promoted.body, typed, saved.body).build();
+        const dirty = !sameDocument(shown, saved.body);
+        if (dirty) {
+          showRemote({ ...saved, body: shown, title: titleFromBody(shown) }, true);
+          onEdit(shown);
+        } else {
+          draftDirtyRef.current = false;
+          baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
+          pageRef.current = saved;
+          setPage(saved);
+          patchSidebarNode(saved);
+          syncedOpen = true;
+        }
+      } catch (err) {
+        if (noteRetryable(err, draft.pageId)) {
+          return;
+        }
+        if (isMissingPageError(err) && pageRef.current?.id === draft.pageId) {
+          setError(err instanceof Error ? err.message : t("app.pageNotFound"));
+        }
+      }
+    }
+    if (syncedOpen && !conflictRef.current) {
+      setHint(t("app.saved"));
+      setError("");
+    }
+  }
 
   async function createChildLink(): Promise<PageLinkData> {
     const parentId = pageRef.current?.id ?? null;
@@ -389,6 +621,7 @@ export function usePageActions({
     }
     const title = titleFromBody(body);
     const next = { ...current, body, title };
+    giveUpRef.current.delete(current.id);
     draftDirtyRef.current = true;
     pageRef.current = next;
     if (title !== current.title) {
@@ -798,5 +1031,6 @@ export function usePageActions({
     exportPage,
     revealPage,
     locate,
+    flushDrafts,
   };
 }
