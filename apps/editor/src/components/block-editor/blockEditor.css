@@ -218,6 +218,28 @@
 }
 
 /* 分组：文字（正文、标题）/ 列表（列表、引用）/ 结构（分隔线、表格、子页面）/ AI；每组第一项上方加分隔 */
+/* Editor.js 默认用 *** 当分隔线，改成和 Word / PDF 导出一致的横线 */
+.notion-editor .ce-delimiter {
+  margin: 14px 0;
+  line-height: 0;
+  height: auto;
+  text-align: left;
+  letter-spacing: 0;
+}
+
+.notion-editor .ce-delimiter::before {
+  content: "" !important;
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border, #e6e6e6);
+  font-size: 0;
+  line-height: 0;
+  letter-spacing: 0;
+}
+
 .notion-editor .ce-popover-item[data-item-name="list"],
 .notion-editor .ce-popover-item[data-item-name="delimiter"],
 .notion-editor .ce-popover-item[data-item-name="aiAssist"] {
