@@ -218,6 +218,61 @@
 }
 
 /* 分组：文字（正文、标题）/ 列表（列表、引用）/ 结构（分隔线、表格、子页面）/ AI；每组第一项上方加分隔 */
+/* 引用：左侧引号图标、文字略淡，贴近 wolai，不要粗左边线 */
+.notion-editor .cdx-quote {
+  position: relative;
+  margin: 6px 0;
+  padding: 2px 0 2px 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.notion-editor .cdx-quote::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.38em;
+  width: 18px;
+  height: 18px;
+  opacity: 0.32;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 6C5.2 6 3.8 7.4 3.8 9.2c0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1C6.9 13.4 6 14.5 4.6 15.2L5.8 17c2.7-1.2 4.5-3.6 4.5-6.7C10.3 7.3 8.9 6 7 6zm10 0c-1.8 0-3.2 1.4-3.2 3.2 0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1-.2 1.3-1.1 2.4-2.5 3.1L15.8 17c2.7-1.2 4.5-3.6 4.5-6.7C20.3 7.3 18.9 6 17 6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 6C5.2 6 3.8 7.4 3.8 9.2c0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1C6.9 13.4 6 14.5 4.6 15.2L5.8 17c2.7-1.2 4.5-3.6 4.5-6.7C10.3 7.3 8.9 6 7 6zm10 0c-1.8 0-3.2 1.4-3.2 3.2 0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1-.2 1.3-1.1 2.4-2.5 3.1L15.8 17c2.7-1.2 4.5-3.6 4.5-6.7C20.3 7.3 18.9 6 17 6z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.notion-editor .cdx-quote .cdx-input,
+.notion-editor .cdx-quote__text,
+.notion-editor .cdx-quote__caption {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  min-height: 0 !important;
+}
+
+.notion-editor .cdx-quote__text {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: color-mix(in oklab, var(--foreground, #191919) 72%, transparent);
+  font-size: inherit;
+  line-height: 1.7;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.notion-editor .cdx-quote__caption {
+  margin-top: 4px;
+  padding: 0 !important;
+  font-size: 13px;
+  color: var(--muted-foreground, #787774);
+}
+
+.notion-editor .cdx-quote__caption:empty,
+.notion-editor .cdx-quote__caption[data-placeholder]:empty {
+  display: none !important;
+}
+
 /* Editor.js 默认用 *** 当分隔线，改成和 Word / PDF 导出一致的横线 */
 .notion-editor .ce-delimiter {
   margin: 14px 0;

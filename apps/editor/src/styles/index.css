@@ -160,8 +160,8 @@
 }
 
 .cdx-quote {
-  border-left: 3px solid var(--foreground);
-  padding-left: 0.85rem;
+  border: 0;
+  padding: 0;
 }
 
 .ce-block__content,
