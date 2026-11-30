@@ -55,15 +55,116 @@ function isTableRow(line: string): boolean {
   return trimmed.includes("|") && !isTableSeparator(trimmed);
 }
 
+type ListNode = { text: string; ordered: boolean; children: ListNode[] };
+
 type Block =
   | { kind: "code"; lang: string; code: string }
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
   | { kind: "quote"; lines: string[] }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] }
+  | { kind: "ul"; items: ListNode[] }
+  | { kind: "ol"; items: ListNode[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
   | { kind: "p"; text: string }
   | { kind: "hr" };
+
+function parseListMarker(line: string): { indent: number; ordered: boolean; text: string } | null {
+  const match = /^(\s*)(?:([-*+])|(\d+)\.)\s+(.*)$/.exec(line);
+  if (!match) {
+    return null;
+  }
+  return {
+    indent: (match[1] ?? "").replace(/\t/g, "    ").length,
+    ordered: Boolean(match[3]),
+    text: match[4] ?? "",
+  };
+}
+
+/** 按缩进收成树。同一层标记变了就分成相邻的列表，子项留在父项里面。 */
+function listForest(lines: string[], start: number): { nodes: ListNode[]; next: number } {
+  const flat: { indent: number; ordered: boolean; text: string }[] = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    if (!line.trim()) {
+      let look = i + 1;
+      while (look < lines.length && !(lines[look] ?? "").trim()) {
+        look += 1;
+      }
+      if (!parseListMarker(lines[look] ?? "")) {
+        break;
+      }
+      i = look;
+      continue;
+    }
+    const marker = parseListMarker(line);
+    if (!marker) {
+      break;
+    }
+    flat.push(marker);
+    i += 1;
+  }
+  const roots: ListNode[] = [];
+  const stack: { indent: number; node: ListNode }[] = [];
+  for (const item of flat) {
+    const node: ListNode = { text: item.text, ordered: item.ordered, children: [] };
+    while (stack.length > 0 && stack[stack.length - 1]!.indent >= item.indent) {
+      stack.pop();
+    }
+    const parent = stack[stack.length - 1];
+    if (parent) {
+      parent.node.children.push(node);
+    } else {
+      roots.push(node);
+    }
+    stack.push({ indent: item.indent, node });
+  }
+  return { nodes: roots, next: i };
+}
+
+function pushLists(blocks: Block[], nodes: ListNode[]) {
+  let group: ListNode[] = [];
+  const flush = () => {
+    if (!group.length) {
+      return;
+    }
+    blocks.push({ kind: group[0]!.ordered ? "ol" : "ul", items: group });
+    group = [];
+  };
+  for (const node of nodes) {
+    if (group.length && group[0]!.ordered !== node.ordered) {
+      flush();
+    }
+    group.push(node);
+  }
+  flush();
+}
+
+function listToHtml(nodes: ListNode[]): string {
+  const parts: string[] = [];
+  let group: ListNode[] = [];
+  const flush = () => {
+    if (!group.length) {
+      return;
+    }
+    const ordered = group[0]!.ordered;
+    const tag = ordered ? "ol" : "ul";
+    const cls = ordered ? "md-ol" : "md-ul";
+    parts.push(
+      `<${tag} class="${cls}">${group
+        .map((node) => `<li>${renderInline(node.text)}${node.children.length ? listToHtml(node.children) : ""}</li>`)
+        .join("")}</${tag}>`,
+    );
+    group = [];
+  };
+  for (const node of nodes) {
+    if (group.length && group[0]!.ordered !== node.ordered) {
+      flush();
+    }
+    group.push(node);
+  }
+  flush();
+  return parts.join("");
+}
 
 function parseBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
@@ -115,7 +216,7 @@ function parseBlocks(source: string): Block[] {
       continue;
     }
 
-    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
       blocks.push({
         kind: "heading",
@@ -136,23 +237,10 @@ function parseBlocks(source: string): Block[] {
       continue;
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i] ?? "")) {
-        items.push((lines[i] ?? "").replace(/^\s*[-*+]\s+/, ""));
-        i += 1;
-      }
-      blocks.push({ kind: "ul", items });
-      continue;
-    }
-
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? "")) {
-        items.push((lines[i] ?? "").replace(/^\s*\d+\.\s+/, ""));
-        i += 1;
-      }
-      blocks.push({ kind: "ol", items });
+    if (parseListMarker(line)) {
+      const list = listForest(lines, i);
+      pushLists(blocks, list.nodes);
+      i = list.next;
       continue;
     }
 
@@ -167,10 +255,9 @@ function parseBlocks(source: string): Block[] {
       i < lines.length &&
       (lines[i] ?? "").trim() &&
       !/^\s*```/.test(lines[i] ?? "") &&
-      !/^(#{1,3})\s+/.test(lines[i] ?? "") &&
+      !/^(#{1,6})\s+/.test(lines[i] ?? "") &&
       !/^\s*>\s?/.test(lines[i] ?? "") &&
-      !/^\s*[-*+]\s+/.test(lines[i] ?? "") &&
-      !/^\s*\d+\.\s+/.test(lines[i] ?? "") &&
+      !parseListMarker(lines[i] ?? "") &&
       !/^\s*---+\s*$/.test(lines[i] ?? "") &&
       !(
         isTableRow(lines[i] ?? "") &&
@@ -200,9 +287,8 @@ function blockToHtml(block: Block): string {
         .map((line) => `<p>${renderInline(line)}</p>`)
         .join("")}</blockquote>`;
     case "ul":
-      return `<ul class="md-ul">${block.items.map((item) => `<li>${renderInline(item)}</li>`).join("")}</ul>`;
     case "ol":
-      return `<ol class="md-ol">${block.items.map((item) => `<li>${renderInline(item)}</li>`).join("")}</ol>`;
+      return listToHtml(block.items);
     case "table": {
       const thead = `<thead><tr>${block.headers
         .map((cell) => `<th>${renderInline(cell)}</th>`)
@@ -248,12 +334,7 @@ export function blocksToPreviewMarkdown(blocks: EditorJsBlock[]): string {
       case "list": {
         const items = Array.isArray(data.items) ? data.items : [];
         const ordered = data.style === "ordered";
-        const lines = items
-          .map((item, index) => {
-            const text = stripHtml(typeof item === "string" ? item : String((item as { content?: string })?.content ?? ""));
-            return ordered ? `${index + 1}. ${text}` : `- ${text}`;
-          })
-          .filter(Boolean);
+        const lines = previewList(items, ordered, 0);
         if (lines.length) {
           parts.push(lines.join("\n"));
         }
@@ -361,13 +442,32 @@ export function renderChatMarkdown(source: string, streaming = false): string {
   return parseBlocks(raw).map(blockToHtml).join("");
 }
 
-function listItems(items: string[]) {
-  return items
-    .map((item) => {
-      const content = renderInline(item).trim();
-      return content ? { content, meta: {}, items: [] as [] } : null;
-    })
-    .filter((item): item is { content: string; meta: Record<string, never>; items: [] } => Boolean(item));
+function previewList(items: unknown[], ordered: boolean, depth: number): string[] {
+  const lines: string[] = [];
+  items.forEach((item, index) => {
+    const node = typeof item === "string" ? { content: item, items: [] as unknown[] } : (item as { content?: string; items?: unknown[] });
+    const text = stripHtml(String(node.content ?? ""));
+    const pad = "  ".repeat(depth);
+    if (text) {
+      lines.push(`${pad}${ordered ? `${index + 1}. ` : "- "}${text}`);
+    }
+    if (Array.isArray(node.items) && node.items.length) {
+      lines.push(...previewList(node.items, ordered, depth + 1));
+    }
+  });
+  return lines;
+}
+
+type EditorListItem = { content: string; meta: Record<string, never>; items: EditorListItem[] };
+
+function editorListItems(nodes: ListNode[]): EditorListItem[] {
+  return nodes
+    .map((node) => ({
+      content: renderInline(node.text).trim(),
+      meta: {},
+      items: editorListItems(node.children),
+    }))
+    .filter((item) => item.content || item.items.length);
 }
 
 /** 单条回复原样转成正文块，不再经过模型总结 */
@@ -389,19 +489,22 @@ export function markdownToEditorBlocks(source: string): EditorJsBlock[] {
       continue;
     }
     if (block.kind === "ul" || block.kind === "ol") {
-      const items = listItems(block.items);
+      const items = editorListItems(block.items);
       if (items.length) {
         blocks.push({
           type: "list",
-          data: { style: block.kind === "ol" ? "ordered" : "unordered", items },
+          data: { style: block.kind === "ol" ? "ordered" : "unordered", meta: {}, items },
         });
       }
       continue;
     }
     if (block.kind === "quote") {
-      const text = renderInline(block.lines.join("\n")).trim();
+      const text = block.lines
+        .map((line) => renderInline(line).trim())
+        .filter(Boolean)
+        .join("<br>");
       if (text) {
-        blocks.push({ type: "paragraph", data: { text: `<b>${text}</b>` } });
+        blocks.push({ type: "quote", data: { text, caption: "", alignment: "left" } });
       }
       continue;
     }

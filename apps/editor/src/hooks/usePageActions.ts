@@ -511,12 +511,20 @@ export function usePageActions({
         await insertDropped([drop.file], drop.index ?? dropIndex(null));
       } else {
         const kind = fileKind(drop.file.name);
-        const imported =
-          kind === "excel"
+        const readable = await readInsertable(drop.file);
+        const imported = readable
+          ? {
+              name: drop.file.name.replace(/\.[^.]+$/, "").trim() || t("document.importedDocument"),
+              blocks: readable,
+            }
+          : kind === "excel"
             ? await importSpreadsheet(drop.file)
             : kind === "video"
               ? await importVideo(drop.file, uploadFile)
               : await importWord(drop.file, uploadFile);
+        if (!imported.blocks.length) {
+          throw new Error(t("document.emptyImport"));
+        }
         const body = editorRef.current ? ((await editorRef.current.save()) as EditorJsDocument) : current.body;
         onEdit(mergeImported(mode, body, imported));
         setEditorEpoch((value) => value + 1);

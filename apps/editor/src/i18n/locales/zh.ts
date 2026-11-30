@@ -346,6 +346,7 @@ export const zh = {
     importMode: "导入方式",
     description: "把文件内容导入到当前页。",
     title: "导入 Word",
+    documentTitle: "导入文档",
     replaceHint: "替换当前页的全部内容",
     replace: "覆盖",
     prependHint: "放在标题下面、原有内容前面",

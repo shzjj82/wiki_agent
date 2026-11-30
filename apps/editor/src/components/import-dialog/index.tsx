@@ -42,6 +42,7 @@ export function ImportDialog({ open, fileName, fileSize, busy, allowAttach, kind
     }
   }, [open, allowAttach, kind]);
 
+  const textFile = /\.(md|markdown|txt)$/i.test(fileName);
   const mode: ImportChoice = attach ? "attach" : placement;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onCancel()}>
@@ -50,13 +51,13 @@ export function ImportDialog({ open, fileName, fileSize, busy, allowAttach, kind
           <DialogTitle>
             {allowAttach
               ? t("importDialog.dropTitle", { kind: kind === "excel" ? "Excel" : kind === "video" ? t("importDialog.videoKind") : "Word" })
-              : t("importDialog.title")}
+              : t(textFile ? "importDialog.documentTitle" : "importDialog.title")}
           </DialogTitle>
           <DialogDescription>{t(allowAttach ? "importDialog.dropDescription" : "importDialog.description")}</DialogDescription>
         </DialogHeader>
 
         <div className="flex items-center gap-3 px-1 py-1">
-          <FileTypeIcon type={kind} size={32} />
+          {textFile ? <FileText {...iconProps} size={32} /> : <FileTypeIcon type={kind} size={32} />}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium" title={fileName}>
               {fileName}

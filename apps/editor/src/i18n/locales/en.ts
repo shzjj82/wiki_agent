@@ -348,6 +348,7 @@ export const en: Messages = {
     importMode: "Import mode",
     description: "Import the file's content into this page.",
     title: "Import Word",
+    documentTitle: "Import document",
     replaceHint: "Replace everything on this page",
     replace: "Replace",
     prependHint: "Add below the title, before the current content",

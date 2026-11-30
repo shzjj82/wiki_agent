@@ -215,6 +215,9 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
   }
 
   const maxHeight = Math.max(96, metrics.height - TOP_INSET * 2);
+  const gap = tickGap(items.length, maxHeight);
+  const collapsedHeight = Math.min(maxHeight, 8 + items.length * 2 + Math.max(0, items.length - 1) * gap);
+  const expandedHeight = Math.min(maxHeight, 12 + 26 + items.length * 28);
 
   const jump = (item: OutlineItem) => {
     const scroller = scrollParent(root);
@@ -230,13 +233,15 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
     <nav
       aria-label={t("blockEditor.outlineLabel")}
       className={cn(
-        "fixed z-20 flex flex-col",
-        expanded && "overflow-hidden rounded-lg border border-border bg-background py-1.5 shadow-[0_8px_28px_rgb(0_0_0/0.08)]",
+        "fixed z-20 overflow-hidden rounded-lg border",
+        "transition-[left,width,height,background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none",
+        expanded ? "border-border bg-background shadow-[0_8px_28px_rgb(0_0_0/0.08)]" : "border-transparent bg-transparent shadow-none",
       )}
       style={{
         top: metrics.top + TOP_INSET,
         left: frame.left,
         width: frame.width,
+        height: expanded ? expandedHeight : collapsedHeight,
         maxHeight,
       }}
       onMouseEnter={() => setOpen(true)}
@@ -248,39 +253,66 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
         }
       }}
     >
-      {expanded ? <p className="shrink-0 px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">{t("blockEditor.outline")}</p> : null}
-      <SoftScrollbar className="w-full" style={{ maxHeight: expanded ? maxHeight - 28 : maxHeight }}>
-        <div
-          className={cn(expanded ? "px-1" : "flex flex-col items-end py-1")}
-          style={expanded ? undefined : { gap: tickGap(items.length, maxHeight) }}
-        >
-          {items.map((item, index) => {
-            const current = index === active;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                title={item.text}
-                aria-current={current ? "location" : undefined}
-                className={cn(
-                  expanded
-                    ? "flex w-full rounded-md py-1 pr-2 text-left text-[13px] leading-5 hover:bg-muted"
-                    : "block h-0.5 shrink-0 rounded-full",
-                  expanded && item.level === 1 && "pl-2",
-                  expanded && item.level === 2 && "pl-5",
-                  expanded && item.level === 3 && "pl-8",
-                  expanded && (current ? "bg-muted font-medium text-foreground" : "text-muted-foreground"),
-                  !expanded && TICK_WIDTH[item.level],
-                  !expanded && (current ? "bg-foreground" : "bg-foreground/25"),
-                )}
-                onClick={() => jump(item)}
-              >
-                {expanded ? <span className="truncate">{item.text}</span> : <span className="sr-only">{item.text}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </SoftScrollbar>
+      <div
+        className={cn(
+          "absolute inset-0 flex flex-col py-1.5 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          expanded ? "opacity-100 delay-75" : "pointer-events-none opacity-0 delay-0",
+        )}
+        aria-hidden={!expanded}
+      >
+        <p className="shrink-0 px-2.5 pt-0.5 pb-1 text-xs text-muted-foreground">{t("blockEditor.outline")}</p>
+        <SoftScrollbar className="min-h-0 w-full flex-1">
+          <div className="px-1">
+            {items.map((item, index) => {
+              const current = index === active;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.text}
+                  tabIndex={expanded ? undefined : -1}
+                  aria-current={current ? "location" : undefined}
+                  className={cn(
+                    "flex w-full rounded-md py-1 pr-2 text-left text-[13px] leading-5 hover:bg-muted",
+                    item.level === 1 && "pl-2",
+                    item.level === 2 && "pl-5",
+                    item.level === 3 && "pl-8",
+                    current ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+                  )}
+                  onClick={() => jump(item)}
+                >
+                  <span className="truncate">{item.text}</span>
+                </button>
+              );
+            })}
+          </div>
+        </SoftScrollbar>
+      </div>
+      <div
+        className={cn(
+          "absolute inset-0 flex flex-col items-end py-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          expanded ? "pointer-events-none opacity-0" : "opacity-100 delay-100",
+        )}
+        style={{ gap }}
+        aria-hidden={expanded}
+      >
+        {items.map((item, index) => {
+          const current = index === active;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              title={item.text}
+              tabIndex={expanded ? -1 : undefined}
+              aria-current={current ? "location" : undefined}
+              className={cn("block h-0.5 shrink-0 rounded-full", TICK_WIDTH[item.level], current ? "bg-foreground" : "bg-foreground/25")}
+              onClick={() => jump(item)}
+            >
+              <span className="sr-only">{item.text}</span>
+            </button>
+          );
+        })}
+      </div>
     </nav>,
     outlineHost(root),
   );
