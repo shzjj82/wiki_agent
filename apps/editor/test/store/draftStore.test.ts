@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { EditorJsBlock, EditorJsDocument } from "@myblog/shared";
-import { readDraft, readDraftLocal, writeDraftNow, type PageDraft } from "@/store/draftStore";
+import { chooseDraft, readDraft, readDraftLocal, writeDraftNow, type PageDraft } from "@/store/draftStore";
 
 const p = (id: string, text: string): EditorJsBlock => ({ id, type: "paragraph", data: { text } });
 const doc = (...blocks: EditorJsBlock[]): EditorJsDocument => ({ blocks });
@@ -46,5 +46,21 @@ describe("page draft local copy", () => {
     writeDraftNow(row("page-1", "离线正文"));
     const found = await readDraft("user-1", "page-1");
     expect(found?.body).toEqual(doc(p("a", "离线正文")));
+  });
+
+  it("更早的写入不能盖掉 IndexedDB 里更新的那一份", () => {
+    writeDraftNow({ ...row("page-1", "新正文"), savedAt: "2026-11-30T00:00:05.000Z" });
+    const kept = writeDraftNow({ ...row("page-1", "旧正文"), savedAt: "2026-11-30T00:00:02.000Z" });
+    expect(kept.title).toBe("新正文");
+    expect(readDraftLocal("user-1", "page-1")?.title).toBe("新正文");
+  });
+
+  it("正文一样时留服务器更新时间更新的那份", () => {
+    const body = doc(p("a", "同一份"));
+    const older = { ...row("page-1", "同一份"), body, baseBody: body, baseUpdatedAt: "2026-11-30T00:00:01.000Z", savedAt: "2026-11-30T00:00:09.000Z", dirty: true };
+    const newer = { ...row("page-1", "同一份"), body, baseBody: body, baseUpdatedAt: "2026-11-30T00:00:08.000Z", savedAt: "2026-11-30T00:00:08.000Z", dirty: false };
+    const chosen = chooseDraft({ ...older, key: "user-1\u0000page-1" }, { ...newer, key: "user-1\u0000page-1" });
+    expect(chosen?.baseUpdatedAt).toBe("2026-11-30T00:00:08.000Z");
+    expect(chosen?.dirty).toBe(false);
   });
 });

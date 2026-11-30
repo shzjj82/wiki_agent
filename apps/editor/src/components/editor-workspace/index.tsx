@@ -1,7 +1,7 @@
 import type { MutableRefObject, ReactNode } from "react";
 import { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Cloud, Download, Ellipsis, FileOutput, HardDrive, Menu, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Cloud, Download, Ellipsis, FileOutput, HardDrive, Menu, Redo2, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import type { EditorJsDocument } from "@myblog/shared";
 import type EditorJS from "@editorjs/editorjs";
 import { BlockEditor, type EditorHistoryApi } from "@/components/block-editor";
@@ -72,6 +72,8 @@ type Props = {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  refreshing: boolean;
+  onRefresh: () => void;
   exportOpen: boolean;
   onExportOpen: (open: boolean) => void;
   onExport: (format: ExportFormat) => void;
@@ -125,6 +127,8 @@ export function EditorWorkspace(props: Props) {
     canRedo,
     onUndo,
     onRedo,
+    refreshing,
+    onRefresh,
     exportOpen,
     onExportOpen,
     onExport,
@@ -232,6 +236,9 @@ export function EditorWorkspace(props: Props) {
             <Button type="button" variant="outline" size="icon" aria-label={t("app.redo")} disabled={blocked || pageReadOnly || !canRedo} onClick={onRedo}>
               <Redo2 {...iconProps} />
             </Button>
+            <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
+              <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
+            </Button>
             <Button type="button" variant="outline" size="sm" disabled={blocked} onClick={() => importInputRef.current?.click()}>
               <Download {...iconProps} />
               {t("common.import")}
@@ -275,6 +282,9 @@ export function EditorWorkspace(props: Props) {
             <LanguageSwitch onChange={onSwitchLocale} />
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
+            <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
+              <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -377,6 +387,8 @@ export function EditorWorkspace(props: Props) {
             onOpenFile={onOpenFile}
             onConfirmDeleteFile={onConfirmDeleteFile}
             onHistory={onHistory}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             barSlot={barSlot}
             importImages={importImages}
             reveal={reveal}

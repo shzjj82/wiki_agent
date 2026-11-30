@@ -156,6 +156,8 @@ export function EditorView() {
     reveal,
     editorEpoch,
     openPage,
+    refreshCurrent,
+    refreshing,
     flushDrafts,
     createPage,
     createChildLink,
@@ -396,6 +398,8 @@ export function EditorView() {
         canRedo={historyState.canRedo}
         onUndo={() => historyRef.current?.undo()}
         onRedo={() => historyRef.current?.redo()}
+        refreshing={refreshing}
+        onRefresh={() => void refreshCurrent()}
         exportOpen={exportOpen}
         onExportOpen={setExportOpen}
         onExport={(format) => {

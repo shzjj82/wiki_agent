@@ -93,6 +93,8 @@ export function usePageActions({
   /** 当前这个编辑器实例是为哪一篇建的。换页后、新编辑器就绪前，不能拿旧实例里的正文来合并。 */
   const editorPageRef = useRef<string | null>(null);
   const [conflict, setConflict] = useState<SaveConflict | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
   const conflictRef = useRef<SaveConflict | null>(null);
   const openPageRef = useRef<(id: string, history?: HistoryMode) => Promise<void>>(async () => undefined);
 
@@ -296,7 +298,7 @@ export function usePageActions({
         let { body } = await promoteDocument(session, next.body);
         let merged = false;
         const base = baseRef.current;
-        if (next.teamId && base?.id === next.id) {
+        if (base?.id === next.id) {
           let latest: EditorPage;
           try {
             latest = await loadRemote(session, next.id);
@@ -309,19 +311,49 @@ export function usePageActions({
           if (stale(session)) {
             return true;
           }
-          if (latest.updatedAt !== base.updatedAt && !sameDocument(latest.body, base.body)) {
-            const result = mergeDocuments(base.body, body, latest.body);
-            if (result.conflicts.length > 0) {
-              window.clearTimeout(saveTimer.current);
-              const found = { mine: { ...next, body }, latest, result };
-              conflictRef.current = found;
-              setConflict(found);
-              setHint("");
-              return false;
+          // 另一端可能已经提交过。用服务器更新时间和本机基准比，不能直接整篇覆盖。
+          const decision = planDraftSync({
+            baseBody: base.body,
+            localBody: body,
+            latestBody: latest.body,
+            personal: !next.teamId,
+          });
+          if (decision.kind === "unchanged") {
+            await rememberClean(session, latest);
+            if (stale(session)) {
+              return true;
             }
-            body = result.build();
-            merged = true;
+            baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+            if (pageRef.current?.id === next.id) {
+              const typed = editorRef.current ? ((await editorRef.current.save()) as EditorJsDocument) : next.body;
+              const shown = mergeDocuments(next.body, typed, latest.body).build();
+              const dirty = !sameDocument(shown, latest.body);
+              if (dirty) {
+                showRemote({ ...latest, body: shown, title: titleFromBody(shown) }, true);
+                onEdit(shown);
+              } else {
+                draftDirtyRef.current = false;
+                pageRef.current = latest;
+                setPage(latest);
+                patchSidebarNode(latest);
+              }
+            } else {
+              patchSidebarNode(latest);
+            }
+            setHint(t("app.saved"));
+            setError("");
+            return true;
           }
+          if (decision.kind === "conflict") {
+            window.clearTimeout(saveTimer.current);
+            const found = { mine: { ...next, body }, latest, result: decision.result };
+            conflictRef.current = found;
+            setConflict(found);
+            setHint("");
+            return false;
+          }
+          body = decision.body;
+          merged = !sameDocument(body, next.body);
         }
         const previousTitle = base?.id === next.id ? titleFromBody(base.body) : null;
         const saved = await saveRemote(session, { ...next, body, title: titleFromBody(body) });
@@ -435,14 +467,17 @@ export function usePageActions({
     if (stale(session)) {
       return;
     }
-    if (draft?.dirty) {
+    if (draft && (draft.dirty || draft.baseUpdatedAt > loaded.updatedAt)) {
       const healed = withLivePageLinks({ ...loaded, body: draft.body, title: titleFromBody(draft.body) }, list);
-      draftDirtyRef.current = true;
+      pageRef.current = healed;
+      draftDirtyRef.current = draft.dirty;
       baseRef.current = { id, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
       setNodes(list);
       setPage(healed);
       revealDocument();
-      void flushDrafts();
+      if (draft.dirty) {
+        void flushDrafts();
+      }
       return;
     }
     const healed = withLivePageLinks(loaded, list);
@@ -470,6 +505,40 @@ export function usePageActions({
     baseRef.current = { id: draft.pageId, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
     setPage(page);
     revealDocument();
+  }
+
+  /** 重新拉取左侧列表和当前页。未提交的本机修改仍按更新时间合并，不整篇盖掉。 */
+  async function refreshCurrent() {
+    if (refreshingRef.current) {
+      return;
+    }
+    refreshingRef.current = true;
+    setRefreshing(true);
+    setError("");
+    try {
+      const id = pageRef.current?.id ?? null;
+      const active = sessionRef.current;
+      if (!active) {
+        refreshLocal(id);
+        setEditorEpoch((value) => value + 1);
+        return;
+      }
+      if (id) {
+        await flushEditing();
+        if (sessionRef.current !== active) {
+          return;
+        }
+        await openPage(id, "none");
+        setEditorEpoch((value) => value + 1);
+        return;
+      }
+      await refreshRemote(active, null, "replace");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
+    } finally {
+      refreshingRef.current = false;
+      setRefreshing(false);
+    }
   }
 
   function flushDrafts(): Promise<void> {
@@ -1079,6 +1148,8 @@ export function usePageActions({
     reveal,
     editorEpoch,
     openPage,
+    refreshCurrent,
+    refreshing,
     createPage,
     createChildLink,
     writeTodoPage,

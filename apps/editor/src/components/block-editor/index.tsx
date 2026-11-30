@@ -70,6 +70,9 @@ type Props = {
   readOnly?: boolean;
   /** 非移动端的撤销 / 重做按钮在顶栏，通过这个回调拿到编辑器里的历史栈 */
   onHistory?: (api: EditorHistoryApi | null) => void;
+  /** 移动端底栏，紧挨撤销 / 重做，刷新当前页和左侧列表 */
+  refreshing?: boolean;
+  onRefresh?: () => void;
   /** 移动端底栏挂载点（父级布局流里的一个空容器）；不传则不渲染底栏 */
   barSlot?: HTMLElement | null;
   /** 顶栏导入选了照片时打开「插入图片 / 识别文字」 */
@@ -97,6 +100,8 @@ export function BlockEditor({
   reveal,
   readOnly = false,
   onHistory,
+  refreshing,
+  onRefresh,
   barSlot,
   importImages,
   variant = "page",
@@ -853,6 +858,8 @@ export function BlockEditor({
               canRedo={history.canRedo}
               onUndo={handleUndo}
               onRedo={handleRedo}
+              refreshing={refreshing}
+              onRefresh={onRefresh}
               onInsert={openBlockMenu}
               onStyle={applyBlockStyle}
               onAi={openAi}

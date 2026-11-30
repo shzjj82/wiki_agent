@@ -1,5 +1,5 @@
 import { type Ref } from "react";
-import { ChevronDown, Ellipsis, Plus, Redo2, Undo2, X } from "lucide-react";
+import { ChevronDown, Ellipsis, Plus, Redo2, RefreshCw, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -60,13 +60,15 @@ type BarProps = {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onInsert: () => void;
   onStyle: (tool: string, data?: Record<string, unknown>) => void;
   onAi: () => void;
   onSettings: () => void;
 };
 
-export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo, canRedo, onUndo, onRedo, onInsert, onStyle, onAi, onSettings }: BarProps) {
+export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo, canRedo, onUndo, onRedo, refreshing, onRefresh, onInsert, onStyle, onAi, onSettings }: BarProps) {
   const { t } = useTranslation();
   /** 代码块不提供正文样式快捷键：那些转换对代码没有意义 */
   const showStyleShortcuts = blockKind !== "code";
@@ -109,6 +111,17 @@ export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo
       >
         <Redo2 {...barIconProps} />
       </button>
+      {onRefresh ? (
+        <button
+          type="button"
+          aria-label={t("app.refresh")}
+          disabled={refreshing}
+          className={cn(barButtonClass, refreshing && "opacity-40")}
+          onClick={onRefresh}
+        >
+          <RefreshCw {...barIconProps} className={cn(refreshing && "animate-spin")} />
+        </button>
+      ) : null}
       {/* pointerdown / mousedown 都阻止默认行为，避免点按钮时编辑器失焦、光标丢失 */}
       <button type="button" aria-label={t("app.insertBlock")} className={barButtonClass} onPointerDown={keepEditorFocus} onMouseDown={keepEditorFocus} onClick={onInsert}>
         <Plus {...barIconProps} />

@@ -22,6 +22,7 @@ export const en: Messages = {
     insertBlock: "Insert block",
     undo: "Undo",
     redo: "Redo",
+    refresh: "Refresh",
     blockDeleted: "Deleted {{count}} block(s)",
     blockActions: "Block actions (delete / move up / move down)",
     formatBlock: "Format",

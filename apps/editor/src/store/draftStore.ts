@@ -1,4 +1,5 @@
 import type { EditorJsDocument } from "@myblog/shared";
+import { sameDocument } from "@/lib/document/merge";
 import type { RemoteSession } from "./remoteStore";
 
 /** 登录后的文章草稿。当前正文是最新快照，基准是上次和服务器对齐的那一版。 */
@@ -61,14 +62,35 @@ function writeMap(map: Record<string, PageDraft>): void {
   }
 }
 
-function newer(left: PageDraft | null, right: PageDraft | null): PageDraft | null {
+/**
+ * IndexedDB 和 localStorage 里可能各有一份。
+ * 正文一样时，留对齐过更新服务器版本的那份，避免旧基准把新提交盖掉。
+ * 正文不一样时，留本机写入时间更新的那份。
+ */
+export function chooseDraft(left: PageDraft | null, right: PageDraft | null): PageDraft | null {
   if (!left) {
     return right;
   }
   if (!right) {
     return left;
   }
-  return left.savedAt >= right.savedAt ? left : right;
+  if (sameDocument(left.body, right.body)) {
+    const byBase = left.baseUpdatedAt.localeCompare(right.baseUpdatedAt);
+    if (byBase !== 0) {
+      return byBase > 0 ? left : right;
+    }
+    if (left.dirty !== right.dirty) {
+      return left.dirty ? right : left;
+    }
+    return left.savedAt >= right.savedAt ? left : right;
+  }
+  if (left.savedAt !== right.savedAt) {
+    return left.savedAt > right.savedAt ? left : right;
+  }
+  if (left.dirty !== right.dirty) {
+    return left.dirty ? left : right;
+  }
+  return left.baseUpdatedAt >= right.baseUpdatedAt ? left : right;
 }
 
 /** 当前账号这一页在 localStorage 里的快照。没有则是 null。 */
@@ -81,11 +103,12 @@ export function readDraftLocal(user: string, pageId: string): PageDraft | null {
  * 同一页只保留一份，后一次盖掉前一次。
  */
 export function writeDraftNow(draft: Omit<PageDraft, "key">): PageDraft {
-  const row = cloneDraft(draft);
+  const incoming = cloneDraft(draft);
   const map = readMap();
-  map[row.key] = row;
+  const chosen = chooseDraft(map[incoming.key] ?? null, incoming) ?? incoming;
+  map[chosen.key] = chosen;
   writeMap(map);
-  return row;
+  return chosen;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -137,16 +160,26 @@ async function listDraftDb(user: string): Promise<PageDraft[]> {
 export async function readDraft(user: string, pageId: string): Promise<PageDraft | null> {
   const local = readDraftLocal(user, pageId);
   try {
-    return newer(local, await readDraftDb(user, pageId));
+    return chooseDraft(await readDraftDb(user, pageId), local);
   } catch {
     return local;
   }
 }
 
 export async function writeDraft(draft: Omit<PageDraft, "key">): Promise<void> {
-  const row = writeDraftNow(draft);
+  const incoming = cloneDraft(draft);
+  let stored: PageDraft | null = null;
   try {
-    await withStore("readwrite", (store) => store.put(row));
+    stored = await readDraftDb(draft.user, draft.pageId);
+  } catch {
+    stored = null;
+  }
+  const chosen = chooseDraft(chooseDraft(stored, readDraftLocal(draft.user, draft.pageId)), incoming) ?? incoming;
+  const map = readMap();
+  map[chosen.key] = chosen;
+  writeMap(map);
+  try {
+    await withStore("readwrite", (store) => store.put(chosen));
   } catch {
     // IndexedDB 在部分 H5 里不可用时，localStorage 里已经有这一页
   }
@@ -165,8 +198,11 @@ export async function listDirtyDrafts(user: string): Promise<PageDraft[]> {
     if (row.user !== user) {
       continue;
     }
-    const previous = merged.get(row.key);
-    merged.set(row.key, !previous || row.savedAt >= previous.savedAt ? row : previous);
+    const previous = merged.get(row.key) ?? null;
+    const chosen = chooseDraft(previous, row);
+    if (chosen) {
+      merged.set(row.key, chosen);
+    }
   }
   return [...merged.values()].filter((item) => item.dirty);
 }

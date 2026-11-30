@@ -20,6 +20,7 @@ export const zh = {
     insertBlock: "插入块",
     undo: "撤销",
     redo: "重做",
+    refresh: "刷新",
     blockDeleted: "已删除 {{count}} 个块",
     blockActions: "块操作（删除 / 上移 / 下移）",
     formatBlock: "格式",
