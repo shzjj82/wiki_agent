@@ -18,6 +18,8 @@ export type PageDraft = {
 
 const DB_NAME = "editor-drafts";
 const STORE = "drafts";
+/** 同步副本。网页关标签、H5 切走时 IndexedDB 事务可能来不及提交。 */
+const LOCAL_KEY = "editor:page-drafts";
 
 export function draftUser(session: RemoteSession): string {
   return session.accountId || session.username;
@@ -25,6 +27,65 @@ export function draftUser(session: RemoteSession): string {
 
 function draftKey(user: string, pageId: string): string {
   return `${user}\u0000${pageId}`;
+}
+
+function cloneDraft(draft: Omit<PageDraft, "key">): PageDraft {
+  const row: PageDraft = { ...draft, key: draftKey(draft.user, draft.pageId) };
+  return JSON.parse(JSON.stringify(row)) as PageDraft;
+}
+
+function readMap(): Record<string, PageDraft> {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as Record<string, PageDraft>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMap(map: Record<string, PageDraft>): void {
+  const raw = JSON.stringify(map);
+  try {
+    localStorage.setItem(LOCAL_KEY, raw);
+  } catch {
+    const dirtyOnly = Object.fromEntries(Object.entries(map).filter(([, row]) => row.dirty));
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(dirtyOnly));
+    } catch {
+      // 这一页超出本机配额时，仍交给 IndexedDB
+    }
+  }
+}
+
+function newer(left: PageDraft | null, right: PageDraft | null): PageDraft | null {
+  if (!left) {
+    return right;
+  }
+  if (!right) {
+    return left;
+  }
+  return left.savedAt >= right.savedAt ? left : right;
+}
+
+/** 当前账号这一页在 localStorage 里的快照。没有则是 null。 */
+export function readDraftLocal(user: string, pageId: string): PageDraft | null {
+  return readMap()[draftKey(user, pageId)] ?? null;
+}
+
+/**
+ * 立刻把这一页写成独立快照。桌面、网页和 H5 都走浏览器存储，不依赖桌面壳。
+ * 同一页只保留一份，后一次盖掉前一次。
+ */
+export function writeDraftNow(draft: Omit<PageDraft, "key">): PageDraft {
+  const row = cloneDraft(draft);
+  const map = readMap();
+  map[row.key] = row;
+  writeMap(map);
+  return row;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -45,33 +106,67 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, mode);
+        const request = run(tx.objectStore(STORE));
+        request.onerror = () => reject(request.error);
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? request.error);
+      }),
+  );
+}
+
+async function readDraftDb(user: string, pageId: string): Promise<PageDraft | null> {
+  const found = (await withStore("readonly", (store) => store.get(draftKey(user, pageId)))) as PageDraft | undefined;
+  return found ?? null;
+}
+
+async function listDraftDb(user: string): Promise<PageDraft[]> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const request = run(db.transaction(STORE, mode).objectStore(STORE));
-    request.onsuccess = () => resolve(request.result);
+    const request = db.transaction(STORE, "readonly").objectStore(STORE).index("user").getAll(user);
+    request.onsuccess = () => resolve(request.result as PageDraft[]);
     request.onerror = () => reject(request.error);
   });
 }
 
 export async function readDraft(user: string, pageId: string): Promise<PageDraft | null> {
-  const found = (await withStore("readonly", (store) => store.get(draftKey(user, pageId)))) as PageDraft | undefined;
-  return found ?? null;
+  const local = readDraftLocal(user, pageId);
+  try {
+    return newer(local, await readDraftDb(user, pageId));
+  } catch {
+    return local;
+  }
 }
 
 export async function writeDraft(draft: Omit<PageDraft, "key">): Promise<void> {
-  const row: PageDraft = { ...draft, key: draftKey(draft.user, draft.pageId) };
-  await withStore("readwrite", (store) => store.put(row));
+  const row = writeDraftNow(draft);
+  try {
+    await withStore("readwrite", (store) => store.put(row));
+  } catch {
+    // IndexedDB 在部分 H5 里不可用时，localStorage 里已经有这一页
+  }
 }
 
 export async function listDirtyDrafts(user: string): Promise<PageDraft[]> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE, "readonly").objectStore(STORE).index("user").getAll(user);
-    request.onsuccess = () => {
-      const rows = (request.result as PageDraft[]).filter((item) => item.dirty);
-      resolve(rows);
-    };
-    request.onerror = () => reject(request.error);
-  });
+  const merged = new Map<string, PageDraft>();
+  try {
+    for (const row of await listDraftDb(user)) {
+      merged.set(row.key, row);
+    }
+  } catch {
+    // 只用同步副本
+  }
+  for (const row of Object.values(readMap())) {
+    if (row.user !== user) {
+      continue;
+    }
+    const previous = merged.get(row.key);
+    merged.set(row.key, !previous || row.savedAt >= previous.savedAt ? row : previous);
+  }
+  return [...merged.values()].filter((item) => item.dirty);
 }

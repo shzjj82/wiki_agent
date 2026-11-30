@@ -32,7 +32,7 @@ import { canWriteTeam, writeActiveTeamId } from "@/store/teamStore";
 import { promoteAttachment, promoteDocument, saveAttachment, type AttachmentData } from "@/store/fileStore";
 import { mergeDocuments, sameDocument, type ConflictChoice, type MergeResult } from "@/lib/document/merge";
 import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } from "@/lib/document/syncDraft";
-import { draftUser, listDirtyDrafts, readDraft, writeDraft, type PageDraft } from "@/store/draftStore";
+import { draftUser, listDirtyDrafts, readDraft, readDraftLocal, writeDraft, writeDraftNow, type PageDraft } from "@/store/draftStore";
 
 type HistoryMode = "push" | "replace" | "none";
 /** 服务端上我们最后见过的那一版，三方合并的 base */
@@ -165,6 +165,29 @@ export function usePageActions({
     patchSidebarNode(next);
   }
 
+  /** 把当前这一页写成独立的本机快照。网页和 H5 同桌面一样，先落 localStorage。 */
+  function stashPage(next: EditorPage, dirty: boolean) {
+    const active = sessionRef.current;
+    if (!active) {
+      return;
+    }
+    const user = draftUser(active);
+    const base = baseRef.current?.id === next.id ? baseRef.current : null;
+    const previous = readDraftLocal(user, next.id);
+    writeDraftNow({
+      user,
+      pageId: next.id,
+      title: next.title,
+      parentId: next.parentId,
+      teamId: next.teamId ?? null,
+      body: next.body,
+      baseUpdatedAt: base?.updatedAt ?? previous?.baseUpdatedAt ?? next.updatedAt,
+      baseBody: base?.body ?? previous?.baseBody ?? next.body,
+      dirty,
+      savedAt: new Date().toISOString(),
+    });
+  }
+
   async function rememberDirty(active: RemoteSession, next: EditorPage) {
     const user = draftUser(active);
     const existing = await readDraft(user, next.id).catch(() => null);
@@ -182,6 +205,38 @@ export function usePageActions({
       savedAt: new Date().toISOString(),
     }).catch(() => undefined);
   }
+
+  const stashRef = useRef(stashPage);
+  stashRef.current = stashPage;
+
+  useEffect(() => {
+    const keep = () => {
+      const next = pageRef.current;
+      if (!next || !draftDirtyRef.current) {
+        return;
+      }
+      try {
+        if (!sessionRef.current) {
+          saveLocal(next);
+          return;
+        }
+        stashRef.current(next, true);
+      } catch {
+        // 页面正在被收起，写不进也保留内存里的这份
+      }
+    };
+    const onHide = () => {
+      if (document.hidden) {
+        keep();
+      }
+    };
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", keep);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [draftDirtyRef, pageRef, sessionRef]);
 
   async function rememberClean(active: RemoteSession, saved: EditorPage) {
     await writeDraft({
@@ -367,9 +422,11 @@ export function usePageActions({
       }
       loaded = await loadRemote(session, id);
     } catch (err) {
-      if (draft?.dirty && isRetryableSaveError(err)) {
+      if (draft && isRetryableSaveError(err)) {
         showStoredDraft(draft);
-        setHint(t("app.savedLocally"));
+        if (draft.dirty) {
+          setHint(t("app.savedLocally"));
+        }
         return;
       }
       setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
@@ -408,7 +465,8 @@ export function usePageActions({
       body: draft.body,
       updatedAt: draft.savedAt,
     };
-    draftDirtyRef.current = true;
+    pageRef.current = page;
+    draftDirtyRef.current = draft.dirty;
     baseRef.current = { id: draft.pageId, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
     setPage(page);
     revealDocument();
@@ -624,6 +682,15 @@ export function usePageActions({
     giveUpRef.current.delete(current.id);
     draftDirtyRef.current = true;
     pageRef.current = next;
+    try {
+      if (sessionRef.current) {
+        stashPage(next, true);
+      } else {
+        saveLocal(next);
+      }
+    } catch {
+      // 本机配额不足时，防抖保存还会再写一次
+    }
     if (title !== current.title) {
       setPage(next);
       setNodes((prev) => prev.map((node) => (node.id === next.id ? { ...node, title: next.title } : node)));
