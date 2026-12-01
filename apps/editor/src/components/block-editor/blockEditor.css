@@ -429,8 +429,10 @@
   display: none;
 }
 
+/* 格子必须铺满所在列。宽屏时列会被拉宽，如果格子仍有最大宽度，边框会断开，末列还会被挤出可视区。 */
 .notion-editor .tc-cell {
-  max-width: 320px;
+  max-width: none;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
