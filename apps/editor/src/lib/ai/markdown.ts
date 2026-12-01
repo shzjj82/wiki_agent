@@ -1,6 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
 import { normalizeCodeLanguage } from "@/lib/document/codeLint";
-import { elixirFromOutline, normalizeMindMap, outlineFromElixir } from "@/lib/document/mindmap";
 
 function escapeHtml(value: string): string {
   return value
@@ -378,13 +377,6 @@ export function blocksToPreviewMarkdown(blocks: EditorJsBlock[]): string {
         }
         break;
       }
-      case "mindmap": {
-        const outline = outlineFromElixir(normalizeMindMap(data, "")).replace(/\n$/, "");
-        if (outline.trim()) {
-          parts.push("```mindmap\n" + outline + "\n```");
-        }
-        break;
-      }
       case "todo": {
         const items = Array.isArray(data.items) ? data.items : [];
         const lines = items
@@ -518,11 +510,6 @@ export function markdownToEditorBlocks(source: string): EditorJsBlock[] {
     }
     if (block.kind === "code") {
       const code = block.code.replace(/\n$/, "");
-      const lang = (block.lang ?? "").trim().toLowerCase();
-      if ((lang === "mindmap" || lang === "mind-map") && code.trim()) {
-        blocks.push({ type: "mindmap", data: elixirFromOutline(code) });
-        continue;
-      }
       if (code.trim()) {
         blocks.push({
           type: "code",

@@ -1,5 +1,4 @@
 import type { EditorJsBlock } from "@myblog/shared";
-import { normalizeMindMap, toMindMapNode, type MindMapNode } from "./mindmap";
 import type { DiffPart } from "./textDiff";
 
 const INLINE = new Set(["b", "strong", "i", "em", "u", "s", "code", "br", "a", "mark"]);
@@ -88,14 +87,6 @@ export function blockHtml(block: EditorJsBlock | undefined): string {
     }
     case "delimiter":
       return `<hr class="border-border">`;
-    case "mindmap": {
-      const walk = (node: MindMapNode): string => {
-        const kids = node.children.map(walk).join("");
-        return `<li>${escapeText(node.text)}${kids ? `<ul>${kids}</ul>` : ""}</li>`;
-      };
-      const root = toMindMapNode(normalizeMindMap(data, "").nodeData);
-      return `<ul class="list-inside list-disc">${walk(root)}</ul>`;
-    }
     case "todo": {
       const items = Array.isArray(data.items) ? data.items : [];
       return items

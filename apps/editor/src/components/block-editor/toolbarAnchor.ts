@@ -67,15 +67,6 @@ function codeHeadBox(block: HTMLElement): DOMRect | null {
   return rect.height > 0 ? rect : null;
 }
 
-function mindmapHeadBox(block: HTMLElement): DOMRect | null {
-  const head = block.querySelector<HTMLElement>(".cdx-mindmap__bar");
-  if (!head) {
-    return null;
-  }
-  const rect = head.getBoundingClientRect();
-  return rect.height > 0 ? rect : null;
-}
-
 /** 第一行文字的实际盒子。没有文字时仍按这一行的中心对齐；图片等内容则对齐整块中心。 */
 function firstLineBox(block: HTMLElement): DOMRect | null {
   const todo = todoHeadBox(block);
@@ -85,10 +76,6 @@ function firstLineBox(block: HTMLElement): DOMRect | null {
   const code = codeHeadBox(block);
   if (code) {
     return code;
-  }
-  const mindmap = mindmapHeadBox(block);
-  if (mindmap) {
-    return mindmap;
   }
   const editable = block.querySelector<HTMLElement>("[contenteditable='true']");
   if (editable) {
@@ -113,7 +100,6 @@ const BLOCK_ICONS: Record<string, string> = {
   quote: menuIcons.quote,
   line: menuIcons.line,
   table: menuIcons.table,
-  mindmap: menuIcons.mindmap,
   image: menuIcons.image,
   file: menuIcons.file,
   page: menuIcons.page,
@@ -146,9 +132,6 @@ export function blockIconKey(block: HTMLElement): string {
   }
   if (block.querySelector(".tc-wrap, .tc-table")) {
     return "table";
-  }
-  if (block.querySelector(".cdx-mindmap")) {
-    return "mindmap";
   }
   if (block.querySelector(".cdx-image:not(.is-empty)")) {
     return "image";

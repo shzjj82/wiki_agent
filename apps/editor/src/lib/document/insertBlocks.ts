@@ -2,7 +2,6 @@ import type EditorJS from "@editorjs/editorjs";
 import type { EditorJsBlock, EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { normalizeCodeLanguage } from "./codeLint";
-import { mindMapHasContent, normalizeMindMap, persistMindMap } from "./mindmap";
 
 /** 从 Notion 编辑器取出块文档（存 posts.body） */
 export async function saveEditor(editor: EditorJS | null): Promise<EditorJsDocument> {
@@ -47,10 +46,6 @@ function scrubBlockData(block: EditorJsBlock): EditorJsBlock {
 
   if (block.type === "delimiter") {
     return { type: "paragraph", data: { text: "" } };
-  }
-
-  if (block.type === "mindmap") {
-    return { ...block, type: "mindmap", data: persistMindMap(normalizeMindMap(block.data, "")) as Record<string, unknown> };
   }
 
   const data = { ...(block.data ?? {}) };
@@ -108,9 +103,6 @@ function isHollowBlock(block: EditorJsBlock): boolean {
   }
   if (block.type === "delimiter") {
     return false;
-  }
-  if (block.type === "mindmap") {
-    return !mindMapHasContent(normalizeMindMap(data, "").nodeData);
   }
   return false;
 }

@@ -20,7 +20,6 @@ import { ImageBlockTool } from "./tools/ImageBlockTool";
 import { TodoBlockTool, type TodoBlockDetailRequest } from "./tools/TodoBlockTool";
 import { VideoBlockTool } from "./tools/VideoBlockTool";
 import { CodeBlockTool } from "./tools/CodeBlockTool";
-import { MindMapTool } from "./tools/MindMapTool";
 import type { AttachmentData } from "@/store/fileStore";
 import { bindEditingGuards } from "./editingGuards";
 import { menuIcons } from "./menuIcons";
@@ -254,9 +253,6 @@ export function BlockEditor({
           class: Table as unknown as typeof Header,
           inlineToolbar,
           toolbox: { icon: menuIcons.table },
-        },
-        mindmap: {
-          class: MindMapTool as unknown as typeof Header,
         },
         ...(embed
           ? {}

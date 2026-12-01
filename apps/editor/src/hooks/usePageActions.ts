@@ -376,7 +376,7 @@ export function usePageActions({
           if (dirty) {
             onEdit(shown);
           }
-          setHint(t("collab.merged"));
+          setHint(t(next.teamId ? "collab.merged" : "collab.mergedOwn"));
           setError("");
           return true;
         }

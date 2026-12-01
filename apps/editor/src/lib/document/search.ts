@@ -1,7 +1,6 @@
 import type { EditorJsDocument } from "@myblog/shared";
 import { readAllLocal, titleFromBody, type PageNode } from "@/store/localStore";
 import { loadRemote, type RemoteSession } from "@/store/remoteStore";
-import { mindMapTexts, normalizeMindMap } from "./mindmap";
 
 export type SearchDoc = { id: string; title: string; text: string; updatedAt: string };
 
@@ -129,9 +128,6 @@ export function documentText(body: EditorJsDocument): string {
             (item) => todoLine(item),
           ),
         );
-        break;
-      case "mindmap":
-        parts.push(...mindMapTexts(normalizeMindMap(data, "").nodeData));
         break;
     }
   }

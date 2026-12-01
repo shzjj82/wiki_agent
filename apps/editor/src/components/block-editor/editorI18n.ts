@@ -54,7 +54,6 @@ export function editorI18n() {
         "File · file": "文件 · file",
         "Image · image": "图片 · image",
         "Code · code": "代码 · code",
-        "Mind map · map": "思维导图 · map",
       },
       tools: {
         header: {

@@ -77,9 +77,6 @@ importers:
       mammoth:
         specifier: ^1.8.0
         version: 1.13.0
-      mind-elixir:
-        specifier: ^6.0.3
-        version: 6.0.3
       pdfmake:
         specifier: 0.2.20
         version: 0.2.20
@@ -4138,9 +4135,6 @@ packages:
   mimic-response@3.1.0:
     resolution: {integrity: sha512-z0yWI+4FDrrweS8Zmt4Ej5HdJmky15+L2e6Wgn3+iK5fWzb6T3fhNFq2+MeTRb064c6Wr4N/wv0DzQTjNzHNGQ==}
     engines: {node: '>=10'}
-
-  mind-elixir@6.0.3:
-    resolution: {integrity: sha512-rsReFKTxfrcAuWjhfslY/9szWa0hyrMcO1hzG8kl74mLiTcXgZXKCksb8QR8B6VUA5EzDOrOQdxGoR83plQT5w==}
 
   minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
@@ -9207,8 +9201,6 @@ snapshots:
   mimic-function@5.0.1: {}
 
   mimic-response@3.1.0: {}
-
-  mind-elixir@6.0.3: {}
 
   minimalistic-assert@1.0.1: {}
 

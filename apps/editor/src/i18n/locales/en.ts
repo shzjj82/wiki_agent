@@ -199,14 +199,6 @@ export const en: Messages = {
     styleTodo: "To-do",
     styleQuote: "Quote",
     styleCode: "Code",
-    mindmapRoot: "Central topic",
-    mindmapPlaceholder: "Topic",
-    mindmapNew: "New node",
-    mindmapMap: "Map",
-    mindmapOutline: "Outline",
-    mindmapHint: "Double-click to edit · Click + on the line to add a child",
-    mindmapOutlineHint: "First line is the center. Use - for branches, indent for children.",
-    mindmapAddChild: "Add child",
   },
   imagePaste: {
     camera: "Take photo",
@@ -723,6 +715,7 @@ export const en: Messages = {
   },
   collab: {
     merged: "Merged changes from other members",
+    mergedOwn: "Merged the other changes",
     pulled: "Updated to the latest version from other members",
     conflictTitle: "Your edits conflict with another member's",
     conflictDescription:

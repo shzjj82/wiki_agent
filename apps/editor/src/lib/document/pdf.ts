@@ -3,7 +3,6 @@ import regularUrl from "@/assets/fonts/NotoSansSC-Regular.ttf?url";
 import boldUrl from "@/assets/fonts/NotoSansSC-Bold.ttf?url";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
-import { normalizeMindMap, toMindMapNode, type MindMapNode } from "./mindmap";
 
 /** 与 Word 导出同一套墨色。字号按半磅换算：正文 12pt，标题 26 / 18 / 15。 */
 const INK = "#191919";
@@ -329,25 +328,6 @@ function blocksToContent(doc: EditorJsDocument): PdfNode[] {
           content.push(card(String(data.name)));
         }
         break;
-      case "mindmap": {
-        const stack: PdfNode[] = [];
-        const walk = (node: MindMapNode, depth: number) => {
-          const label = node.text.trim();
-          if (label) {
-            stack.push({
-              text: depth === 0 ? label : `• ${label}`,
-              bold: depth === 0,
-              margin: [depth * 10, 1, 0, 1],
-            });
-          }
-          node.children.forEach((child) => walk(child, depth + 1));
-        };
-        walk(toMindMapNode(normalizeMindMap(data, "").nodeData), 0);
-        if (stack.length) {
-          content.push({ margin: [0, 8, 0, 8], stack });
-        }
-        break;
-      }
       default:
         break;
     }

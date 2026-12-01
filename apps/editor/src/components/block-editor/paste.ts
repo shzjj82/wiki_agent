@@ -96,7 +96,7 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
     }
     const images = imageFilesFromClipboard(data);
     if (images.length > 0) {
-      if (options.isReadOnly() || target?.closest(".tc-table, .cdx-mindmap, input, textarea")) {
+      if (options.isReadOnly() || target?.closest(".tc-table, input, textarea")) {
         return;
       }
       event.preventDefault();
@@ -107,7 +107,7 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
     if (data.files.length > 0) {
       return;
     }
-    if (!target?.closest(".ce-block") || target.closest(".tc-table, .cdx-quote__caption, .cdx-mindmap, input, textarea")) {
+    if (!target?.closest(".ce-block") || target.closest(".tc-table, .cdx-quote__caption, input, textarea")) {
       return;
     }
     const html = data.getData("text/html");

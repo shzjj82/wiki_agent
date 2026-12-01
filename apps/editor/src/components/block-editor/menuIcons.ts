@@ -12,7 +12,6 @@ export const menuIcons = {
   quote: lucideSvg("quote"),
   line: lucideSvg("minus"),
   table: lucideSvg("table"),
-  mindmap: lucideSvg("mindmap"),
   page: lucideSvg("file-text"),
   image: lucideSvg("image"),
   file: lucideSvg("paperclip"),

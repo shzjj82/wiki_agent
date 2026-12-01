@@ -197,14 +197,6 @@ export const zh = {
     styleTodo: "待办",
     styleQuote: "引用",
     styleCode: "代码",
-    mindmapRoot: "中心主题",
-    mindmapPlaceholder: "主题",
-    mindmapNew: "新节点",
-    mindmapMap: "导图",
-    mindmapOutline: "大纲",
-    mindmapHint: "双击编辑 · 点线上的 + 添加下级",
-    mindmapOutlineHint: "第一行是中心主题，下面用 - 列出分支，缩进表示下级",
-    mindmapAddChild: "添加下级",
   },
   imagePaste: {
     camera: "拍照",
@@ -721,6 +713,7 @@ export const zh = {
   },
   collab: {
     merged: "已合并其他成员的修改",
+    mergedOwn: "已合并其他修改",
     pulled: "已更新为其他成员的最新版本",
     conflictTitle: "和其他成员的修改冲突了",
     conflictDescription:
