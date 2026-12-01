@@ -99,6 +99,7 @@ const BLOCK_ICONS: Record<string, string> = {
   todo: menuIcons.todo,
   quote: menuIcons.quote,
   line: menuIcons.line,
+  code: menuIcons.code,
   table: menuIcons.table,
   image: menuIcons.image,
   file: menuIcons.file,

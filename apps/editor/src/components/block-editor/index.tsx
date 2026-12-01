@@ -754,7 +754,10 @@ export function BlockEditor({
           "notion-editor",
           embed
             ? "notion-editor--embed max-w-none"
-            : cn("mx-auto pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20", wide && !isMobile ? "max-w-none" : "max-w-3xl"),
+            : cn(
+                "mx-auto min-w-0 pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20",
+                wide && !isMobile ? "w-full max-w-none" : "max-w-3xl",
+              ),
           className,
         )}
         /* 横屏刘海：正文左右也避开非安全区（竖屏 env() 为 0，等价 px-4） */

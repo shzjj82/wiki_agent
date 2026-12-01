@@ -366,7 +366,7 @@ export function EditorWorkspace(props: Props) {
             ) : null}
           </span>
       </header>
-      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className="min-h-0 flex-1" onDrop={onDrop}>
+      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className="min-h-0 min-w-0 flex-1" onDrop={onDrop}>
         {emptyTeamId ? (
           <EmptyState hasPages={false} onCreate={() => onCreatePage(null, emptyTeamId)} />
         ) : page ? (

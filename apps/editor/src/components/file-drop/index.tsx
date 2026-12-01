@@ -29,7 +29,7 @@ export function FileDropZone({ hasPage, className, children, onDrop }: Props) {
 
   return (
     <div
-      className={cn("relative flex min-h-0 flex-1 flex-col", className)}
+      className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", className)}
       onDragEnterCapture={(event) => {
         if (!carriesFiles(event)) {
           return;
@@ -67,7 +67,7 @@ export function FileDropZone({ hasPage, className, children, onDrop }: Props) {
         }
       }}
     >
-      <SoftScrollbar className="min-h-0 flex-1" jumpToBottomLabel={t("common.scrollToBottom")}>
+      <SoftScrollbar className="min-h-0 min-w-0 flex-1" jumpToBottomLabel={t("common.scrollToBottom")}>
         {children}
       </SoftScrollbar>
       {active ? (

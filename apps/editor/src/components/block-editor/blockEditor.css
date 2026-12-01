@@ -411,17 +411,37 @@
 }
 
 /* 表格默认把所有列均分进正文宽度，列一多就被挤到看不见；改成每列有最小宽度，放不下时表格自身横向滚动。
-   滚动只加在 .tc-table 上，行/列操作按钮在它外面，不会被裁掉 */
+   滚动只加在 .tc-table 上，行/列操作按钮在它外面，不会被裁掉。
+   宽屏后正文没有最大宽度，插件里的 calc(100% - 34px) 和 minmax(100%, max-content) 会跟着内容把整页撑宽。 */
+.notion-editor .ce-block:has(.tc-wrap),
+.notion-editor .ce-block__content:has(.tc-wrap) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.notion-editor .tc-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) var(--cell-size, 34px);
+}
+
 .notion-editor .tc-table {
-  grid-template-columns: minmax(100%, max-content);
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
 
+/* 每一行都拉成表格的同一宽度，列才能上下对齐。按内容收缩会让每行各算各的列宽。 */
 .notion-editor .tc-row {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: minmax(140px, 1fr);
+  width: 100%;
+  min-width: 0;
 }
 
 /* 伸出行外 34px 的悬停底色，放进滚动容器会让小表格也出现横向滚动 */

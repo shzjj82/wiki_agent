@@ -150,7 +150,7 @@ export const SoftScrollbar = forwardRef<HTMLDivElement, Props>(function SoftScro
 
   return (
     <div className={cn("relative min-h-0", className)}>
-      <div ref={localRef} className="ws-scrollbar h-full" style={style} onScroll={handleScroll}>
+      <div ref={localRef} className="ws-scrollbar h-full w-full min-w-0" style={style} onScroll={handleScroll}>
         <div className={cn("ws-scrollbar__view", contentClassName)}>{children}</div>
       </div>
       {jumpToBottomLabel && showJump && !keyboardOpen && !(isMobile && fieldFocused) ? (
