@@ -509,6 +509,7 @@ export const en: Messages = {
   },
   settingsMenu: {
     logOut: "Log out",
+    widePage: "Full width",
     allowSync: "Allow sync",
     settings: "Settings",
   },

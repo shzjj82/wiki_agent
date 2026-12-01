@@ -507,6 +507,7 @@ export const zh = {
   },
   settingsMenu: {
     logOut: "退出登录",
+    widePage: "宽屏",
     allowSync: "允许同步",
     settings: "设置",
   },

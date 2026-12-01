@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, LogOut, RefreshCw } from "lucide-react";
 import { CheckUpdateSlot } from "@/components/app-update";
@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverSeparator, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { useIsMobile } from "@/lib/useMediaQuery";
+import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidth";
 import type { SyncSettings } from "@/store/syncSettings";
 
 const iconProps = { size: 16 };
@@ -31,7 +33,10 @@ export function SettingsMenu({
   onJoinTeam,
 }: Props) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
+  const [wide, setWide] = useState(readWidePage);
+  useEffect(() => subscribeWidePage(setWide), []);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -46,6 +51,12 @@ export function SettingsMenu({
         </Button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-48">
+        {isMobile ? null : (
+          <Label className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 font-normal hover:bg-muted">
+            {t("settingsMenu.widePage")}
+            <Switch checked={wide} onCheckedChange={writeWidePage} aria-label={t("settingsMenu.widePage")} />
+          </Label>
+        )}
         <Label className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 font-normal hover:bg-muted">
           {t("settingsMenu.allowSync")}
           <Switch checked={settings.enabled} onCheckedChange={(enabled) => onChange({ enabled })} />

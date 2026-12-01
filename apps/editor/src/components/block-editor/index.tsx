@@ -37,6 +37,7 @@ import { isImportImage } from "@/lib/document/fileKinds";
 import { BlockRemovedToast, MobileBlockBar } from "./MobileBlockBar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { readWidePage, subscribeWidePage } from "@/store/pageWidth";
 import { cn } from "@/lib/utils";
 import "./blockEditor.css";
 
@@ -116,6 +117,7 @@ export function BlockEditor({
   const { keyboardOpen } = viewport;
   const embed = variant === "embed";
   const [ready, setReady] = useState(false);
+  const [wide, setWide] = useState(readWidePage);
   const [editing, setEditing] = useState(false);
   /** 当前块的样式（用于底栏高亮），取值与 blockIconKey 一致 */
   const [blockKind, setBlockKind] = useState("T");
@@ -190,6 +192,8 @@ export function BlockEditor({
   /** 打字时节流全量 save；增删块立刻 save */
   const changeTimerRef = useRef(0);
   const CHANGE_SAVE_MS = 160;
+
+  useEffect(() => subscribeWidePage(setWide), []);
 
   useEffect(() => {
     const holder = holderRef.current;
@@ -750,7 +754,7 @@ export function BlockEditor({
           "notion-editor",
           embed
             ? "notion-editor--embed max-w-none"
-            : "mx-auto max-w-3xl pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20",
+            : cn("mx-auto pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20", wide && !isMobile ? "max-w-none" : "max-w-3xl"),
           className,
         )}
         /* 横屏刘海：正文左右也避开非安全区（竖屏 env() 为 0，等价 px-4） */
