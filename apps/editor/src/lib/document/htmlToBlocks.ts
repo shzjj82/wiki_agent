@@ -58,6 +58,15 @@ function inlineHtml(node: Node): string {
     if (child.tagName === "INPUT") {
       return;
     }
+    if (child.tagName === "MARK" && child.classList.contains("cdx-comment")) {
+      const inner = inlineHtml(child);
+      const id = child.getAttribute("data-comment-id") ?? "";
+      const note = child.getAttribute("data-comment") ?? "";
+      const comments = child.getAttribute("data-comments") ?? "";
+      const attr = (name: string, value: string) => (value ? ` ${name}="${escapeText(value).replace(/"/g, "&quot;")}"` : "");
+      out += `<mark class="cdx-comment"${attr("data-comment-id", id)}${attr("data-comments", comments)}${attr("data-comment", note)}>${inner}</mark>`;
+      return;
+    }
     let inner = inlineHtml(child);
     if (!inner.trim()) {
       out += inner;

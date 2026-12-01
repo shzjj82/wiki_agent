@@ -47,6 +47,7 @@ export function editorI18n() {
         Link: "链接",
         Bold: "粗体",
         AI: "AI",
+        Comment: "评论",
         Italic: "斜体",
         "AI Chat · ai": "智能写作 · ai",
         "Writing · ai": "智能写作 · ai",

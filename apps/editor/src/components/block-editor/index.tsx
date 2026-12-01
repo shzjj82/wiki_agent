@@ -10,6 +10,7 @@ import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
+import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/lib/useMediaQuery";
@@ -31,6 +32,7 @@ import { ocrPlainText } from "./imagePaste";
 import { recognizeImageUrls } from "@/lib/ai/client";
 import { aiErrorMessage } from "@/lib/ai/chat";
 import { HeadingOutline } from "@/components/heading-outline";
+import { CommentSidebar } from "./commentRail";
 import { isImportImage } from "@/lib/document/fileKinds";
 import { BlockRemovedToast, MobileBlockBar } from "./MobileBlockBar";
 import { Button } from "@/components/ui/button";
@@ -46,7 +48,7 @@ export type EditorHistoryApi = {
   canRedo: boolean;
 };
 
-const inlineTools = ["link", "bold", "italic", "askAi"];
+const inlineTools = ["link", "bold", "italic", "comment", "askAi"];
 
 /** page=文档页全功能；embed=嵌入详情等场景，不含子页面 / 待办 / AI */
 export type BlockEditorVariant = "page" | "embed";
@@ -265,6 +267,9 @@ export function BlockEditor({
                   onAsk: (text: string) => onAskRef.current?.(text),
                 },
               },
+              comment: {
+                class: CommentInlineTool as unknown as typeof Header,
+              },
               pageLink: {
                 class: PageLinkTool as unknown as typeof Header,
                 config: {
@@ -372,6 +377,7 @@ export function BlockEditor({
 
     const unbindGuards = bindEditingGuards(holder, editor);
     const unbindToolbar = bindToolbarAnchor(holder);
+    const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
 
     const unbindPaste = bindPaste(holder, editor, {
       isAlive: () => alive,
@@ -392,6 +398,7 @@ export function BlockEditor({
       alive = false;
       unbindGuards();
       unbindToolbar();
+      unbindComments();
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);
       window.clearTimeout(changeTimerRef.current);
@@ -770,6 +777,7 @@ export function BlockEditor({
         ref={holderRef}
       />
       {!embed && !isMobile && ready ? <HeadingOutline root={holderRef.current} /> : null}
+      {!embed && ready ? <CommentSidebar holder={holderRef.current} readOnly={readOnly} /> : null}
       <Dialog
         open={imagePaste !== null}
         onOpenChange={(open) => {
@@ -779,6 +787,7 @@ export function BlockEditor({
         }}
       >
         <DialogContent
+          className="sm:max-w-xl max-h-[min(92dvh,44rem)] overflow-y-auto"
           onEscapeKeyDown={(event) => {
             if (imagePaste?.busy) {
               event.preventDefault();
@@ -799,7 +808,7 @@ export function BlockEditor({
             </DialogDescription>
           </DialogHeader>
           {imagePaste ? (
-            <img src={imagePaste.previewUrl} alt="" className="max-h-40 w-full rounded-lg bg-muted object-contain" />
+            <img src={imagePaste.previewUrl} alt="" className="max-h-[min(48vh,26rem)] w-full rounded-lg bg-muted object-contain" />
           ) : null}
           {imagePaste?.error ? <p className="text-destructive text-xs">{imagePaste.error}</p> : null}
           <DialogFooter className="flex-col items-stretch">

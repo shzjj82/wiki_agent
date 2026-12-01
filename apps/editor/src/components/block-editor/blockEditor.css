@@ -336,6 +336,64 @@
   letter-spacing: 0.02em;
 }
 
+/* 划词栏里的粗体是弹层项，旁边的链接和斜体是 28px 的按钮。不写死宽度时，粗体只剩 20px 的图标。 */
+.notion-editor .ce-inline-toolbar .ce-popover-item {
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] {
+  box-sizing: border-box;
+  display: flex;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (max-width: 650px) {
+  .notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item__icon--tool {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.notion-editor mark.cdx-comment {
+  background: color-mix(in oklab, #f5c542 62%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+  cursor: pointer;
+}
+
+.notion-editor mark.cdx-comment.is-active {
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--foreground, #191919) 55%, transparent);
+}
+
+.comment-sidebar {
+  width: min(20rem, calc(100vw - 1.5rem));
+}
+
 /* —— 检索结果定位：命中块闪一下 —— */
 @keyframes search-hit {
   0%,
