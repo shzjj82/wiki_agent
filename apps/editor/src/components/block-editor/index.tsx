@@ -212,6 +212,8 @@ export function BlockEditor({
       i18n: editorI18n(),
       tools: {
         paragraph: {
+          // 空段落是用户留的空行。默认校验会在保存时丢掉它们。
+          config: { preserveBlank: true },
           toolbox: { icon: menuIcons.text },
         },
         header: {
