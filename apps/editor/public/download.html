@@ -90,7 +90,7 @@
       .hero-cta { margin-top: 34px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
       .hero-note { margin-top: 14px; font-size: 13px; color: var(--ink-2); }
 
-      /* —— 产品界面示意 —— */
+      /* —— 产品界面示意：对照编辑器的侧栏、顶栏和正文 —— */
       .showcase { padding: 44px 0 20px; }
       .window {
         max-width: 980px; margin: 0 auto;
@@ -100,37 +100,75 @@
         display: grid; grid-template-columns: 228px 1fr;
         min-height: 468px;
       }
-      .win-bar {
-        grid-column: 1 / -1; display: flex; align-items: center; gap: 7px;
-        padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--bg-soft);
+      .side {
+        border-right: 1px solid var(--line); background: var(--bg-soft);
+        padding: 14px 10px 12px; display: flex; flex-direction: column; min-height: 0;
       }
-      .dot { width: 11px; height: 11px; border-radius: 50%; }
-      .win-title { margin-left: 10px; font-size: 12px; color: var(--ink-2); }
-      .side { border-right: 1px solid var(--line); padding: 14px 10px; background: var(--bg-soft); }
-      .side .ws { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; padding: 6px 8px; }
-      .side .ws .logo-sm { width: 20px; height: 20px; border-radius: 5px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; }
-      .side .group { margin-top: 14px; padding: 0 8px; font-size: 11px; color: var(--ink-2); }
-      .side .item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; color: #3f3f3c; }
-      .side .item svg { width: 14px; height: 14px; color: #9b9a97; flex: none; }
-      .side .item.active { background: #ececea; font-weight: 500; }
-      .doc { padding: 34px 44px 40px; }
-      .doc h2 { margin: 0 0 10px; font-size: 29px; letter-spacing: -0.01em; }
-      .doc .meta { font-size: 12px; color: var(--ink-2); margin-bottom: 18px; }
-      .doc p { margin: 0 0 12px; font-size: 14.5px; color: #373734; }
-      .todo { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; padding: 4px 0; }
-      .box { width: 15px; height: 15px; border-radius: 4px; margin-top: 3px; border: 1.5px solid #c9c9c6; flex: none; position: relative; }
-      .box.done { background: var(--blue); border-color: var(--blue); }
-      .box.done::after {
-        content: ""; position: absolute; left: 3.5px; top: 0.5px;
-        width: 4px; height: 8px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(42deg);
+      .search {
+        display: flex; align-items: center; gap: 6px; height: 32px;
+        padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+        background: #fff; color: var(--ink-2); font-size: 13px;
       }
-      .todo.done span { color: var(--ink-2); text-decoration: line-through; }
-      .ai {
-        margin-top: 18px; border: 1px solid var(--line); background: var(--bg-soft);
-        border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: #373734;
+      .search svg { width: 14px; height: 14px; flex: none; }
+      .group {
+        margin-top: 16px; padding: 0 8px 4px;
+        display: flex; align-items: center; justify-content: space-between;
+        font-size: 12px; color: var(--ink-2);
       }
-      .ai .tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--blue); margin-right: 6px; }
-      .ai .write { margin-top: 10px; display: inline-block; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 3px 9px; color: var(--ink-2); }
+      .plus { font-size: 14px; line-height: 1; }
+      .item {
+        display: flex; align-items: center; gap: 8px;
+        margin: 1px 0; padding: 6px 8px; border-radius: 6px;
+        font-size: 13px; color: #3f3f3c;
+      }
+      .item svg { width: 14px; height: 14px; color: #9b9a97; flex: none; }
+      .item.active { background: #ececea; font-weight: 500; }
+      .item.sub { padding-left: 28px; }
+      .side-foot {
+        margin-top: auto; padding: 12px 8px 2px;
+        border-top: 1px solid var(--line);
+        display: flex; align-items: center; justify-content: space-between;
+        font-size: 12px; color: var(--ink-2);
+      }
+      .pane { display: flex; flex-direction: column; min-width: 0; background: #fff; }
+      .toolbar {
+        display: flex; align-items: center; gap: 8px;
+        padding: 10px 16px 8px; color: var(--ink-2); font-size: 12px;
+      }
+      .status { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+      .status svg { width: 14px; height: 14px; }
+      .hint { color: var(--ink-2); min-width: 0; }
+      .toolbar .spacer { flex: 1; }
+      .tools { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+      .chip {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+        background: #fff; font-size: 12px; color: var(--ink);
+      }
+      .chip.icon { width: 28px; padding: 0; color: var(--ink-2); }
+      .chip svg { width: 14px; height: 14px; }
+      .chip.ai { font-size: 11px; font-weight: 650; letter-spacing: 0.04em; }
+      .doc-row { display: flex; align-items: flex-start; gap: 8px; padding: 18px 28px 36px 40px; }
+      .doc { flex: 1; min-width: 0; padding: 0; }
+      .doc h2 { margin: 0 0 14px; font-size: 32px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 650; }
+      .doc p { margin: 0 0 12px; font-size: 15px; line-height: 1.7; color: #373734; }
+      .quote {
+        margin: 4px 0 14px; padding-left: 2px;
+        display: flex; gap: 8px; align-items: flex-start;
+        color: #373734; font-size: 15px; line-height: 1.7;
+      }
+      .quote svg { width: 16px; height: 16px; margin-top: 4px; color: #9b9a97; flex: none; }
+      .subpage {
+        display: inline-flex; align-items: center; gap: 8px;
+        margin-top: 4px; padding: 6px 8px; border-radius: 6px;
+        font-size: 14px; color: var(--ink);
+      }
+      .subpage svg { width: 16px; height: 16px; color: #9b9a97; }
+      .outline { display: flex; flex-direction: column; gap: 7px; padding-top: 14px; width: 18px; flex: none; }
+      .tick { height: 2px; border-radius: 99px; background: #d9d9d6; }
+      .tick.on { background: var(--ink); width: 14px; }
+      .tick.s { width: 10px; }
+      .tick.m { width: 16px; }
 
       /* —— 分区 —— */
       section { padding: 68px 0; }
@@ -212,7 +250,9 @@
         .grid, .dl-grid { grid-template-columns: 1fr 1fr; }
         .window { grid-template-columns: 1fr; }
         .side { display: none; }
-        .doc { padding: 26px 22px 30px; }
+        .doc-row { padding: 12px 22px 28px; }
+        .toolbar .hint { display: none; }
+        .chip.word { display: none; }
         .hero { padding-top: 52px; }
       }
       @media (max-width: 560px) {
@@ -252,45 +292,55 @@
 
       <section class="showcase wrap" aria-hidden="true">
         <div class="window">
-          <div class="win-bar">
-            <span class="dot" style="background:#ff5f57"></span>
-            <span class="dot" style="background:#febc2e"></span>
-            <span class="dot" style="background:#28c840"></span>
-            <span class="win-title">wiki-agent — 产品发布清单</span>
-          </div>
           <aside class="side">
-            <div class="ws">
-              <span class="logo-sm"><img src="/favicon.png" style="width:14px;height:14px" alt="" /></span>
-              团队空间
+            <div class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              搜索
             </div>
-            <div class="group">页面</div>
-            <div class="item active">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
-              产品发布清单
-            </div>
-            <div class="item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
-              需求与排期
-            </div>
-            <div class="item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
-              会议纪要
-            </div>
-            <div class="item">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10l2 2 3-3"/></svg>
-              本周待办
-            </div>
+            <div class="group"><span>个人文章</span><span class="plus">+</span></div>
+            <div class="item active">产品介绍</div>
+            <div class="item sub">页面结构</div>
+            <div class="group"><span>设计组</span><span class="plus">+</span></div>
+            <div class="item">发布记录</div>
+            <div class="side-foot"><span>账号</span><span>通知</span></div>
           </aside>
-          <div class="doc">
-            <h2>产品发布清单</h2>
-            <div class="meta">已保存 · 刚刚</div>
-            <p>发布前确认三件事：定价口径、素材、客服话术。下面两条已完成，第三条待办设了起止日期。</p>
-            <div class="todo done"><span class="box done"></span><span>确认定价与折扣口径</span></div>
-            <div class="todo done"><span class="box done"></span><span>导出 PDF 版需求文档</span></div>
-            <div class="todo"><span class="box"></span><span>把讲稿写进「发布」子页面</span></div>
-            <div class="ai">
-              <span class="tag">AI</span>按背景、方案、排期三段整理了这份清单，可以插入到正文末尾。
-              <br /><span class="write">插入到正文</span>
+          <div class="pane">
+            <div class="toolbar">
+              <span class="status">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 18h10a4 4 0 000-8 5 5 0 00-9.6-1.5A3.5 3.5 0 007 18z"/></svg>
+                远程
+              </span>
+              <span class="hint">已保存</span>
+              <span class="spacer"></span>
+              <span class="tools">
+                <span class="chip icon" title="撤销"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></span>
+                <span class="chip icon" title="重做"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></span>
+                <span class="chip icon" title="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12a9 9 0 11-2.6-6.3L21 8"/><path d="M21 3v5h-5"/></svg></span>
+                <span class="chip word">导入</span>
+                <span class="chip word">导出</span>
+                <span class="chip word">删除</span>
+                <span class="chip ai">AI</span>
+                <span class="chip">中</span>
+              </span>
+            </div>
+            <div class="doc-row">
+              <article class="doc">
+                <h2>产品介绍</h2>
+                <p>用块写下标题、列表、待办和引用。个人文章和团队分开，页面可以嵌套，选中文字就能问 AI。</p>
+                <div class="quote">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 7h4v4H8a3 3 0 003 3v2a5 5 0 01-5-5V7zM14 7h4v4h-3a3 3 0 003 3v2a5 5 0 01-5-5V7z"/></svg>
+                  <span>写在本机，登录后再同步。</span>
+                </div>
+                <div class="subpage">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
+                  页面结构
+                </div>
+              </article>
+              <div class="outline">
+                <span class="tick on"></span>
+                <span class="tick m"></span>
+                <span class="tick s"></span>
+              </div>
             </div>
           </div>
         </div>
