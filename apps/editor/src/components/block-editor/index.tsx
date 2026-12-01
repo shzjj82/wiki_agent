@@ -157,6 +157,8 @@ export function BlockEditor({
     place: PastePlace;
     previewUrl: string;
     busy: boolean;
+    /** 正在走哪一种识别，用来只让点过的那个按钮显示「识别中」 */
+    busyFormat: "plain" | "markdown" | null;
     error: string;
   } | null>(null);
   const imagePasteRef = useRef(imagePaste);
@@ -582,7 +584,7 @@ export function BlockEditor({
       return;
     }
     const previewUrl = URL.createObjectURL(files[0]!);
-    const next = { files, place, previewUrl, busy: false, error: "" };
+    const next = { files, place, previewUrl, busy: false, busyFormat: null, error: "" };
     imagePasteRef.current = next;
     setImagePaste(next);
   }
@@ -651,7 +653,7 @@ export function BlockEditor({
     }
   }
 
-  async function importPastedText() {
+  async function importPastedText(format: "plain" | "markdown") {
     const ask = imagePasteRef.current;
     const editor = editorInstanceRef.current;
     const upload = onUploadRef.current;
@@ -665,7 +667,7 @@ export function BlockEditor({
       setImagePaste(next);
       return;
     }
-    const pending = { ...ask, busy: true, error: "" };
+    const pending = { ...ask, busy: true, busyFormat: format, error: "" };
     imagePasteRef.current = pending;
     setImagePaste(pending);
     try {
@@ -678,11 +680,11 @@ export function BlockEditor({
         }
         urls.push(url);
       }
-      const text = ocrPlainText(await recognizeImageUrls(urls));
+      const text = ocrPlainText(await recognizeImageUrls(urls, format));
       if (editorInstanceRef.current !== editor) {
         return;
       }
-      insertPastedText(editor, text, ask.place);
+      insertPastedText(editor, text, ask.place, format);
       URL.revokeObjectURL(ask.previewUrl);
       imagePasteRef.current = null;
       setImagePaste(null);
@@ -804,8 +806,11 @@ export function BlockEditor({
             <Button type="button" disabled={imagePaste?.busy} onClick={() => void importPastedImage()}>
               {t("imagePaste.asImage")}
             </Button>
-            <Button type="button" variant="outline" disabled={imagePaste?.busy} onClick={() => void importPastedText()}>
-              {imagePaste?.busy ? t("imagePaste.recognizing") : t("imagePaste.asText")}
+            <Button type="button" variant="outline" disabled={imagePaste?.busy} onClick={() => void importPastedText("plain")}>
+              {imagePaste?.busy && imagePaste.busyFormat === "plain" ? t("imagePaste.recognizing") : t("imagePaste.asText")}
+            </Button>
+            <Button type="button" variant="outline" disabled={imagePaste?.busy} onClick={() => void importPastedText("markdown")}>
+              {imagePaste?.busy && imagePaste.busyFormat === "markdown" ? t("imagePaste.recognizing") : t("imagePaste.asFormatted")}
             </Button>
             <Button type="button" variant="ghost" disabled={imagePaste?.busy} onClick={closeImagePaste}>
               {t("common.cancel")}

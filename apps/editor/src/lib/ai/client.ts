@@ -469,11 +469,13 @@ export async function deleteAgentConversation(id: string): Promise<void> {
 
 export type OcrItem = { url?: string; text?: string; error?: string };
 
-/** 把已上传的图片地址交给云端 OCR，返回每张图的识别结果。 */
-export async function recognizeImageUrls(urls: string[]): Promise<OcrItem[]> {
+export type OcrFormat = "plain" | "markdown";
+
+/** 把已上传的图片地址交给云端 OCR。markdown 会让服务端按原有版式返回。 */
+export async function recognizeImageUrls(urls: string[], format: OcrFormat = "plain"): Promise<OcrItem[]> {
   const data = await agentsJson<{ items?: OcrItem[] }>("/wiki/agents/ocr", {
     method: "POST",
-    body: JSON.stringify({ imageUrls: urls }),
+    body: JSON.stringify({ imageUrls: urls, format }),
   });
   return Array.isArray(data?.items) ? data.items : [];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ocrPlainText, paragraphBlocks } from "@/components/block-editor/imagePaste";
+import { ocrBlocks, ocrPlainText, paragraphBlocks } from "@/components/block-editor/imagePaste";
 
 describe("pasted image text", () => {
   it("keeps line breaks and escapes markup", () => {
@@ -8,6 +8,16 @@ describe("pasted image text", () => {
       { type: "paragraph", data: { text: "第一行<br>&lt;script&gt;" } },
       { type: "paragraph", data: { text: "第二段" } },
     ]);
+  });
+
+  it("keeps headings and lists when the result is markdown", () => {
+    const plain = ocrBlocks("# 标题\n\n- 一项", "plain");
+    expect(plain).toEqual([
+      { type: "paragraph", data: { text: "# 标题" } },
+      { type: "paragraph", data: { text: "- 一项" } },
+    ]);
+    const formatted = ocrBlocks("# 标题\n\n- 一项", "markdown");
+    expect(formatted.map((block) => block.type)).toEqual(["header", "list"]);
   });
 
   it("joins recognized text and reports an empty result", () => {

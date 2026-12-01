@@ -2,7 +2,7 @@ import type EditorJS from "@editorjs/editorjs";
 import type { AttachmentData } from "@/store/fileStore";
 import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 import { isImageFile } from "@/lib/document/fileKinds";
-import { paragraphBlocks, type PastePlace } from "./imagePaste";
+import { ocrBlocks, type OcrFormat, type PastePlace } from "./imagePaste";
 import { imageBlockData } from "./tools/ImageBlockTool";
 
 export type { PastePlace };
@@ -61,8 +61,8 @@ export async function insertPastedImages(
   }
 }
 
-export function insertPastedText(editor: EditorJS, text: string, place: PastePlace) {
-  const blocks = paragraphBlocks(text);
+export function insertPastedText(editor: EditorJS, text: string, place: PastePlace, format: OcrFormat = "plain") {
+  const blocks = ocrBlocks(text, format);
   if (!blocks.length) {
     throw new Error("OCR_EMPTY");
   }
