@@ -14,6 +14,7 @@ import { FileTypeIcon } from "@/components/file-type-icon";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStatus } from "@/layouts/workspace/context";
@@ -25,6 +26,46 @@ import type { AttachmentData } from "@/store/fileStore";
 import type { EditorPage, PageNode } from "@/store/localStore";
 
 const iconProps = { size: 16 };
+
+function isMac() {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform + navigator.userAgent);
+}
+
+/** 和编辑器划词按钮同一套写法：Mac 用 ⌘，其它平台用 Ctrl */
+function commandShortcut(chord: "undo" | "redo" | "refresh") {
+  if (isMac()) {
+    if (chord === "undo") return "⌘ + Z";
+    if (chord === "redo") return "⇧ + ⌘ + Z";
+    return "⌘ + R";
+  }
+  if (chord === "undo") return "Ctrl + Z";
+  if (chord === "redo") return "Ctrl + Y";
+  return "Ctrl + R";
+}
+
+/** 悬停说明，外观对齐编辑器 .ct 提示：深色底、功能名、快捷键 */
+function ActionTip({ label, shortcut, suppressed, children }: { label: string; shortcut?: string; suppressed?: boolean; children: ReactNode }) {
+  return (
+    <TooltipPrimitive.Provider delayDuration={70}>
+      <TooltipPrimitive.Root open={suppressed ? false : undefined}>
+        <TooltipPrimitive.Trigger asChild>
+          <span className="inline-flex [&_button:disabled]:pointer-events-auto">{children}</span>
+        </TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side="bottom"
+            sideOffset={6}
+            className="z-[999] rounded-[9px] bg-[#1d202b] px-2.5 py-1.5 text-center text-xs leading-none tracking-[0.02em] text-[#cdd1e0] shadow-[0_8px_12px_0_rgba(29,32,43,0.17),0_4px_5px_-3px_rgba(5,6,12,0.49)]"
+          >
+            <div>{label}</div>
+            {shortcut ? <div className="mt-[3px] opacity-60">{shortcut}</div> : null}
+            <TooltipPrimitive.Arrow className="fill-[#1d202b]" width={8} height={8} />
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      </TooltipPrimitive.Root>
+    </TooltipPrimitive.Provider>
+  );
+}
 
 function MenuRow({
   icon,
@@ -225,24 +266,35 @@ export function EditorWorkspace(props: Props) {
         />
           <span className="hidden shrink-0 items-center gap-2 sm:inline-flex">
             {syncPending > 0 ? (
-              <Button type="button" variant="outline" size="sm" onClick={onOpenSync}>
-                <Cloud {...iconProps} />
-                {t("common.syncLocalPages")} · {syncPending}
-              </Button>
+              <ActionTip label={t("common.syncLocalPages")}>
+                <Button type="button" variant="outline" size="sm" onClick={onOpenSync}>
+                  <Cloud {...iconProps} />
+                  {t("common.syncLocalPages")} · {syncPending}
+                </Button>
+              </ActionTip>
             ) : null}
-            <Button type="button" variant="outline" size="icon" aria-label={t("app.undo")} disabled={blocked || pageReadOnly || !canUndo} onClick={onUndo}>
-              <Undo2 {...iconProps} />
-            </Button>
-            <Button type="button" variant="outline" size="icon" aria-label={t("app.redo")} disabled={blocked || pageReadOnly || !canRedo} onClick={onRedo}>
-              <Redo2 {...iconProps} />
-            </Button>
-            <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
-              <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
-            </Button>
-            <Button type="button" variant="outline" size="sm" disabled={blocked} onClick={() => importInputRef.current?.click()}>
-              <Download {...iconProps} />
-              {t("common.import")}
-            </Button>
+            <ActionTip label={t("app.undo")} shortcut={commandShortcut("undo")}>
+              <Button type="button" variant="outline" size="icon" aria-label={t("app.undo")} disabled={blocked || pageReadOnly || !canUndo} onClick={onUndo}>
+                <Undo2 {...iconProps} />
+              </Button>
+            </ActionTip>
+            <ActionTip label={t("app.redo")} shortcut={commandShortcut("redo")}>
+              <Button type="button" variant="outline" size="icon" aria-label={t("app.redo")} disabled={blocked || pageReadOnly || !canRedo} onClick={onRedo}>
+                <Redo2 {...iconProps} />
+              </Button>
+            </ActionTip>
+            <ActionTip label={t("app.refresh")} shortcut={commandShortcut("refresh")}>
+              <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
+                <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
+              </Button>
+            </ActionTip>
+            <ActionTip label={t("common.import")}>
+              <Button type="button" variant="outline" size="sm" disabled={blocked} onClick={() => importInputRef.current?.click()}>
+                <Download {...iconProps} />
+                {t("common.import")}
+              </Button>
+            </ActionTip>
+            <ActionTip label={t("app.export")} suppressed={exportOpen}>
             <Popover open={exportOpen} onOpenChange={onExportOpen}>
               <PopoverTrigger asChild>
                 <Button type="button" variant="outline" size="sm" disabled={blocked}>
@@ -267,24 +319,34 @@ export function EditorWorkspace(props: Props) {
                 ))}
               </PopoverContent>
             </Popover>
-            <Button type="button" variant="outline" size="sm" disabled={blocked || pageReadOnly} onClick={onDeletePage}>
-              <Trash2 {...iconProps} />
-              {t("common.delete")}
-            </Button>
-            <Button type="button" variant="outline" size="icon" aria-label={t("wikiAsk.title")} onClick={onOpenWiki}>
-              <span className="text-[11px] font-semibold leading-none tracking-wide">AI</span>
-            </Button>
-            {workEnabled ? (
-              <Button type="button" variant="outline" size="sm" aria-label={t("work.title")} onClick={onOpenWork}>
-                {t("work.title")}
+            </ActionTip>
+            <ActionTip label={t("common.delete")}>
+              <Button type="button" variant="outline" size="sm" disabled={blocked || pageReadOnly} onClick={onDeletePage}>
+                <Trash2 {...iconProps} />
+                {t("common.delete")}
               </Button>
+            </ActionTip>
+            <ActionTip label={t("wikiAsk.title")}>
+              <Button type="button" variant="outline" size="icon" aria-label={t("wikiAsk.title")} onClick={onOpenWiki}>
+                <span className="text-[11px] font-semibold leading-none tracking-wide">AI</span>
+              </Button>
+            </ActionTip>
+            {workEnabled ? (
+              <ActionTip label={t("work.title")}>
+                <Button type="button" variant="outline" size="sm" aria-label={t("work.title")} onClick={onOpenWork}>
+                  {t("work.title")}
+                </Button>
+              </ActionTip>
             ) : null}
             <LanguageSwitch onChange={onSwitchLocale} />
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
-            <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
-              <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
-            </Button>
+            <ActionTip label={t("app.refresh")} shortcut={commandShortcut("refresh")}>
+              <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
+                <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
+              </Button>
+            </ActionTip>
+            <ActionTip label={t("app.moreActions")} suppressed={mobileMenuOpen}>
             <Button
               type="button"
               variant="outline"
@@ -295,6 +357,7 @@ export function EditorWorkspace(props: Props) {
             >
               <Ellipsis {...iconProps} />
             </Button>
+            </ActionTip>
             {mobileMenuOpen ? (
               <Sheet open onOpenChange={onMobileMenu}>
                 <SheetContent side="bottom">

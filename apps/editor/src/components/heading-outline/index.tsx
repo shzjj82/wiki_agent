@@ -42,7 +42,7 @@ const TICK_WIDTH: Record<OutlineLevel, string> = {
 };
 
 function collectHeadings(root: HTMLElement): OutlineItem[] {
-  const nodes = root.querySelectorAll("h1.ce-header, h2.ce-header, h3.ce-header");
+  const nodes = root.querySelectorAll(HEADING_SELECTOR);
   const items: OutlineItem[] = [];
   nodes.forEach((node, index) => {
     if (!(node instanceof HTMLElement)) {
@@ -64,7 +64,7 @@ function nodeTouchesHeading(node: Node): boolean {
   if (!(node instanceof Element)) {
     return false;
   }
-  return node.matches("h1.ce-header, h2.ce-header, h3.ce-header") || Boolean(node.querySelector("h1.ce-header, h2.ce-header, h3.ce-header"));
+  return node.matches(HEADING_SELECTOR) || Boolean(node.querySelector(HEADING_SELECTOR));
 }
 
 function scrollParent(root: HTMLElement): HTMLElement | null {
@@ -105,7 +105,7 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
     // 正文打字不扫标题。只有标题节点增删才立刻重读，改标题文字走下面的 input。
     const observer = new MutationObserver((records) => {
       const touched = records.some((record) => {
-        if (record.target instanceof Element && record.target.closest("h1.ce-header, h2.ce-header, h3.ce-header")) {
+        if (record.target instanceof Element && record.target.closest(HEADING_SELECTOR)) {
           return true;
         }
         return [...record.addedNodes, ...record.removedNodes].some(nodeTouchesHeading);
@@ -117,7 +117,7 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
     observer.observe(root, { childList: true, subtree: true });
     const onInput = (event: Event) => {
       const target = event.target;
-      if (!(target instanceof Element) || !target.closest("h1.ce-header, h2.ce-header, h3.ce-header")) {
+      if (!(target instanceof Element) || !target.closest(HEADING_SELECTOR)) {
         return;
       }
       window.clearTimeout(textTimer);
@@ -280,6 +280,7 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
                     item.level === 1 && "pl-2",
                     item.level === 2 && "pl-5",
                     item.level === 3 && "pl-8",
+                    item.level === 4 && "pl-11",
                     current ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
                   )}
                   onClick={() => jump(item)}

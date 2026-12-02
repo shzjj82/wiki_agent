@@ -171,6 +171,11 @@ export class ClearFormatInlineTool {
     return "Clear formatting";
   }
 
+  /** Notion / Google 文档同款。Editor.js 的快捷键表没有反斜杠，真正的按键在 bindClearFormattingShortcut。 */
+  static get shortcut() {
+    return "CMD+\\";
+  }
+
   private api: API;
   private button: HTMLButtonElement | null = null;
 
@@ -200,6 +205,32 @@ export class ClearFormatInlineTool {
     this.button?.classList.remove(this.api.styles.inlineToolButtonActive);
     return false;
   }
+}
+
+/** ⌘\ / Ctrl+\ 清除选区格式。只在这篇编辑器里生效，空选区不处理。 */
+export function bindClearFormattingShortcut(holder: HTMLElement) {
+  const onKey = (event: KeyboardEvent) => {
+    if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key !== "\\") {
+      return;
+    }
+    if (holder.querySelector(".codex-editor--readonly")) {
+      return;
+    }
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      return;
+    }
+    const node = selection.anchorNode;
+    const host = node instanceof Element ? node : node?.parentElement;
+    if (!host || !holder.contains(host)) {
+      return;
+    }
+    event.preventDefault();
+    clearMarks(selection.getRangeAt(0));
+    host.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  holder.addEventListener("keydown", onKey);
+  return () => holder.removeEventListener("keydown", onKey);
 }
 
 function keepColorStyle(value: string): boolean {

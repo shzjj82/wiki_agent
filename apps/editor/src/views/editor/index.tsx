@@ -193,6 +193,19 @@ export function EditorView() {
 
   const flushDraftsRef = useRef(flushDrafts);
   flushDraftsRef.current = flushDrafts;
+  const refreshRef = useRef(refreshCurrent);
+  refreshRef.current = refreshCurrent;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "r") {
+        return;
+      }
+      event.preventDefault();
+      void refreshRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     const onPop = () => {

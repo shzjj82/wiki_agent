@@ -10,7 +10,7 @@ import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
-import { ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
+import { bindClearFormattingShortcut, ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
 import { InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
 import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
@@ -392,6 +392,7 @@ export function BlockEditor({
     const unbindGuards = bindEditingGuards(holder, editor);
     const unbindToolbar = bindToolbarAnchor(holder);
     const unbindInlineLayout = bindInlineToolbarLayout(holder);
+    const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
 
     const unbindPaste = bindPaste(holder, editor, {
@@ -414,6 +415,7 @@ export function BlockEditor({
       unbindGuards();
       unbindToolbar();
       unbindInlineLayout();
+      unbindClearFormat();
       unbindComments();
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);
