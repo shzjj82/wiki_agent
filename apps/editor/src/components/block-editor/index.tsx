@@ -201,7 +201,15 @@ export function BlockEditor({
   const changeTimerRef = useRef(0);
   const CHANGE_SAVE_MS = 160;
 
-  useEffect(() => subscribeWidePage(setWide), []);
+  const [widthMotion, setWidthMotion] = useState(false);
+  useEffect(
+    () =>
+      subscribeWidePage((next) => {
+        setWidthMotion(true);
+        setWide(next);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const holder = holderRef.current;
@@ -404,7 +412,7 @@ export function BlockEditor({
 
     const unbindGuards = bindEditingGuards(holder, editor);
     const unbindToolbar = bindToolbarAnchor(holder);
-    const unbindInlineLayout = bindInlineToolbarLayout(holder);
+    const unbindInlineLayout = bindInlineToolbarLayout(holder, () => editor.inlineToolbar.close());
     const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
     const onLinkClick = (event: MouseEvent) => {
@@ -807,7 +815,8 @@ export function BlockEditor({
             ? "notion-editor--embed max-w-none"
             : cn(
                 "mx-auto min-w-0 pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20",
-                wide && !isMobile ? "w-full max-w-none" : "max-w-3xl",
+                wide && !isMobile ? "w-full max-w-full" : "max-w-3xl",
+                widthMotion && "notion-editor--width-motion",
               ),
           className,
         )}

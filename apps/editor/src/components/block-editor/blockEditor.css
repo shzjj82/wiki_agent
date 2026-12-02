@@ -3,6 +3,17 @@
   padding-bottom: 40px !important;
 }
 
+/* 宽屏开关：用 100% 而不是 none，max-width 才能插值。首次进入不带动画。 */
+.notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
+  transition: max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
+    transition: none;
+  }
+}
+
 /*
  * 嵌入态：无边框文档流。
  * 标题在对话框里单独作第一行；正文用 margin-left 留槽给 + / 手柄。
@@ -670,6 +681,7 @@
 
 .ce-color-sheet-overlay,
 .ce-convert-sheet-overlay,
+.ce-format-sheet-overlay,
 .ce-link-sheet-overlay {
   position: fixed;
   inset: 0;
@@ -1006,6 +1018,12 @@
 
 .comment-sidebar {
   width: min(20rem, calc(100vw - 1.5rem));
+}
+
+@media (max-width: 767px) {
+  .comment-sidebar {
+    width: 100%;
+  }
 }
 
 /* —— 检索结果定位：命中块闪一下 —— */
@@ -2332,10 +2350,55 @@ html.is-image-resizing * {
     --max-height: min(360px, 52vh);
   }
 
-  /* 选中文字的行内工具栏不贴边溢出 */
+  /* 划词操作从底部升起，不再贴在选区旁边做小面板。
+     Editor.js 会写 left/top，必须 !important 才能钉住。 */
   .notion-editor .ce-inline-toolbar {
-    max-width: calc(100vw - 16px);
+    position: fixed !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    transform: none !important;
+    will-change: auto;
     overflow: visible;
+    z-index: 80;
+  }
+
+  .notion-editor .ce-inline-toolbar .ce-popover,
+  .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+  }
+
+  .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: auto !important;
+    padding: 8px 10px max(12px, env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 15, 15, 0.16);
+    animation: format-sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 2px auto 10px;
+    border-radius: 999px;
+    background: #e3e2de;
   }
 
   /* 图片与表格在窄屏自适应 */
@@ -2346,6 +2409,21 @@ html.is-image-resizing * {
 
   .notion-editor .tc-wrap {
     overflow-x: auto;
+  }
+}
+
+@keyframes format-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container {
+    animation: none;
   }
 }
 

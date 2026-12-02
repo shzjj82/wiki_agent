@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import { createPortal } from "react-dom";
 import { Paperclip, Pencil, Send, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +50,7 @@ function publishedAgo(createdAt: number, now: number): { count?: number; kind: "
 
 export function CommentSidebar({ holder, readOnly }: { holder: HTMLElement | null; readOnly: boolean }) {
   const { t } = useTranslation();
+  const isMobile = useIsMobile();
   const [target, setTarget] = useState<CommentTarget | null>(commentTarget);
   const [records, setRecords] = useState<CommentRecord[]>([]);
   const [note, setNote] = useState("");
@@ -254,10 +256,16 @@ export function CommentSidebar({ holder, readOnly }: { holder: HTMLElement | nul
 
   return createPortal(
     <aside
-      className="comment-sidebar fixed z-30 flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-background/95 shadow-[-16px_12px_48px_rgb(0_0_0/0.14)] backdrop-blur-md"
-      style={{ top: box.top, right: box.right, height: box.height }}
+      className={cn(
+        "comment-sidebar fixed flex flex-col overflow-hidden border border-border/80 bg-background/95 backdrop-blur-md",
+        isMobile
+          ? "inset-x-0 bottom-0 top-auto z-50 h-[min(72vh,32rem)] w-full rounded-t-2xl shadow-[0_-12px_40px_rgb(0_0_0/0.16)]"
+          : "z-30 rounded-2xl shadow-[-16px_12px_48px_rgb(0_0_0/0.14)]",
+      )}
+      style={isMobile ? undefined : { top: box.top, right: box.right, height: box.height }}
       aria-label={t("comment.title")}
     >
+      {isMobile ? <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" /> : null}
       <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-2">
         <p className="text-sm font-semibold tracking-tight">{t("comment.title")}</p>
         <Button type="button" variant="ghost" size="icon" aria-label={t("comment.close")} onClick={() => closeCommentSidebar()}>

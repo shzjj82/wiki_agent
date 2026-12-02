@@ -336,6 +336,8 @@ function dressInlineToolbar(holder: HTMLElement) {
   const popover = bar?.querySelector<HTMLElement>(".ce-popover--inline:not(.ce-popover--nested)");
   const style = bar?.querySelector<HTMLElement>('[data-item-name="convert-to"]');
   if (!bar || !popover || !style) {
+    syncFormatOverlay(null, false);
+    syncConvertOverlay(null, false);
     return;
   }
   const key = resolveStyleKey(holder, bar);
@@ -345,6 +347,9 @@ function dressInlineToolbar(holder: HTMLElement) {
   if (comment) {
     ensureLabel(comment, "ce-style-label", t("comment.add"));
   }
+  const mobile = isMobileSheet();
+  pinFormatSheet(bar, mobile);
+  syncFormatOverlay(bar, mobile);
   placeConvertMenu(popover);
 }
 
@@ -383,11 +388,58 @@ const CONVERT_MENU_GAP = 8;
 const CONVERT_MENU_WIDTH = 268;
 
 let popoverLayer = 90;
+let closeInlineToolbar: (() => void) | null = null;
+
+function isMobileSheet(): boolean {
+  return window.matchMedia?.("(max-width: 767px)").matches ?? false;
+}
+
+/** 键盘把可视区顶上去时，sheet 贴在键盘上沿，而不是藏在键盘后面。 */
+function keyboardGap(): number {
+  const viewport = window.visualViewport;
+  if (!viewport) {
+    return 0;
+  }
+  return Math.max(0, Math.round(window.innerHeight - (viewport.offsetTop + viewport.height)));
+}
 
 /** 后打开的弹层盖住先打开的。颜色面板和「普通文本」菜单共用这一层。 */
 export function raisePopoverLayer(node: HTMLElement) {
   popoverLayer += 1;
   node.style.zIndex = String(popoverLayer);
+}
+
+/** 手机划词：整条格式栏钉在屏幕底，盖过 Editor.js 写在节点上的 left/top。 */
+function pinFormatSheet(bar: HTMLElement, on: boolean) {
+  if (!on) {
+    bar.style.removeProperty("bottom");
+    return;
+  }
+  bar.style.setProperty("bottom", `${keyboardGap()}px`, "important");
+  bar.style.setProperty("top", "auto", "important");
+  bar.style.setProperty("left", "0", "important");
+  bar.style.setProperty("right", "0", "important");
+  bar.style.setProperty("width", "100%", "important");
+}
+
+/** 点遮罩关掉划词栏，选区还留着。 */
+function syncFormatOverlay(toolbar: HTMLElement | null, open: boolean) {
+  const current = document.querySelector<HTMLElement>(".ce-format-sheet-overlay");
+  if (!open || !toolbar) {
+    current?.remove();
+    return;
+  }
+  if (current) {
+    return;
+  }
+  const overlay = document.createElement("button");
+  overlay.type = "button";
+  overlay.className = "ce-format-sheet-overlay";
+  overlay.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    closeInlineToolbar?.();
+  });
+  toolbar.parentElement?.insertBefore(overlay, toolbar);
 }
 
 /** 手机上「普通文本」不再贴在划词栏旁边，改成盖住页面的底部弹层。菜单收起时把遮罩一起拿掉。 */
@@ -407,7 +459,7 @@ function syncConvertOverlay(toolbar: HTMLElement | null, open: boolean) {
     event.preventDefault();
     toolbar.querySelector<HTMLElement>('[data-item-name="convert-to"]')?.click();
   });
-  document.body.append(overlay);
+  toolbar.parentElement?.insertBefore(overlay, toolbar);
 }
 
 /** 转换菜单跟在样式面板旁边。右边放不下就改到左边，底下放不下就往上挪。手机上改成底部弹层。 */
@@ -419,7 +471,7 @@ function placeConvertMenu(popover: HTMLElement) {
     syncConvertOverlay(toolbar, false);
     return;
   }
-  if (window.matchMedia?.("(max-width: 767px)").matches) {
+  if (isMobileSheet()) {
     menu.classList.add("ce-convert-sheet");
     menu.style.top = "auto";
     menu.style.left = "0";
@@ -471,7 +523,8 @@ function hoverOpensConvert(): boolean {
 }
 
 /** 选区工具栏每次打开都会重画，标签跟着当前块补上。第一行悬停就展开转换菜单。 */
-export function bindInlineToolbarLayout(holder: HTMLElement): () => void {
+export function bindInlineToolbarLayout(holder: HTMLElement, close?: () => void): () => void {
+  closeInlineToolbar = close ?? null;
   let frame = 0;
   let closeTimer = 0;
   let fromHover = false;
@@ -558,8 +611,18 @@ export function bindInlineToolbarLayout(holder: HTMLElement): () => void {
   if (!toolbar) {
     wait.observe(holder, { childList: true, subtree: true });
   }
+  const onViewport = () => {
+    const bar = holder.querySelector<HTMLElement>(".ce-inline-toolbar");
+    if (bar && isMobileSheet()) {
+      pinFormatSheet(bar, true);
+    }
+  };
+  window.visualViewport?.addEventListener("resize", onViewport);
+  window.visualViewport?.addEventListener("scroll", onViewport);
+  window.addEventListener("resize", onViewport);
   schedule();
   return () => {
+    closeInlineToolbar = null;
     if (frame) {
       window.cancelAnimationFrame(frame);
     }
@@ -570,6 +633,10 @@ export function bindInlineToolbarLayout(holder: HTMLElement): () => void {
     holder.removeEventListener("mouseout", onMouseOut);
     holder.removeEventListener("mousedown", keepSelection, true);
     holder.removeEventListener("click", ignoreClick, true);
+    window.visualViewport?.removeEventListener("resize", onViewport);
+    window.visualViewport?.removeEventListener("scroll", onViewport);
+    window.removeEventListener("resize", onViewport);
     document.querySelector(".ce-convert-sheet-overlay")?.remove();
+    document.querySelector(".ce-format-sheet-overlay")?.remove();
   };
 }
