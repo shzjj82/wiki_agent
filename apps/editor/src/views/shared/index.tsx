@@ -150,6 +150,7 @@ export function SharedView() {
             onChange={() => undefined}
             onOpenPage={openPage}
             resolvePageTitle={(id) => pages.find((item) => item.id === id)?.title}
+            linkPages={pages}
           />
         </SoftScrollbar>
       ) : (

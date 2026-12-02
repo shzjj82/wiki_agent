@@ -442,6 +442,7 @@ export function EditorWorkspace(props: Props) {
             onOpenPage={onOpenPage}
             onCreateChild={onCreateChild}
             resolvePageTitle={resolvePageTitle}
+            linkPages={nodes}
             onReady={onEditorReady}
             onAi={onAi}
             onAskSelection={onAskSelection}

@@ -329,6 +329,9 @@
    工具栏盒子本身是 0 尺寸的定位锚点，默认 overflow:auto 会把整块菜单裁掉。 */
 .notion-editor .ce-inline-toolbar {
   overflow: visible;
+  --color-background-icon-active: var(--muted, #f7f7f5);
+  --color-text-icon-active: var(--foreground, #191919);
+  --color-text-primary: var(--foreground, #191919);
 }
 
 .ce-inline-toolbar__actions,
@@ -336,6 +339,13 @@
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover__container {
+  background: var(--popover, #fff);
+  box-shadow:
+    0 0 0 1px var(--border, #e6e6e6),
+    0 12px 40px rgba(15, 15, 15, 0.12);
 }
 
 .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container {
@@ -556,11 +566,72 @@
   height: 18px;
 }
 
-.notion-editor .ce-inline-tool--color {
+.notion-editor .ce-inline-toolbar .ce-popover-item:not([data-item-name="convert-to"]):not(:has(.ce-inline-tool--comment)):not(:has(.ce-inline-tool--ask-ai)):hover,
+.notion-editor .ce-inline-toolbar .ce-popover-item:not([data-item-name="convert-to"]):not(:has(.ce-inline-tool--comment)):not(:has(.ce-inline-tool--ask-ai)).ce-popover-item--focused {
+  background: transparent !important;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item--disabled,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+  cursor: default;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item--disabled::after,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:disabled::after {
+  content: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"],
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai) {
   position: relative;
 }
 
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"]:hover,
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"].ce-popover-item--active,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai):hover,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai).ce-inline-tool--active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground, #191919);
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"]:hover::after,
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"].ce-popover-item--active::after,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai):hover::after,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai).ce-inline-tool--active::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 6px;
+  background: var(--muted, #f7f7f5);
+  pointer-events: none;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"].ce-popover-item--active::after,
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"].ce-popover-item--active:hover::after,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai).ce-inline-tool--active::after,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai).ce-inline-tool--active:hover::after {
+  box-shadow: inset 0 0 0 1.5px #191919;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] .ce-popover-item__icon,
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment):not(.ce-inline-tool--ask-ai) svg {
+  position: relative;
+  z-index: 1;
+}
+
 .notion-editor .ce-color-glyph {
+  position: relative;
+  z-index: 1;
   font-size: 15px;
   font-weight: 650;
   line-height: 1;
@@ -569,6 +640,7 @@
 
 .notion-editor .ce-color-bar {
   position: absolute;
+  z-index: 1;
   bottom: 4px;
   left: 50%;
   width: 14px;
@@ -582,13 +654,161 @@
 .ce-color-palette {
   position: fixed;
   z-index: 80;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 14px;
+  width: 200px;
+  padding: 10px 12px 12px;
   border-radius: 12px;
-  background: var(--background, #fff);
-  box-shadow: 0 12px 40px rgba(15, 15, 15, 0.12), 0 0 0 1px rgba(15, 15, 15, 0.06);
+  color: var(--popover-foreground, #191919);
+  background: var(--popover, #fff);
+  box-shadow:
+    0 0 0 1px var(--border, #e6e6e6),
+    0 12px 40px rgba(15, 15, 15, 0.12);
+}
+
+.ce-color-sheet-overlay,
+.ce-convert-sheet-overlay,
+.ce-link-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ce-color-palette--sheet {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: min(80vh, 32rem);
+  overflow: auto;
+  border-radius: 16px 16px 0 0;
+  padding: 8px 16px max(12px, env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px rgba(15, 15, 15, 0.16);
+}
+
+.ce-color-sheet-handle,
+.ce-link-sheet-handle {
+  width: 40px;
+  height: 4px;
+  margin: 4px auto 10px;
+  border-radius: 999px;
+  background: #e3e2de;
+}
+
+.ce-link-panel {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  max-height: min(70vh, 28rem);
+  padding: 10px;
+  overflow: auto;
+  border-radius: 12px;
+  color: var(--popover-foreground, #191919);
+  background: var(--popover, #fff);
+  box-shadow:
+    0 0 0 1px var(--border, #e6e6e6),
+    0 12px 40px rgba(15, 15, 15, 0.12);
+}
+
+.ce-link-panel--sheet {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: min(80vh, 32rem);
+  border-radius: 16px 16px 0 0;
+  padding: 8px 16px max(12px, env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px rgba(15, 15, 15, 0.16);
+}
+
+.ce-link-input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in oklab, var(--border, #e6e6e6) 85%, transparent);
+  border-radius: 9px;
+  padding: 0 10px;
+  background: var(--muted, #f7f7f5);
+  color: var(--foreground, #191919);
+  font: inherit;
+  outline: none;
+}
+
+.ce-link-input:focus {
+  background: var(--popover, #fff);
+  border-color: color-mix(in oklab, var(--foreground, #191919) 40%, var(--border, #e6e6e6));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground, #191919) 8%, transparent);
+}
+
+.ce-link-label,
+.ce-link-empty {
+  margin: 6px 4px 2px;
+  color: var(--muted-foreground, #787774);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ce-link-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ce-link-row:hover:not(:disabled) {
+  background: var(--muted, #f7f7f5);
+}
+
+.ce-link-row:disabled {
+  cursor: default;
+}
+
+.ce-link-row__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted-foreground, #787774);
+}
+
+.ce-link-row__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.ce-link-row__title,
+.ce-link-row__parent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-link-row__title {
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.ce-link-row__parent {
+  color: var(--muted-foreground, #787774);
+  font-size: 12px;
+  line-height: 1.3;
 }
 
 .ce-color-section {
@@ -598,46 +818,65 @@
 }
 
 .ce-color-label {
-  font-size: 13px;
-  font-weight: 600;
+  margin: 0;
+  padding-left: 2px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1;
-  color: #787774;
+  color: var(--muted-foreground, #787774);
 }
 
 .ce-color-grid {
   display: grid;
-  grid-template-columns: repeat(5, 32px);
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding-left: 6px;
 }
 
 .ce-color-swatch {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
   padding: 0;
-  border: 0;
+  border: 1px solid rgba(15, 15, 15, 0.12);
   border-radius: 6px;
-  background: transparent;
-  font-size: 16px;
+  background: #fff;
+  font-size: 13px;
   font-weight: 650;
   line-height: 1;
   cursor: pointer;
 }
 
 .ce-color-swatch--background {
-  border: 1px solid rgba(15, 15, 15, 0.08);
+  border-color: rgba(15, 15, 15, 0.06);
 }
 
 .ce-color-swatch--background.is-default {
-  background:
-    linear-gradient(135deg, transparent 46%, #d44c47 46%, #d44c47 54%, transparent 54%),
-    #fff !important;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+}
+
+.ce-color-swatch--background.is-default::before {
+  content: "";
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  left: 50%;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: #e03e3e;
+  transform: rotate(45deg);
 }
 
 .ce-color-swatch.is-active {
-  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #191919;
+  border-color: #191919;
+  box-shadow: inset 0 0 0 1px #191919;
 }
 
 .notion-editor .cdx-color {
@@ -675,6 +914,33 @@
   max-height: 380px;
   padding: 8px;
   border-radius: 12px;
+}
+
+@media (max-width: 767px) {
+  .notion-editor .ce-inline-toolbar .ce-popover--nested > .ce-popover__container.ce-convert-sheet {
+    position: fixed;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    max-height: min(70vh, 28rem);
+    border-radius: 16px 16px 0 0;
+    padding: 18px 8px max(12px, env(safe-area-inset-bottom));
+    z-index: 80;
+  }
+
+  .notion-editor .ce-inline-toolbar .ce-popover--nested > .ce-popover__container.ce-convert-sheet::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto 8px;
+    border-radius: 999px;
+    background: #e3e2de;
+  }
 }
 
 .notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item {

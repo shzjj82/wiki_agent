@@ -94,7 +94,12 @@ function inlineHtml(node: Node): string {
     if (isBold(child)) {
       inner = `<b>${inner}</b>`;
     }
+    const pageId = child.tagName === "A" ? child.getAttribute("data-page-id")?.trim() ?? "" : "";
     const href = child.tagName === "A" ? safeHref(child.getAttribute("href")) : null;
+    if (pageId && /^[\w.-]+$/.test(pageId)) {
+      out += `<a data-page-id="${escapeText(pageId)}" href="/app/${encodeURIComponent(pageId)}">${inner}</a>`;
+      return;
+    }
     out += href ? `<a href="${escapeText(href).replace(/"/g, "&quot;")}">${inner}</a>` : inner;
   });
   return out;

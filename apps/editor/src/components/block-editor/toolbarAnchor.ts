@@ -310,6 +310,26 @@ function ensureLabel(host: HTMLElement, className: string, text: string, before?
   }
 }
 
+/**
+ * 当前块的样式名。转换菜单一打开，焦点会进搜索框，标题块不再是 focused，
+ * 这时不能退回「普通文本」，要沿用打开前认出来的样式。
+ */
+export function resolveStyleKey(holder: HTMLElement, bar: HTMLElement): string {
+  const block =
+    holder.querySelector<HTMLElement>(".ce-block--focused") ??
+    holder.querySelector<HTMLElement>(".ce-block--selected") ??
+    caretBlock(holder);
+  if (block) {
+    const key = blockIconKey(block);
+    bar.dataset.styleKey = key;
+    return key;
+  }
+  if (bar.querySelector(".ce-popover--nested") && bar.dataset.styleKey) {
+    return bar.dataset.styleKey;
+  }
+  return "T";
+}
+
 /** 划词菜单按参考图分层：第一行是当前样式，接着是格式按钮，再是评论和 AI。 */
 function dressInlineToolbar(holder: HTMLElement) {
   const bar = holder.querySelector<HTMLElement>(".ce-inline-toolbar");
@@ -318,11 +338,7 @@ function dressInlineToolbar(holder: HTMLElement) {
   if (!bar || !popover || !style) {
     return;
   }
-  const block =
-    holder.querySelector<HTMLElement>(".ce-block--focused") ??
-    holder.querySelector<HTMLElement>(".ce-block--selected") ??
-    caretBlock(holder);
-  const key = block ? blockIconKey(block) : "T";
+  const key = resolveStyleKey(holder, bar);
   ensureLabel(style, "ce-style-label", t(STYLE_LABEL[key] ?? "blockEditor.styleText"), style.querySelector(".ce-popover-item__icon--chevron-right"));
   paintToolbarIcons(bar);
   const comment = bar.querySelector<HTMLElement>(".ce-inline-tool--comment");
@@ -366,23 +382,74 @@ function paintLucide(host: Element | null, name: Parameters<typeof lucideSvg>[0]
 const CONVERT_MENU_GAP = 8;
 const CONVERT_MENU_WIDTH = 268;
 
-/** 转换菜单跟在样式面板旁边。右边放不下就改到左边，底下放不下就往上挪。 */
+let popoverLayer = 90;
+
+/** 后打开的弹层盖住先打开的。颜色面板和「普通文本」菜单共用这一层。 */
+export function raisePopoverLayer(node: HTMLElement) {
+  popoverLayer += 1;
+  node.style.zIndex = String(popoverLayer);
+}
+
+/** 手机上「普通文本」不再贴在划词栏旁边，改成盖住页面的底部弹层。菜单收起时把遮罩一起拿掉。 */
+function syncConvertOverlay(toolbar: HTMLElement | null, open: boolean) {
+  const current = document.querySelector<HTMLElement>(".ce-convert-sheet-overlay");
+  if (!open || !toolbar) {
+    current?.remove();
+    return;
+  }
+  if (current) {
+    return;
+  }
+  const overlay = document.createElement("button");
+  overlay.type = "button";
+  overlay.className = "ce-convert-sheet-overlay";
+  overlay.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    toolbar.querySelector<HTMLElement>('[data-item-name="convert-to"]')?.click();
+  });
+  document.body.append(overlay);
+}
+
+/** 转换菜单跟在样式面板旁边。右边放不下就改到左边，底下放不下就往上挪。手机上改成底部弹层。 */
 function placeConvertMenu(popover: HTMLElement) {
   const panel = popover.querySelector<HTMLElement>(":scope > .ce-popover__container");
   const menu = popover.querySelector<HTMLElement>(":scope > .ce-popover--nested > .ce-popover__container");
+  const toolbar = popover.closest<HTMLElement>(".ce-inline-toolbar");
   if (!panel || !menu) {
+    syncConvertOverlay(toolbar, false);
     return;
   }
+  if (window.matchMedia?.("(max-width: 767px)").matches) {
+    menu.classList.add("ce-convert-sheet");
+    menu.style.top = "auto";
+    menu.style.left = "0";
+    menu.style.right = "0";
+    menu.style.bottom = "0";
+    menu.style.width = "100%";
+    syncConvertOverlay(toolbar, true);
+    return;
+  }
+  menu.classList.remove("ce-convert-sheet");
+  menu.style.right = "";
+  menu.style.bottom = "";
+  menu.style.width = "";
+  syncConvertOverlay(toolbar, false);
   const panelBox = panel.getBoundingClientRect();
   const menuWidth = menu.offsetWidth || CONVERT_MENU_WIDTH;
   const menuHeight = menu.offsetHeight;
   const spaceRight = window.innerWidth - panelBox.right - CONVERT_MENU_GAP;
   const spaceLeft = panelBox.left - CONVERT_MENU_GAP;
-  const left = spaceRight >= menuWidth || spaceRight >= spaceLeft ? panel.offsetWidth + CONVERT_MENU_GAP : -(menuWidth + CONVERT_MENU_GAP);
+  const left = spaceRight >= menuWidth || spaceRight >= spaceLeft ? panelBox.right + CONVERT_MENU_GAP : panelBox.left - CONVERT_MENU_GAP - menuWidth;
   const overflow = panelBox.top + menuHeight - (window.innerHeight - CONVERT_MENU_GAP);
-  const top = overflow > 0 ? -Math.min(overflow, Math.max(0, panelBox.top - CONVERT_MENU_GAP)) : 0;
+  const top = overflow > 0 ? panelBox.top - Math.min(overflow, Math.max(0, panelBox.top - CONVERT_MENU_GAP)) : panelBox.top;
+  // 相对定位会叠进格式面板。改成视口坐标，后打开的这一层完整排在旁边。
+  menu.style.position = "fixed";
   menu.style.top = `${Math.round(top)}px`;
   menu.style.left = `${Math.round(left)}px`;
+  if (menu.dataset.raised !== "1") {
+    menu.dataset.raised = "1";
+    raisePopoverLayer(menu);
+  }
 }
 
 function convertRow(holder: HTMLElement): HTMLElement | null {
@@ -503,5 +570,6 @@ export function bindInlineToolbarLayout(holder: HTMLElement): () => void {
     holder.removeEventListener("mouseout", onMouseOut);
     holder.removeEventListener("mousedown", keepSelection, true);
     holder.removeEventListener("click", ignoreClick, true);
+    document.querySelector(".ce-convert-sheet-overlay")?.remove();
   };
 }

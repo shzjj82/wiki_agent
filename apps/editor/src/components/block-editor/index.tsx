@@ -11,12 +11,13 @@ import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
 import { bindClearFormattingShortcut, ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
-import { InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
+import { BoldInlineTool, InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
 import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import { useVisualViewport } from "@/lib/useKeyboardInset";
+import { LinkInlineTool, type LinkPage } from "./tools/LinkInlineTool";
 import { PageLinkTool, type PageLinkData } from "./tools/PageLinkTool";
 import { AttachmentTool } from "./tools/AttachmentTool";
 import { ImageBlockTool } from "./tools/ImageBlockTool";
@@ -63,6 +64,8 @@ type Props = {
   onOpenPage?: (pageId: string) => void;
   onCreateChild?: () => Promise<PageLinkData>;
   resolvePageTitle?: (pageId: string) => string | undefined;
+  /** 链接菜单要搜的页面，和侧栏是同一份 */
+  linkPages?: LinkPage[];
   onReady?: (editor: EditorJS | null) => void;
   onAi?: (blockIndex: number) => void;
   onAskSelection?: (text: string) => void;
@@ -95,6 +98,7 @@ export function BlockEditor({
   onOpenPage,
   onCreateChild,
   resolvePageTitle,
+  linkPages,
   onReady,
   onAi,
   onAskSelection,
@@ -135,6 +139,7 @@ export function BlockEditor({
   const onOpenRef = useRef(onOpenPage);
   const onCreateRef = useRef(onCreateChild);
   const resolveTitleRef = useRef(resolvePageTitle);
+  const linkPagesRef = useRef(linkPages ?? []);
   const onReadyRef = useRef(onReady);
   const onAiRef = useRef(onAi);
   const onAskRef = useRef(onAskSelection);
@@ -142,6 +147,7 @@ export function BlockEditor({
   onOpenRef.current = onOpenPage;
   onCreateRef.current = onCreateChild;
   resolveTitleRef.current = resolvePageTitle;
+  linkPagesRef.current = linkPages ?? [];
   onReadyRef.current = onReady;
   onAiRef.current = onAi;
   onAskRef.current = onAskSelection;
@@ -213,6 +219,7 @@ export function BlockEditor({
       placeholder: t("blockEditor.placeholder"),
       i18n: editorI18n(),
       tools: {
+        bold: { class: BoldInlineTool as unknown as typeof Header },
         underline: { class: UnderlineInlineTool as unknown as typeof Header },
         strike: { class: StrikeInlineTool as unknown as typeof Header },
         inlineCode: { class: InlineCodeTool as unknown as typeof Header },
@@ -222,6 +229,12 @@ export function BlockEditor({
           // 空段落是用户留的空行。默认校验会在保存时丢掉它们。
           config: { preserveBlank: true },
           toolbox: { icon: menuIcons.text },
+        },
+        link: {
+          class: LinkInlineTool as unknown as typeof Header,
+          config: {
+            pages: () => linkPagesRef.current,
+          },
         },
         header: {
           class: Header,
@@ -394,6 +407,29 @@ export function BlockEditor({
     const unbindInlineLayout = bindInlineToolbarLayout(holder);
     const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
+    const onLinkClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const anchor = target?.closest("a");
+      if (!anchor || !holder.contains(anchor) || anchor.closest(".ce-link-panel")) {
+        return;
+      }
+      const selection = document.getSelection();
+      if (selection && !selection.isCollapsed) {
+        return;
+      }
+      const page = anchor.getAttribute("data-page-id");
+      if (page) {
+        event.preventDefault();
+        onOpenRef.current?.(page);
+        return;
+      }
+      const href = anchor.getAttribute("href") ?? "";
+      if (/^https?:|^mailto:/i.test(href)) {
+        event.preventDefault();
+        window.open(href, "_blank", "noopener,noreferrer");
+      }
+    };
+    holder.addEventListener("click", onLinkClick);
 
     const unbindPaste = bindPaste(holder, editor, {
       isAlive: () => alive,
@@ -417,6 +453,7 @@ export function BlockEditor({
       unbindInlineLayout();
       unbindClearFormat();
       unbindComments();
+      holder.removeEventListener("click", onLinkClick);
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);
       window.clearTimeout(changeTimerRef.current);

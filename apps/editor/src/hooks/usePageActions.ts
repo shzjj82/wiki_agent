@@ -13,6 +13,7 @@ import type { ImportChoice } from "@/components/import-dialog";
 import { openLocateUrl, runLocate } from "@/lib/locate/run";
 import { pageTarget, textInPage, type LocateTarget } from "@/lib/locate/target";
 import { writeAppLocation } from "@/lib/route";
+import { rememberPageVisit } from "@/store/recentPages";
 import { useWorkspace } from "@/layouts/workspace/context";
 import {
   createLocal,
@@ -415,6 +416,7 @@ export function usePageActions({
   }
 
   async function openPage(id: string, history: HistoryMode = "push") {
+    rememberPageVisit(id);
     setSidebarOpen(false);
     if (history !== "none") {
       writeAppLocation(id, pageRef.current?.id === id ? "replace" : history);

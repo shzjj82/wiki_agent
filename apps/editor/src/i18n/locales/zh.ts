@@ -211,6 +211,11 @@ export const zh = {
     styleTodo: "待办",
     styleQuote: "引用",
     styleCode: "代码",
+    linkPlaceholder: "粘贴链接或搜索页面",
+    linkRecent: "最近访问的页面",
+    linkFullUrl: "输入要链接的完整网址",
+    linkNoResults: "没有可用的结果",
+    linkRemove: "移除链接",
   },
   comment: {
     add: "评论",

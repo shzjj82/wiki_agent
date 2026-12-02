@@ -2,10 +2,32 @@ import type { API } from "@editorjs/editorjs";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { toolLabel } from "../editorI18n";
 
+function selectionHost(): Element | null {
+  const node = document.getSelection()?.anchorNode ?? null;
+  return node instanceof Element ? node : node?.parentElement ?? null;
+}
+
 function parentTag(tag: string): HTMLElement | null {
-  const node = document.getSelection()?.anchorNode;
-  const start = node instanceof Element ? node : node?.parentElement;
-  return start?.closest(tag) ?? null;
+  return selectionHost()?.closest(tag) ?? null;
+}
+
+function commandState(command: "bold" | "underline" | "strikeThrough"): boolean {
+  if (typeof document.queryCommandState !== "function") {
+    return false;
+  }
+  try {
+    return document.queryCommandState(command);
+  } catch {
+    return false;
+  }
+}
+
+export function inherentBold(): boolean {
+  return Boolean(selectionHost()?.closest("h1, h2, h3, h4"));
+}
+
+export function inherentUnderline(): boolean {
+  return Boolean(selectionHost()?.closest("a"));
 }
 
 type MarkSpec = {
@@ -61,7 +83,7 @@ function createMarkTool(spec: MarkSpec) {
     }
 
     surround(range: Range | null) {
-      if (!range) {
+      if (!range || (spec.tag === "U" && inherentUnderline())) {
         return;
       }
       if (spec.command) {
@@ -80,11 +102,50 @@ function createMarkTool(spec: MarkSpec) {
     }
 
     checkState() {
-      const active = spec.command ? document.queryCommandState(spec.command) : Boolean(parentTag(spec.tag));
-      this.button?.classList.toggle(this.api.styles.inlineToolButtonActive, active);
+      const locked = spec.tag === "U" && inherentUnderline();
+      const active = !locked && (spec.command ? commandState(spec.command) : Boolean(parentTag(spec.tag)));
+      if (this.button) {
+        this.button.disabled = locked;
+        this.button.classList.toggle(this.api.styles.inlineToolButtonActive, active);
+      }
       return active;
     }
   };
+}
+
+/** 标题里的加粗是标题自带的，按钮不可点，也不显示成打开。 */
+export class BoldInlineTool {
+  static get isInline() {
+    return true;
+  }
+
+  static get title() {
+    return "Bold";
+  }
+
+  static get sanitize() {
+    return { b: {}, strong: {} };
+  }
+
+  get shortcut() {
+    return "CMD+B";
+  }
+
+  render() {
+    const locked = inherentBold();
+    return {
+      icon: lucideSvg("bold", 18),
+      name: "bold",
+      isDisabled: locked,
+      isActive: () => !inherentBold() && commandState("bold"),
+      onActivate: () => {
+        if (inherentBold()) {
+          return;
+        }
+        document.execCommand("bold");
+      },
+    };
+  }
 }
 
 export const UnderlineInlineTool = createMarkTool({ tag: "U", title: "Underline", icon: "underline", command: "underline", shortcut: "CMD+U" });

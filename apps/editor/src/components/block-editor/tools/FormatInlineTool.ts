@@ -3,6 +3,7 @@ import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { cssColor } from "@/lib/document/inline";
 import { toolLabel } from "../editorI18n";
+import { raisePopoverLayer } from "../toolbarAnchor";
 
 const FORMAT_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "DEL", "CODE", "FONT"]);
 
@@ -21,6 +22,10 @@ const COLORS = [
 ] as const;
 
 type Paint = { color: string | null; background: string | null };
+
+function isMobileSheet(): boolean {
+  return window.matchMedia?.("(max-width: 767px)").matches ?? false;
+}
 
 const RECENT_KEY = "editor:recent-text-colors";
 const RECENT_LIMIT = 5;
@@ -69,13 +74,24 @@ function stripMarks(root: ParentNode, colorOnly: boolean) {
   }
 }
 
+/** Editor.js 用 backColor 把选区涂成这块蓝，随后再用 transparent 清掉。清的时候会把刚设置的背景一起抹掉。 */
+const FAKE_HIGHLIGHT = "#a8d6ff";
+
 function paintOf(node: HTMLElement | null): Paint {
   if (!(node instanceof HTMLElement)) {
     return { color: null, background: null };
   }
+  const background = cssColor(node.style.backgroundColor) ?? null;
   return {
     color: cssColor(node.style.color) ?? null,
-    background: cssColor(node.style.backgroundColor) ?? null,
+    background: background === FAKE_HIGHLIGHT ? null : background,
+  };
+}
+
+function mergedPaint(base: Paint, patch: Partial<Paint>): Paint {
+  return {
+    color: patch.color !== undefined ? patch.color : base.color,
+    background: patch.background !== undefined ? patch.background : base.background,
   };
 }
 
@@ -84,11 +100,146 @@ function firstPaint(root: ParentNode): Paint {
   return paintOf(span instanceof HTMLElement ? span : null);
 }
 
-function currentPaint(): Paint {
-  const node = document.getSelection()?.anchorNode;
+function editableOf(node: Node | null): HTMLElement | null {
+  const host = node instanceof Element ? node : node?.parentElement;
+  const editable = host?.closest("[contenteditable='true']");
+  return editable instanceof HTMLElement ? editable : null;
+}
+
+function colorSpanFrom(node: Node | null): HTMLElement | null {
   const host = node instanceof Element ? node : node?.parentElement;
   const span = host?.closest("span.cdx-color");
-  return paintOf(span instanceof HTMLElement ? span : null);
+  return span instanceof HTMLElement ? span : null;
+}
+
+function selectionPaint(): Paint {
+  const selection = document.getSelection();
+  if (!selection || selection.rangeCount === 0) {
+    return { color: null, background: null };
+  }
+  const range = selection.getRangeAt(0);
+  const start = colorSpanFrom(range.startContainer);
+  const end = colorSpanFrom(range.endContainer);
+  return paintOf(start && start === end ? start : colorSpanFrom(selection.anchorNode));
+}
+
+function coversWhole(range: Range, span: HTMLElement): boolean {
+  try {
+    const whole = document.createRange();
+    whole.selectNodeContents(span);
+    return range.compareBoundaryPoints(Range.START_TO_START, whole) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, whole) >= 0;
+  } catch {
+    return false;
+  }
+}
+
+function writePaint(span: HTMLElement, paint: Paint) {
+  if (!paint.color && !paint.background) {
+    if (span.isConnected) {
+      unwrapNode(span);
+    }
+    return;
+  }
+  span.className = "cdx-color";
+  if (paint.color) {
+    span.style.color = paint.color;
+  } else {
+    span.style.removeProperty("color");
+  }
+  if (paint.background) {
+    span.style.backgroundColor = paint.background;
+  } else {
+    span.style.removeProperty("background-color");
+  }
+}
+
+function stripFakeHighlight(root: ParentNode) {
+  const nodes = [...root.querySelectorAll("span, font")].reverse();
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement) || !node.isConnected || cssColor(node.style.backgroundColor) !== FAKE_HIGHLIGHT) {
+      continue;
+    }
+    node.style.removeProperty("background-color");
+    if (node.getAttribute("style")?.trim()) {
+      continue;
+    }
+    node.removeAttribute("style");
+    const bare = node.attributes.length === 0 && !node.classList.contains("cdx-color");
+    if (bare && (node.tagName === "SPAN" || node.tagName === "FONT")) {
+      unwrapNode(node);
+    }
+  }
+}
+
+/** 挡住选区高亮的 backColor。透明清除会把用户刚涂的背景色一起清掉。 */
+function ignoreHighlightCommand() {
+  const current = document.execCommand?.bind(document);
+  if (!current || (document.execCommand as { __colorGuard?: boolean }).__colorGuard) {
+    return;
+  }
+  const guarded = ((command: string, showUi?: boolean, value?: string) => {
+    const name = String(command).toLowerCase();
+    if (name === "backcolor" || name === "hilitecolor") {
+      return true;
+    }
+    return current(command, showUi ?? false, value);
+  }) as typeof document.execCommand & { __colorGuard?: boolean };
+  guarded.__colorGuard = true;
+  try {
+    document.execCommand = guarded;
+  } catch {
+    // 替换不了原生命令时，后面的样式回写仍会把背景色补回去。
+  }
+}
+
+const paintTickets = new WeakMap<HTMLElement, number>();
+let paintTicket = 0;
+
+function retainPaint(span: HTMLElement | null, paint: Paint) {
+  if (!span) {
+    return;
+  }
+  const mine = ++paintTicket;
+  paintTickets.set(span, mine);
+  const restore = () => {
+    if (!span.isConnected || paintTickets.get(span) !== mine) {
+      return;
+    }
+    const now = paintOf(span);
+    let changed = false;
+    if (paint.background && now.background !== paint.background) {
+      span.style.backgroundColor = paint.background;
+      changed = true;
+    }
+    if (paint.color && now.color !== paint.color) {
+      span.style.color = paint.color;
+      changed = true;
+    }
+    if (changed) {
+      notifyInput(span);
+    }
+  };
+  window.setTimeout(restore, 0);
+  window.setTimeout(restore, 220);
+}
+
+function notifyInput(node: Node | null) {
+  const host = editableOf(node);
+  if (!host) {
+    return;
+  }
+  host.dispatchEvent(new InputEvent("input", { bubbles: true }));
+}
+
+function selectSpan(span: HTMLElement) {
+  const selection = document.getSelection();
+  if (!selection || (colorSpanFrom(selection.anchorNode) === span && !selection.isCollapsed)) {
+    return;
+  }
+  const chosen = document.createRange();
+  chosen.selectNodeContents(span);
+  selection.removeAllRanges();
+  selection.addRange(chosen);
 }
 
 function unwrapHollowColor(node: Node) {
@@ -102,43 +253,100 @@ function unwrapHollowColor(node: Node) {
   }
 }
 
+function sameColorSpan(range: Range): HTMLElement | null {
+  const start = colorSpanFrom(range.startContainer);
+  const end = colorSpanFrom(range.endContainer);
+  return start && start === end ? start : null;
+}
+
 /** 改文字色时留下背景，改背景时留下文字色。两边都空了就把色块拆掉。 */
 function applyPaint(range: Range, patch: Partial<Paint>) {
-  const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-  const host = start?.closest("span.cdx-color");
-  const around = paintOf(host instanceof HTMLElement ? host : null);
-  const fragment = range.extractContents();
-  const inside = firstPaint(fragment);
-  stripMarks(fragment, true);
-  const next: Paint = {
-    color: patch.color !== undefined ? patch.color : inside.color ?? around.color,
-    background: patch.background !== undefined ? patch.background : inside.background ?? around.background,
-  };
-  const span = document.createElement("span");
-  span.append(fragment);
-  if (next.color || next.background) {
-    span.className = "cdx-color";
-    if (next.color) {
-      span.style.color = next.color;
+  ignoreHighlightCommand();
+  const host = editableOf(range.commonAncestorContainer);
+  if (host) {
+    stripFakeHighlight(host);
+  }
+  const covering = sameColorSpan(range);
+  if (covering && coversWhole(range, covering)) {
+    const next = mergedPaint(paintOf(covering), patch);
+    if (patch.background !== undefined) {
+      covering.querySelectorAll("span.cdx-color").forEach((child) => {
+        if (!(child instanceof HTMLElement)) {
+          return;
+        }
+        if (patch.background) {
+          child.style.backgroundColor = patch.background;
+        } else {
+          child.style.removeProperty("background-color");
+        }
+        if (!child.style.color && !child.style.backgroundColor) {
+          unwrapNode(child);
+        }
+      });
     }
-    if (next.background) {
-      span.style.backgroundColor = next.background;
+    writePaint(covering, next);
+    if (covering.isConnected) {
+      selectSpan(covering);
+      retainPaint(covering, next);
+    }
+    notifyInput(host ?? covering);
+    return;
+  }
+
+  const around = paintOf(covering);
+  const next = mergedPaint(around, patch);
+  const clearing = (patch.color === null && around.color) || (patch.background === null && around.background);
+  if (!clearing && (next.color || next.background)) {
+    const span = document.createElement("span");
+    try {
+      writePaint(span, next);
+      range.surroundContents(span);
+      unwrapHollowColor(span);
+      const painted = span.isConnected ? span : covering;
+      if (painted) {
+        selectSpan(painted);
+        retainPaint(painted, next);
+      }
+      notifyInput(host ?? span);
+      return;
+    } catch {
+      span.remove();
     }
   }
-  range.insertNode(span);
-  unwrapHollowColor(span);
-  const selection = document.getSelection();
-  const chosen = document.createRange();
-  if (span.isConnected && span.className) {
-    chosen.selectNodeContents(span);
-  } else if (span.firstChild && span.lastChild) {
-    chosen.setStartBefore(span.firstChild);
-    chosen.setEndAfter(span.lastChild);
-    span.replaceWith(...span.childNodes);
-  }
-  if (selection && chosen.startContainer.isConnected) {
-    selection.removeAllRanges();
-    selection.addRange(chosen);
+
+  try {
+    const fragment = range.extractContents();
+    const inside = firstPaint(fragment);
+    stripMarks(fragment, true);
+    stripFakeHighlight(fragment);
+    const painted = mergedPaint(
+      { color: inside.color ?? around.color, background: inside.background ?? around.background },
+      patch,
+    );
+    const span = document.createElement("span");
+    span.append(fragment);
+    if (painted.color || painted.background) {
+      writePaint(span, painted);
+    }
+    range.insertNode(span);
+    unwrapHollowColor(span);
+    if (span.isConnected && span.classList.contains("cdx-color")) {
+      selectSpan(span);
+      retainPaint(span, painted);
+    } else if (span.isConnected && span.firstChild && span.lastChild) {
+      const chosen = document.createRange();
+      chosen.setStartBefore(span.firstChild);
+      chosen.setEndAfter(span.lastChild);
+      span.replaceWith(...span.childNodes);
+      const selection = document.getSelection();
+      if (selection && chosen.startContainer.isConnected) {
+        selection.removeAllRanges();
+        selection.addRange(chosen);
+      }
+    }
+    notifyInput(host ?? span);
+  } catch {
+    // 选区跨块或边界已经失效时，这次不改正文。
   }
 }
 
@@ -235,7 +443,7 @@ export function bindClearFormattingShortcut(holder: HTMLElement) {
 
 function keepColorStyle(value: string): boolean {
   const parts = value.split(";").map((part) => part.trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((part) => /^(?:color|background-color)\s*:\s*(?:#[0-9a-f]{3,8}|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\))$/i.test(part));
+  return parts.length > 0 && parts.every((part) => /^(?:color|background-color)\s*:\s*(?:#[0-9a-f]{3,8}|rgba?\(\s*\d+(?:\s*,\s*|\s+)\d+(?:\s*,\s*|\s+)\d+(?:\s*(?:[,/])\s*[\d.]+)?\s*\))$/i.test(part));
 }
 
 /** 文字色和背景色在同一个面板里，和 Notion 的 A 菜单一样分成两组。 */
@@ -260,6 +468,7 @@ export class TextColorInlineTool {
   private api: API;
   private button: HTMLButtonElement | null = null;
   private palette: HTMLElement | null = null;
+  private sheetOverlay: HTMLElement | null = null;
   private range: Range | null = null;
 
   constructor({ api }: { api: API }) {
@@ -293,10 +502,10 @@ export class TextColorInlineTool {
   }
 
   checkState() {
-    const paint = currentPaint();
-    this.button?.style.setProperty("--mark-color", paint.color ?? "#e03e3e");
-    this.button?.classList.toggle(this.api.styles.inlineToolButtonActive, Boolean(paint.color || paint.background));
-    return Boolean(paint.color || paint.background);
+    const paint = selectionPaint();
+    const active = Boolean(paint.color || paint.background);
+    this.button?.classList.toggle(this.api.styles.inlineToolButtonActive, active);
+    return active;
   }
 
   private openPalette() {
@@ -304,9 +513,18 @@ export class TextColorInlineTool {
     if (!button) {
       return;
     }
+    ignoreHighlightCommand();
+    const host = editableOf(this.range?.startContainer ?? document.getSelection()?.anchorNode ?? null);
+    if (host) {
+      stripFakeHighlight(host);
+    }
+    const selection = document.getSelection();
+    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+      this.range = selection.getRangeAt(0).cloneRange();
+    }
     const palette = document.createElement("div");
     palette.className = "ce-color-palette";
-    const paint = currentPaint();
+    const paint = selectionPaint();
     const recent = this.recentSection(paint.color);
     palette.append(
       ...(recent ? [recent] : []),
@@ -314,14 +532,47 @@ export class TextColorInlineTool {
       this.section(t("blockEditor.colorBackground"), "background", paint.background, (value) => this.paint({ background: value })),
     );
     document.body.append(palette);
-    const box = button.getBoundingClientRect();
-    const width = palette.offsetWidth;
+    if (isMobileSheet()) {
+      this.mountSheet(palette);
+      return;
+    }
+    const menu = button.closest(".ce-inline-toolbar")?.querySelector<HTMLElement>(".ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container");
+    const box = (menu ?? button).getBoundingClientRect();
+    const width = Math.round(menu ? box.width : palette.offsetWidth);
+    palette.style.width = `${width}px`;
     const height = palette.offsetHeight;
-    const left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
-    const below = box.bottom + 6;
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - height - 6) : below;
-    palette.style.left = `${left}px`;
-    palette.style.top = `${top}px`;
+    const gap = 8;
+    const spaceRight = window.innerWidth - box.right - gap;
+    const spaceLeft = box.left - gap;
+    const left = spaceRight >= width || spaceRight >= spaceLeft ? box.right + gap : box.left - gap - width;
+    const overflow = box.top + height - (window.innerHeight - gap);
+    const shift = overflow > 0 ? Math.min(overflow, Math.max(0, box.top - gap)) : 0;
+    palette.style.left = `${Math.round(left)}px`;
+    palette.style.top = `${Math.round(box.top - shift)}px`;
+    raisePopoverLayer(palette);
+    this.palette = palette;
+    window.setTimeout(() => {
+      document.addEventListener("mousedown", this.onOutside, true);
+    }, 0);
+  }
+
+  /** 手机上从底部升起，不再贴在划词栏旁边。 */
+  private mountSheet(palette: HTMLElement) {
+    palette.classList.add("ce-color-palette--sheet");
+    const handle = document.createElement("div");
+    handle.className = "ce-color-sheet-handle";
+    palette.prepend(handle);
+    const overlay = document.createElement("button");
+    overlay.type = "button";
+    overlay.className = "ce-color-sheet-overlay";
+    overlay.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      this.closePalette();
+    });
+    document.body.append(overlay);
+    this.sheetOverlay = overlay;
+    raisePopoverLayer(overlay);
+    raisePopoverLayer(palette);
     this.palette = palette;
     window.setTimeout(() => {
       document.addEventListener("mousedown", this.onOutside, true);
@@ -336,9 +587,11 @@ export class TextColorInlineTool {
     title.textContent = label;
     const grid = document.createElement("div");
     grid.className = "ce-color-grid";
-    for (const item of COLORS) {
+    const items = COLORS;
+    for (const item of items) {
       const value = kind === "text" ? item.text : item.background;
-      grid.append(this.swatch(kind, value, t(item.key), (value ?? null) === (active ?? null), () => apply(value)));
+      const painted = value ? cssColor(value) ?? value : null;
+      grid.append(this.swatch(kind, value, t(item.key), (painted ?? null) === (active ?? null), () => apply(value)));
     }
     block.append(title, grid);
     return block;
@@ -348,10 +601,15 @@ export class TextColorInlineTool {
     const swatch = document.createElement("button");
     swatch.type = "button";
     swatch.className = `ce-color-swatch ce-color-swatch--${kind}`;
+    swatch.dataset.paint = kind;
+    if (value) {
+      swatch.dataset.value = cssColor(value) ?? value;
+    }
     swatch.title = title;
     if (kind === "text") {
       swatch.textContent = "A";
       swatch.style.color = value ?? "#191919";
+      swatch.style.borderColor = value ?? "rgba(15, 15, 15, 0.16)";
     } else {
       swatch.style.background = value ?? "#fff";
       if (!value) {
@@ -369,7 +627,6 @@ export class TextColorInlineTool {
       event.preventDefault();
       event.stopPropagation();
       apply();
-      this.closePalette();
     });
     return swatch;
   }
@@ -388,7 +645,7 @@ export class TextColorInlineTool {
     grid.className = "ce-color-grid";
     for (const value of colors) {
       const known = COLORS.find((item) => item.text === value);
-      grid.append(this.swatch("text", value, known ? t(known.key) : value, value === active, () => this.useTextColor(value)));
+      grid.append(this.swatch("text", value, known ? t(known.key) : value, (cssColor(value) ?? value) === active, () => this.useTextColor(value)));
     }
     block.append(title, grid);
     return block;
@@ -400,10 +657,39 @@ export class TextColorInlineTool {
   }
 
   private paint(patch: Partial<Paint>) {
-    const range = this.range;
-    if (range && !range.collapsed) {
-      applyPaint(range, patch);
+    const range = this.liveRange();
+    if (!range) {
+      return;
     }
+    applyPaint(range, patch);
+    const selection = document.getSelection();
+    if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+      this.range = selection.getRangeAt(0).cloneRange();
+    }
+    this.syncPalette();
+    this.checkState();
+  }
+
+  /** 面板还开着时，按当前选区重画哪一块是选中的。点完不收起，选中框才能留在刚涂的颜色上。 */
+  private syncPalette() {
+    const paint = selectionPaint();
+    this.palette?.querySelectorAll<HTMLElement>(".ce-color-swatch").forEach((node) => {
+      const value = node.dataset.value ? cssColor(node.dataset.value) ?? node.dataset.value : null;
+      const current = node.dataset.paint === "background" ? paint.background : paint.color;
+      node.classList.toggle("is-active", (value ?? null) === (current ?? null));
+    });
+  }
+
+  private liveRange(): Range | null {
+    const selection = document.getSelection();
+    if (selection && selection.rangeCount > 0 && !selection.isCollapsed && editableOf(selection.anchorNode)) {
+      return selection.getRangeAt(0).cloneRange();
+    }
+    const saved = this.range;
+    if (saved && !saved.collapsed && saved.startContainer.isConnected && saved.endContainer.isConnected) {
+      return saved.cloneRange();
+    }
+    return null;
   }
 
   private onOutside = (event: MouseEvent) => {
@@ -420,6 +706,8 @@ export class TextColorInlineTool {
   private closePalette() {
     this.palette?.remove();
     this.palette = null;
+    this.sheetOverlay?.remove();
+    this.sheetOverlay = null;
     document.removeEventListener("mousedown", this.onOutside, true);
   }
 }

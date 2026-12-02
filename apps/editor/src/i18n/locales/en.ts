@@ -213,6 +213,11 @@ export const en: Messages = {
     styleTodo: "To-do",
     styleQuote: "Quote",
     styleCode: "Code",
+    linkPlaceholder: "Paste a link or search pages",
+    linkRecent: "Recently visited",
+    linkFullUrl: "Enter the full URL to link",
+    linkNoResults: "No results",
+    linkRemove: "Remove link",
   },
   comment: {
     add: "Comment",
