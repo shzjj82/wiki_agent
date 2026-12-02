@@ -4,7 +4,7 @@ import boldUrl from "@/assets/fonts/NotoSansSC-Bold.ttf?url";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
 
-/** 与 Word 导出同一套墨色。字号按半磅换算：正文 12pt，标题 26 / 18 / 15。 */
+/** 与 Word 导出同一套墨色。字号按半磅换算：正文 12pt，标题 26 / 18 / 15 / 13。 */
 const INK = "#191919";
 const MUTED = "#787774";
 const LINE = "#E6E6E6";
@@ -25,8 +25,9 @@ type PdfSpan = {
   italics?: boolean;
   fontSize?: number;
   color?: string;
+  background?: string;
   link?: string;
-  decoration?: "underline";
+  decoration?: "underline" | "lineThrough";
 };
 
 type PdfNode = Record<string, unknown>;
@@ -102,8 +103,9 @@ function inlineSpans(html: string, look: { bold?: boolean; fontSize?: number } =
       spans.push({
         text: part.text,
         link: part.href,
-        decoration: "underline",
-        color: INK,
+        decoration: part.strike ? "lineThrough" : "underline",
+        color: part.color ?? INK,
+        background: part.background,
         bold: Boolean(part.bold || look.bold),
         italics: Boolean(part.italics),
         fontSize: look.fontSize,
@@ -114,6 +116,9 @@ function inlineSpans(html: string, look: { bold?: boolean; fontSize?: number } =
       text: part.text,
       bold: Boolean(part.bold || look.bold),
       italics: Boolean(part.italics),
+      decoration: part.strike ? "lineThrough" : part.underline ? "underline" : undefined,
+      color: part.color,
+      background: part.background,
       fontSize: look.fontSize,
     });
   }

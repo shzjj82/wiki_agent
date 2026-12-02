@@ -28,9 +28,10 @@ describe("chat markdown links", () => {
 });
 
 describe("markdown import", () => {
-  it("turns headings deeper than level 3 into a third-level heading", () => {
-    const blocks = markdownToEditorBlocks("#### A. 基础信息\n\n正文");
-    expect(blocks[0]).toMatchObject({ type: "header", data: { text: "A. 基础信息", level: 3 } });
+  it("keeps a fourth-level heading and folds anything deeper into it", () => {
+    const blocks = markdownToEditorBlocks("#### A. 基础信息\n\n##### 更细\n\n正文");
+    expect(blocks[0]).toMatchObject({ type: "header", data: { text: "A. 基础信息", level: 4 } });
+    expect(blocks[1]).toMatchObject({ type: "header", data: { text: "更细", level: 4 } });
     expect(JSON.stringify(blocks)).not.toContain("####");
   });
 

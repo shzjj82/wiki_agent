@@ -6,6 +6,7 @@ export const menuIcons = {
   h1: lucideSvg("heading-1"),
   h2: lucideSvg("heading-2"),
   h3: lucideSvg("heading-3"),
+  h4: lucideSvg("heading-4"),
   ul: lucideSvg("list"),
   ol: lucideSvg("list-ordered"),
   todo: lucideSvg("list-todo"),

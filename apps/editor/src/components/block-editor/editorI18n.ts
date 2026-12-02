@@ -1,5 +1,11 @@
 import { appLocale } from "@/i18n";
 
+/** 行内按钮的 title。Editor.js 的 api.i18n.t 只查工具自己的词典，按钮提示要直接读 toolNames。 */
+export function toolLabel(name: string): string {
+  const names = editorI18n()?.messages.toolNames as Record<string, string> | undefined;
+  return names?.[name] ?? name;
+}
+
 /** 斜杠菜单与块工具文案。英文是原文，中文环境才套这套译文。 */
 export function editorI18n() {
   if (appLocale() !== "zh") {
@@ -36,6 +42,7 @@ export function editorI18n() {
         "Heading 1": "一级标题 · H1",
         "Heading 2": "二级标题 · H2",
         "Heading 3": "三级标题 · H3",
+        "Heading 4": "四级标题 · H4",
         List: "列表",
         "Unordered List": "无序列表 · ul",
         "Ordered List": "有序列表 · ol",
@@ -46,9 +53,14 @@ export function editorI18n() {
         Delimiter: "分隔线",
         Link: "链接",
         Bold: "粗体",
+        Italic: "斜体",
+        Underline: "下划线",
+        Strikethrough: "删除线",
+        "Inline code": "行内代码",
+        "Text color": "文字颜色",
+        "Clear formatting": "清除格式",
         AI: "AI",
         Comment: "评论",
-        Italic: "斜体",
         "AI Chat · ai": "智能写作 · ai",
         "Writing · ai": "智能写作 · ai",
         "Subpage · page": "子页面 · page",
@@ -61,6 +73,7 @@ export function editorI18n() {
           "Heading 1": "一级标题 · H1",
           "Heading 2": "二级标题 · H2",
           "Heading 3": "三级标题 · H3",
+          "Heading 4": "四级标题 · H4",
         },
         list: {
           Ordered: "有序列表",

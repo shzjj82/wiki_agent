@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { menuIcons } from "./menuIcons";
 
@@ -94,6 +95,7 @@ const BLOCK_ICONS: Record<string, string> = {
   H1: menuIcons.h1,
   H2: menuIcons.h2,
   H3: menuIcons.h3,
+  H4: menuIcons.h4,
   ul: menuIcons.ul,
   ol: menuIcons.ol,
   todo: menuIcons.todo,
@@ -109,9 +111,18 @@ const BLOCK_ICONS: Record<string, string> = {
 };
 
 export function blockIconKey(block: HTMLElement): string {
-  const header = block.querySelector("h1.ce-header, h2.ce-header, h3.ce-header");
+  const header = block.querySelector("h1.ce-header, h2.ce-header, h3.ce-header, h4.ce-header");
   if (header) {
-    return header.tagName === "H1" ? "H1" : header.tagName === "H2" ? "H2" : "H3";
+    if (header.tagName === "H1") {
+      return "H1";
+    }
+    if (header.tagName === "H2") {
+      return "H2";
+    }
+    if (header.tagName === "H4") {
+      return "H4";
+    }
+    return "H3";
   }
   if (block.querySelector(".cdx-list-ordered")) {
     return "ol";
@@ -267,5 +278,230 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
     holder.removeEventListener("mouseleave", onLeave);
     holder.removeEventListener("keydown", onKeyDown);
     holder.removeEventListener("keyup", onKeyUp);
+  };
+}
+
+const STYLE_LABEL: Record<string, "blockEditor.styleText" | "blockEditor.styleH1" | "blockEditor.styleH2" | "blockEditor.styleH3" | "blockEditor.styleH4" | "blockEditor.styleBullet" | "blockEditor.styleNumbered" | "blockEditor.styleTodo" | "blockEditor.styleQuote" | "blockEditor.styleCode"> = {
+  T: "blockEditor.styleText",
+  H1: "blockEditor.styleH1",
+  H2: "blockEditor.styleH2",
+  H3: "blockEditor.styleH3",
+  H4: "blockEditor.styleH4",
+  ul: "blockEditor.styleBullet",
+  ol: "blockEditor.styleNumbered",
+  todo: "blockEditor.styleTodo",
+  quote: "blockEditor.styleQuote",
+  code: "blockEditor.styleCode",
+};
+
+function ensureLabel(host: HTMLElement, className: string, text: string, before?: Element | null) {
+  let label = host.querySelector<HTMLElement>(`.${className}`);
+  if (!label) {
+    label = document.createElement("span");
+    label.className = className;
+    if (before) {
+      host.insertBefore(label, before);
+    } else {
+      host.append(label);
+    }
+  }
+  if (label.textContent !== text) {
+    label.textContent = text;
+  }
+}
+
+/** 划词菜单按参考图分层：第一行是当前样式，接着是格式按钮，再是评论和 AI。 */
+function dressInlineToolbar(holder: HTMLElement) {
+  const bar = holder.querySelector<HTMLElement>(".ce-inline-toolbar");
+  const popover = bar?.querySelector<HTMLElement>(".ce-popover--inline:not(.ce-popover--nested)");
+  const style = bar?.querySelector<HTMLElement>('[data-item-name="convert-to"]');
+  if (!bar || !popover || !style) {
+    return;
+  }
+  const block =
+    holder.querySelector<HTMLElement>(".ce-block--focused") ??
+    holder.querySelector<HTMLElement>(".ce-block--selected") ??
+    caretBlock(holder);
+  const key = block ? blockIconKey(block) : "T";
+  ensureLabel(style, "ce-style-label", t(STYLE_LABEL[key] ?? "blockEditor.styleText"), style.querySelector(".ce-popover-item__icon--chevron-right"));
+  paintToolbarIcons(bar);
+  const comment = bar.querySelector<HTMLElement>(".ce-inline-tool--comment");
+  if (comment) {
+    ensureLabel(comment, "ce-style-label", t("comment.add"));
+  }
+  placeConvertMenu(popover);
+}
+
+/** 划词菜单里的粗体、斜体、链接是 Editor.js 自带图形。界面其余图标都是 Lucide，这里换成同一套。 */
+function paintToolbarIcons(bar: HTMLElement) {
+  const link = bar.querySelector(".ce-inline-tool--link");
+  paintLucide(link, link?.classList.contains("ce-inline-tool--unlink") ? "link-2-off" : "link", 18);
+  paintLucide(bar.querySelector('[data-item-name="bold"] .ce-popover-item__icon'), "bold", 18);
+  paintLucide(bar.querySelector(".ce-inline-tool--italic"), "italic", 18);
+  paintLucide(bar.querySelector('[data-item-name="convert-to"] .ce-popover-item__icon--chevron-right'), "chevron-right", 16);
+}
+
+function paintLucide(host: Element | null, name: Parameters<typeof lucideSvg>[0], size: number) {
+  if (!host) {
+    return;
+  }
+  const current = host.querySelector("svg");
+  if (current?.getAttribute("data-icon") === name) {
+    return;
+  }
+  const holder = document.createElement("div");
+  holder.innerHTML = lucideSvg(name, size);
+  const svg = holder.querySelector("svg");
+  if (!svg) {
+    return;
+  }
+  svg.setAttribute("data-icon", name);
+  if (current) {
+    current.replaceWith(svg);
+    return;
+  }
+  host.append(svg);
+}
+
+const CONVERT_MENU_GAP = 8;
+const CONVERT_MENU_WIDTH = 268;
+
+/** 转换菜单跟在样式面板旁边。右边放不下就改到左边，底下放不下就往上挪。 */
+function placeConvertMenu(popover: HTMLElement) {
+  const panel = popover.querySelector<HTMLElement>(":scope > .ce-popover__container");
+  const menu = popover.querySelector<HTMLElement>(":scope > .ce-popover--nested > .ce-popover__container");
+  if (!panel || !menu) {
+    return;
+  }
+  const panelBox = panel.getBoundingClientRect();
+  const menuWidth = menu.offsetWidth || CONVERT_MENU_WIDTH;
+  const menuHeight = menu.offsetHeight;
+  const spaceRight = window.innerWidth - panelBox.right - CONVERT_MENU_GAP;
+  const spaceLeft = panelBox.left - CONVERT_MENU_GAP;
+  const left = spaceRight >= menuWidth || spaceRight >= spaceLeft ? panel.offsetWidth + CONVERT_MENU_GAP : -(menuWidth + CONVERT_MENU_GAP);
+  const overflow = panelBox.top + menuHeight - (window.innerHeight - CONVERT_MENU_GAP);
+  const top = overflow > 0 ? -Math.min(overflow, Math.max(0, panelBox.top - CONVERT_MENU_GAP)) : 0;
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.left = `${Math.round(left)}px`;
+}
+
+function convertRow(holder: HTMLElement): HTMLElement | null {
+  return holder.querySelector<HTMLElement>('.ce-inline-toolbar [data-item-name="convert-to"]');
+}
+
+function pointerOnConvert(holder: HTMLElement, node: EventTarget | null): boolean {
+  if (!(node instanceof Node)) {
+    return false;
+  }
+  const row = convertRow(holder);
+  const menu = holder.querySelector(".ce-inline-toolbar .ce-popover--nested");
+  return Boolean((row && row.contains(node)) || (menu && menu.contains(node)));
+}
+
+/** 桌面用悬停展开。触摸屏没有悬停，仍靠点击。 */
+function hoverOpensConvert(): boolean {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+/** 选区工具栏每次打开都会重画，标签跟着当前块补上。第一行悬停就展开转换菜单。 */
+export function bindInlineToolbarLayout(holder: HTMLElement): () => void {
+  let frame = 0;
+  let closeTimer = 0;
+  let fromHover = false;
+  const schedule = () => {
+    if (frame) {
+      return;
+    }
+    frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      dressInlineToolbar(holder);
+    });
+  };
+  const openConvert = () => {
+    const row = convertRow(holder);
+    if (!row || holder.querySelector(".ce-inline-toolbar .ce-popover--nested")) {
+      return;
+    }
+    fromHover = true;
+    row.click();
+    fromHover = false;
+  };
+  const closeConvert = () => {
+    const row = convertRow(holder);
+    if (!row || !holder.querySelector(".ce-inline-toolbar .ce-popover--nested")) {
+      return;
+    }
+    fromHover = true;
+    row.click();
+    fromHover = false;
+  };
+  const onMouseOver = (event: MouseEvent) => {
+    if (!hoverOpensConvert() || !pointerOnConvert(holder, event.target)) {
+      return;
+    }
+    window.clearTimeout(closeTimer);
+    openConvert();
+  };
+  const onMouseOut = (event: MouseEvent) => {
+    if (!hoverOpensConvert() || !pointerOnConvert(holder, event.target) || pointerOnConvert(holder, event.relatedTarget)) {
+      return;
+    }
+    window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(closeConvert, 120);
+  };
+  const keepSelection = (event: MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("input, textarea")) {
+      return;
+    }
+    if (target.closest(".ce-inline-toolbar button, .ce-inline-toolbar .ce-popover-item")) {
+      event.preventDefault();
+    }
+  };
+  const ignoreClick = (event: MouseEvent) => {
+    if (fromHover || !hoverOpensConvert()) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest('[data-item-name="convert-to"]')) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  holder.addEventListener("mouseover", onMouseOver);
+  holder.addEventListener("mouseout", onMouseOut);
+  holder.addEventListener("mousedown", keepSelection, true);
+  holder.addEventListener("click", ignoreClick, true);
+  const observer = new MutationObserver(schedule);
+  const watch = (node: Element) => observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  const toolbar = holder.querySelector(".ce-inline-toolbar");
+  if (toolbar) {
+    watch(toolbar);
+  }
+  const wait = new MutationObserver(() => {
+    const node = holder.querySelector(".ce-inline-toolbar");
+    if (!node) {
+      return;
+    }
+    watch(node);
+    schedule();
+    wait.disconnect();
+  });
+  if (!toolbar) {
+    wait.observe(holder, { childList: true, subtree: true });
+  }
+  schedule();
+  return () => {
+    if (frame) {
+      window.cancelAnimationFrame(frame);
+    }
+    window.clearTimeout(closeTimer);
+    observer.disconnect();
+    wait.disconnect();
+    holder.removeEventListener("mouseover", onMouseOver);
+    holder.removeEventListener("mouseout", onMouseOut);
+    holder.removeEventListener("mousedown", keepSelection, true);
+    holder.removeEventListener("click", ignoreClick, true);
   };
 }

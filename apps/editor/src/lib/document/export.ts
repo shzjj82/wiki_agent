@@ -47,18 +47,23 @@ const HEADING = [
   { size: 52, before: 200, after: 120, line: 288 },
   { size: 36, before: 320, after: 80, line: 312 },
   { size: 30, before: 260, after: 60, line: 312 },
+  { size: 26, before: 200, after: 40, line: 312 },
 ] as const;
 
 type RunLook = { size?: number; bold?: boolean; italics?: boolean; color?: string };
+type RunMarks = { bold?: boolean; italics?: boolean; underline?: boolean; strike?: boolean; color?: string; background?: string };
 
-function textRun(text: string, look: RunLook = {}, marks?: { bold?: boolean; italics?: boolean }): TextRun {
+function textRun(text: string, look: RunLook = {}, marks?: RunMarks): TextRun {
   return new TextRun({
     text,
     font: FONT,
     size: look.size ?? BODY,
-    color: look.color ?? INK,
+    color: marks?.color ? marks.color.replace("#", "") : look.color ?? INK,
     bold: Boolean(marks?.bold || look.bold),
     italics: Boolean(marks?.italics || look.italics),
+    underline: marks?.underline ? { type: UnderlineType.SINGLE, color: look.color ?? INK } : undefined,
+    strike: Boolean(marks?.strike),
+    shading: marks?.background ? { type: ShadingType.CLEAR, fill: marks.background.replace("#", "") } : undefined,
   });
 }
 
@@ -77,9 +82,11 @@ function inlineRuns(html: string, look: RunLook = {}): Array<TextRun | ExternalH
               text: part.text,
               font: FONT,
               size: look.size ?? BODY,
-              color: INK,
+              color: part.color ? part.color.replace("#", "") : INK,
               bold: Boolean(part.bold || look.bold),
               italics: Boolean(part.italics || look.italics),
+              strike: Boolean(part.strike),
+              shading: part.background ? { type: ShadingType.CLEAR, fill: part.background.replace("#", "") } : undefined,
               underline: { type: UnderlineType.SINGLE, color: INK },
               style: "Hyperlink",
             }),
@@ -89,7 +96,7 @@ function inlineRuns(html: string, look: RunLook = {}): Array<TextRun | ExternalH
       );
       continue;
     }
-    runs.push(textRun(part.text, look, { bold: part.bold, italics: part.italics }));
+    runs.push(textRun(part.text, look, part));
   }
   return runs.length ? runs : [textRun("")];
 }

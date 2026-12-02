@@ -32,10 +32,13 @@ function sameOutline(current: OutlineItem[], next: OutlineItem[]): boolean {
   });
 }
 
+const HEADING_SELECTOR = "h1.ce-header, h2.ce-header, h3.ce-header, h4.ce-header";
+
 const TICK_WIDTH: Record<OutlineLevel, string> = {
   1: "w-6",
   2: "w-4",
   3: "w-3",
+  4: "w-2",
 };
 
 function collectHeadings(root: HTMLElement): OutlineItem[] {

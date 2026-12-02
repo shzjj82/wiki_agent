@@ -10,6 +10,8 @@ import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
+import { ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
+import { InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
 import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
 import { useTranslation } from "react-i18next";
@@ -24,7 +26,7 @@ import { CodeBlockTool } from "./tools/CodeBlockTool";
 import type { AttachmentData } from "@/store/fileStore";
 import { bindEditingGuards } from "./editingGuards";
 import { menuIcons } from "./menuIcons";
-import { bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
+import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
 import { useDocHistory } from "./useDocHistory";
 import { bindPaste, insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste";
@@ -49,7 +51,7 @@ export type EditorHistoryApi = {
   canRedo: boolean;
 };
 
-const inlineTools = ["link", "bold", "italic", "comment", "askAi"];
+const inlineTools = ["bold", "italic", "underline", "strike", "inlineCode", "link", "textColor", "clearFormat", "comment", "askAi"];
 
 /** page=文档页全功能；embed=嵌入详情等场景，不含子页面 / 待办 / AI */
 export type BlockEditorVariant = "page" | "embed";
@@ -177,7 +179,7 @@ export function BlockEditor({
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const initialRef = useRef(doc);
-  const inlineToolbar = embed ? ["link", "bold", "italic"] : inlineTools;
+  const inlineToolbar = embed ? ["link", "bold", "italic", "underline", "strike", "inlineCode", "textColor", "clearFormat"] : inlineTools;
   const history = useDocHistory();
   /** 撤销 / 重做期间由我们自己渲染，别把这一次变更又记进历史栈 */
   const applyingRef = useRef(false);
@@ -211,6 +213,11 @@ export function BlockEditor({
       placeholder: t("blockEditor.placeholder"),
       i18n: editorI18n(),
       tools: {
+        underline: { class: UnderlineInlineTool as unknown as typeof Header },
+        strike: { class: StrikeInlineTool as unknown as typeof Header },
+        inlineCode: { class: InlineCodeTool as unknown as typeof Header },
+        textColor: { class: TextColorInlineTool as unknown as typeof Header },
+        clearFormat: { class: ClearFormatInlineTool as unknown as typeof Header },
         paragraph: {
           // 空段落是用户留的空行。默认校验会在保存时丢掉它们。
           config: { preserveBlank: true },
@@ -219,11 +226,12 @@ export function BlockEditor({
         header: {
           class: Header,
           inlineToolbar,
-          config: { placeholder: t("blockEditor.heading"), levels: [1, 2, 3], defaultLevel: 1 },
+          config: { placeholder: t("blockEditor.heading"), levels: [1, 2, 3, 4], defaultLevel: 1 },
           toolbox: [
             { title: "Heading 1", icon: menuIcons.h1, data: { level: 1 } },
             { title: "Heading 2", icon: menuIcons.h2, data: { level: 2 } },
             { title: "Heading 3", icon: menuIcons.h3, data: { level: 3 } },
+            { title: "Heading 4", icon: menuIcons.h4, data: { level: 4 } },
           ],
         },
         list: {
@@ -383,6 +391,7 @@ export function BlockEditor({
 
     const unbindGuards = bindEditingGuards(holder, editor);
     const unbindToolbar = bindToolbarAnchor(holder);
+    const unbindInlineLayout = bindInlineToolbarLayout(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
 
     const unbindPaste = bindPaste(holder, editor, {
@@ -404,6 +413,7 @@ export function BlockEditor({
       alive = false;
       unbindGuards();
       unbindToolbar();
+      unbindInlineLayout();
       unbindComments();
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);

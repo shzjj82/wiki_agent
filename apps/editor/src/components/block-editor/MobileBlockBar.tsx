@@ -13,6 +13,7 @@ type BlockStyleLabel =
   | "blockEditor.styleH1"
   | "blockEditor.styleH2"
   | "blockEditor.styleH3"
+  | "blockEditor.styleH4"
   | "blockEditor.styleBullet"
   | "blockEditor.styleNumbered"
   | "blockEditor.styleTodo"

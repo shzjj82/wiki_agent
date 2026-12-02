@@ -6,7 +6,7 @@ describe("headingLevel", () => {
     expect(headingLevel("H1")).toBe(1);
     expect(headingLevel("H2")).toBe(2);
     expect(headingLevel("H3")).toBe(3);
-    expect(headingLevel("H4")).toBeNull();
+    expect(headingLevel("H4")).toBe(4);
     expect(headingLevel("P")).toBeNull();
   });
 });

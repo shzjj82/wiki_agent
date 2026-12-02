@@ -123,6 +123,13 @@
   font-weight: 600;
 }
 
+.codex-editor h4 {
+  margin: 0.55em 0 0.1em;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .ce-paragraph,
 .cdx-list,
 .cdx-quote__text {

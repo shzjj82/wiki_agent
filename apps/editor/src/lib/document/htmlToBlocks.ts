@@ -1,4 +1,5 @@
 import type { OutputBlockData } from "@editorjs/editorjs";
+import { cssColor } from "./inline";
 
 type ListItem = { content: string; meta: { checked?: boolean }; items: ListItem[] };
 
@@ -71,6 +72,21 @@ function inlineHtml(node: Node): string {
     if (!inner.trim()) {
       out += inner;
       return;
+    }
+    const color = cssColor(child.tagName === "FONT" ? child.getAttribute("color") : child.style.color);
+    const background = cssColor(child.style.backgroundColor);
+    if (color || background) {
+      const style = [color ? `color:${color}` : "", background ? `background-color:${background}` : ""].filter(Boolean).join(";");
+      inner = `<span class="cdx-color" style="${style}">${inner}</span>`;
+    }
+    if (child.tagName === "CODE") {
+      inner = `<code>${inner}</code>`;
+    }
+    if (child.tagName === "S" || child.tagName === "STRIKE" || child.tagName === "DEL") {
+      inner = `<s>${inner}</s>`;
+    }
+    if (child.tagName === "U") {
+      inner = `<u>${inner}</u>`;
     }
     if (isItalic(child)) {
       inner = `<i>${inner}</i>`;
@@ -207,7 +223,7 @@ function walk(container: Node, blocks: OutputBlockData[]): void {
     if (/^H[1-6]$/.test(tag)) {
       const text = tidy(inlineHtml(child));
       if (text) {
-        blocks.push({ type: "header", data: { text, level: Math.min(3, Number(tag[1])) } });
+        blocks.push({ type: "header", data: { text, level: Math.min(4, Number(tag[1])) } });
       }
       return;
     }

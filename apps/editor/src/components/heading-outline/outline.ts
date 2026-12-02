@@ -1,9 +1,10 @@
-export type OutlineLevel = 1 | 2 | 3;
+export type OutlineLevel = 1 | 2 | 3 | 4;
 
 export function headingLevel(tagName: string): OutlineLevel | null {
   if (tagName === "H1") return 1;
   if (tagName === "H2") return 2;
   if (tagName === "H3") return 3;
+  if (tagName === "H4") return 4;
   return null;
 }
 

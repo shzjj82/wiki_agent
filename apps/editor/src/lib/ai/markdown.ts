@@ -59,7 +59,7 @@ type ListNode = { text: string; ordered: boolean; children: ListNode[] };
 
 type Block =
   | { kind: "code"; lang: string; code: string }
-  | { kind: "heading"; level: 1 | 2 | 3; text: string }
+  | { kind: "heading"; level: 1 | 2 | 3 | 4; text: string }
   | { kind: "quote"; lines: string[] }
   | { kind: "ul"; items: ListNode[] }
   | { kind: "ol"; items: ListNode[] }
@@ -220,7 +220,7 @@ function parseBlocks(source: string): Block[] {
     if (heading) {
       blocks.push({
         kind: "heading",
-        level: Math.min(3, heading[1]!.length) as 1 | 2 | 3,
+        level: Math.min(4, heading[1]!.length) as 1 | 2 | 3 | 4,
         text: heading[2]!.trim(),
       });
       i += 1;
@@ -317,7 +317,7 @@ export function blocksToPreviewMarkdown(blocks: EditorJsBlock[]): string {
     const data = block.data ?? {};
     switch (block.type) {
       case "header": {
-        const level = Math.min(3, Math.max(1, Number(data.level) || 2));
+        const level = Math.min(4, Math.max(1, Number(data.level) || 2));
         const text = String(data.text ?? "").trim();
         if (text) {
           parts.push(`${"#".repeat(level)} ${stripHtml(text)}`);

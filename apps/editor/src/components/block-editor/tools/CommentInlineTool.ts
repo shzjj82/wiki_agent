@@ -1,9 +1,8 @@
 import type { API } from "@editorjs/editorjs";
 import { t } from "@/i18n";
+import { lucideSvg } from "@/lib/lucideSvg";
 import { commentQuote, commentSelection, findCommentMark, sameCommentMark } from "../commentMark";
 import { closeCommentSidebar, openCommentSidebar } from "../commentPanel";
-
-const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M9 12h.01"/><path d="M12 12h.01"/><path d="M15 12h.01"/></svg>`;
 
 /** 选中一个词后写评论。评论存在这个词的标签里。 */
 export default class CommentInlineTool {
@@ -37,7 +36,7 @@ export default class CommentInlineTool {
     const button = document.createElement("button");
     button.type = "button";
     button.classList.add(this.api.styles.inlineToolButton, "ce-inline-tool--comment");
-    button.innerHTML = ICON;
+    button.innerHTML = lucideSvg("message-square", 20);
     button.title = t("comment.add");
     this.button = button;
     return button;

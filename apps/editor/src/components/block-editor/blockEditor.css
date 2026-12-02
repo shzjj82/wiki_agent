@@ -91,6 +91,12 @@
   font-weight: 600;
   line-height: 1.4;
 }
+.notion-editor.notion-editor--embed h4.ce-header,
+.notion-editor.notion-editor--embed .ce-header[data-level="4"] {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
 
 /* 工具栏的 will-change 会在滚动容器里把加号钉在错误的合成层上 */
 .notion-editor .ce-toolbar {
@@ -319,7 +325,12 @@
   border-radius: 8px;
 }
 
-/* —— 划词工具栏：问 AI 和粗体、斜体同一行 —— */
+/* —— 划词菜单：第一行是当前样式，下面一排格式按钮，再分行放评论和 AI ——
+   工具栏盒子本身是 0 尺寸的定位锚点，默认 overflow:auto 会把整块菜单裁掉。 */
+.notion-editor .ce-inline-toolbar {
+  overflow: visible;
+}
+
 .ce-inline-toolbar__actions,
 .ce-inline-toolbar__buttons {
   display: flex;
@@ -327,45 +338,170 @@
   align-items: center;
 }
 
-.ce-inline-tool.ce-inline-tool--ask-ai {
-  width: auto;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container {
+  flex-direction: column;
+  align-items: stretch;
+  width: 200px;
+  min-width: 200px;
+  height: max-content;
+  max-height: none;
+  overflow: visible;
+  padding: 4px;
+  border-radius: 12px;
 }
 
-/* 划词栏里的粗体是弹层项，旁边的链接和斜体是 28px 的按钮。不写死宽度时，粗体只剩 20px 的图标。 */
-.notion-editor .ce-inline-toolbar .ce-popover-item {
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  gap: 2px 0;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item-separator {
+  display: none;
+}
+
+.notion-editor .ce-inline-toolbar [data-item-name="convert-to"] {
+  position: relative;
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  width: 100%;
   height: 28px;
+  margin: 0 0 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+}
+
+/* 分隔线单独画。写在按钮的 border-bottom 上会跟着圆角把线两头弯起来。 */
+.notion-editor .ce-inline-toolbar [data-item-name="convert-to"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--foreground, #191919) 10%, transparent);
+  pointer-events: none;
+}
+
+.notion-editor .ce-inline-toolbar .ce-style-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notion-editor .ce-inline-toolbar [data-item-name="convert-to"] .ce-popover-item__icon--chevron-right {
+  width: 16px;
+  height: 16px;
+  margin-right: 0;
+  margin-left: auto;
+  color: color-mix(in oklab, var(--foreground, #191919) 45%, transparent);
+  transform: none;
+}
+
+.notion-editor .ce-inline-toolbar [data-item-name="convert-to"] .ce-popover-item__icon--chevron-right svg {
+  width: 16px;
+  height: 16px;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--comment),
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--ask-ai) {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in oklab, var(--foreground, #191919) 10%, transparent);
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--comment) {
+  order: 20;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--ask-ai) {
+  order: 21;
+}
+
+/* 第一行是文字样式。第二行按 Notion：文字颜色、链接、清除格式。 */
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] { order: 1; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--italic) { order: 2; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--underline) { order: 3; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--strike) { order: 4; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--inline-code) { order: 5; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--color) { order: 6; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--link),
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--unlink) { order: 7; }
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:has(.ce-inline-tool--clear) { order: 8; }
+
+.ce-inline-tool.ce-inline-tool--ask-ai,
+.notion-editor .ce-inline-tool--comment {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.notion-editor .ce-inline-tool--comment svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* 格式按钮一行五个。粗体是弹层项，其余是按钮。 */
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item:not([data-item-name="convert-to"]) {
+  box-sizing: border-box;
+  display: flex;
+  width: 20%;
+  min-width: 0;
+  height: 26px;
+  flex: 0 0 20%;
+  align-items: center;
+  justify-content: center;
   min-height: 0;
   padding: 0;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] {
   box-sizing: border-box;
   display: flex;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 20%;
+  min-width: 0;
+  height: 26px;
+  flex: 0 0 20%;
   align-items: center;
   justify-content: center;
   padding: 0;
 }
 
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] svg {
+  width: 18px;
+  height: 18px;
+}
+
 @media (max-width: 650px) {
   .notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="bold"] {
-    width: 36px;
-    min-width: 36px;
+    width: 20%;
+    min-width: 0;
     height: 36px;
-    flex-basis: 36px;
+    flex-basis: 20%;
   }
 }
 
-.notion-editor .ce-inline-toolbar .ce-popover-item__icon--tool {
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item .ce-popover-item__icon--tool {
   width: auto;
   height: auto;
   border: 0;
@@ -373,9 +509,221 @@
   border-radius: 0;
 }
 
-.notion-editor .ce-inline-toolbar .ce-popover-item__icon svg {
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item[data-item-name="convert-to"] .ce-popover-item__icon--tool {
   width: 20px;
   height: 20px;
+  margin-right: 8px;
+  flex: none;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item .ce-popover-item__icon--tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item-html:not(:has(.ce-inline-tool--comment)):not(:has(.ce-inline-tool--ask-ai)) {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 20%;
+  align-items: center;
+  justify-content: center;
+  width: 20%;
+  min-width: 0;
+  height: 26px;
+}
+
+.notion-editor .ce-inline-toolbar .ce-inline-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--foreground, #191919);
+}
+
+.notion-editor .ce-inline-toolbar .ce-inline-tool--comment,
+.notion-editor .ce-inline-toolbar .ce-inline-tool--ask-ai {
+  justify-content: flex-start;
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+}
+
+.notion-editor .ce-inline-toolbar .ce-inline-tool:not(.ce-inline-tool--comment) svg {
+  width: 18px;
+  height: 18px;
+}
+
+.notion-editor .ce-inline-tool--color {
+  position: relative;
+}
+
+.notion-editor .ce-color-glyph {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.notion-editor .ce-color-bar {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  margin-left: -7px;
+  border-radius: 1px;
+  background: var(--mark-color, #e03e3e);
+  pointer-events: none;
+}
+
+.ce-color-palette {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--background, #fff);
+  box-shadow: 0 12px 40px rgba(15, 15, 15, 0.12), 0 0 0 1px rgba(15, 15, 15, 0.06);
+}
+
+.ce-color-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ce-color-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: #787774;
+}
+
+.ce-color-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 32px);
+  gap: 6px;
+}
+
+.ce-color-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ce-color-swatch--background {
+  border: 1px solid rgba(15, 15, 15, 0.08);
+}
+
+.ce-color-swatch--background.is-default {
+  background:
+    linear-gradient(135deg, transparent 46%, #d44c47 46%, #d44c47 54%, transparent 54%),
+    #fff !important;
+}
+
+.ce-color-swatch.is-active {
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #191919;
+}
+
+.notion-editor .cdx-color {
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.notion-editor .ce-paragraph code,
+.notion-editor .ce-header code,
+.notion-editor .cdx-list code,
+.notion-editor .cdx-quote code {
+  padding: 0.05em 0.28em;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--foreground, #191919) 8%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+/* 转换菜单贴在面板右侧、与面板顶对齐。
+   Editor.js 用 --height 把它放到整条工具栏下面；这条工具栏现在是竖向面板，那个高度会把菜单推到评论和 AI 的下方。 */
+.notion-editor .ce-popover--inline .ce-popover--nested-level-1 > .ce-popover__container {
+  top: 0;
+  left: calc(200px + 8px);
+}
+
+/* 修改块类型时的菜单嵌在划词栏里，Editor.js 默认把它画得更窄、更挤。对齐新建时的斜杠菜单。 */
+.notion-editor .ce-popover--inline .ce-popover--nested > .ce-popover__container {
+  --width: 268px;
+  --max-height: 380px;
+  --padding: 8px;
+  --border-radius: 12px;
+  width: 268px;
+  min-width: 268px;
+  max-height: 380px;
+  padding: 8px;
+  border-radius: 12px;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item {
+  min-height: 34px;
+  height: auto;
+  border-radius: 8px;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item__icon--tool {
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 7px;
+  border-color: color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  background: var(--background, #fff);
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="list"],
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="delimiter"],
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="aiAssist"] {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  border-radius: 0 0 8px 8px;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="list"] + .ce-popover-item[data-item-name="list"] {
+  margin-top: 0;
+  padding-top: var(--item-padding, 3px);
+  border-top: 0;
+  border-radius: 8px;
+}
+
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover__items:has(.ce-popover-item--hidden) .ce-popover-item {
+  margin-top: 0;
+  padding-top: var(--item-padding, 3px);
+  border-top: 0;
+  border-radius: 8px;
 }
 
 .notion-editor mark.cdx-comment {
@@ -1721,7 +2069,7 @@ html.is-image-resizing * {
   /* 选中文字的行内工具栏不贴边溢出 */
   .notion-editor .ce-inline-toolbar {
     max-width: calc(100vw - 16px);
-    overflow-x: auto;
+    overflow: visible;
   }
 
   /* 图片与表格在窄屏自适应 */
