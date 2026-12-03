@@ -34,6 +34,7 @@ import { useDocHistory } from "./useDocHistory";
 import { bindPaste, insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste";
 import { ocrPlainText } from "./imagePaste";
 import { recognizeImageUrls } from "@/lib/ai/client";
+import { classifyLink, openLink } from "@/lib/openLink";
 import { aiErrorMessage } from "@/lib/ai/chat";
 import { HeadingOutline } from "@/components/heading-outline";
 import { CommentSidebar } from "./commentRail";
@@ -432,10 +433,14 @@ export function BlockEditor({
         onOpenRef.current?.(page);
         return;
       }
+      if (event.defaultPrevented) {
+        return;
+      }
       const href = anchor.getAttribute("href") ?? "";
-      if (/^https?:|^mailto:/i.test(href)) {
+      const action = classifyLink(href, window.location.href);
+      if (action.type === "external" || action.type === "mailto") {
         event.preventDefault();
-        window.open(href, "_blank", "noopener,noreferrer");
+        void openLink(href);
       }
     };
     holder.addEventListener("click", onLinkClick);

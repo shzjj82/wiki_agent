@@ -13,6 +13,7 @@ import { pageTitle } from "@/i18n";
 import type { PageNode } from "@/store/localStore";
 import { listRememberedShares, sharePreviewUrl, type RememberedShare } from "@/store/shareMemory";
 import { listShareFavorites, type ShareFavoriteItem } from "@/store/shareStore";
+import { openLink } from "@/lib/openLink";
 import type { RemoteSession } from "@/store/remoteStore";
 import { canManageTeam, type TeamInfo } from "@/store/teamStore";
 
@@ -363,7 +364,7 @@ function SidebarSectionsInner({
                     title={item.sharedBy ? `${pageTitle(item.title)} · ${item.sharedBy}` : sharePreviewUrl(item.token)}
                     onClick={() => {
                       const url = sharePreviewUrl(item.token);
-                      if (url) window.open(url, "_blank", "noopener,noreferrer");
+                      if (url) void openLink(url, { browser: true });
                     }}
                   >
                     <span className="size-6 shrink-0" aria-hidden />
@@ -400,7 +401,7 @@ function SidebarSectionsInner({
                       onClick={() => {
                         const url = sharePreviewUrl(share.token);
                         if (url) {
-                          window.open(url, "_blank", "noopener,noreferrer");
+                          void openLink(url, { browser: true });
                         }
                       }}
                     >

@@ -1,4 +1,4 @@
-import { isDesktopApp, openDesktopUrl } from "@/lib/ai/skills";
+import { openLink } from "@/lib/openLink";
 import { type JumpMode, type LocateTarget, webpageUrl } from "./target";
 
 export type LocateHandlers = {
@@ -20,17 +20,13 @@ function historyOf(mode: JumpMode | undefined): "push" | "replace" | "none" {
   return "push";
 }
 
-/** 打开一个 http(s) 网页。桌面端交给系统浏览器，网页端新开标签。 */
+/** 定位里的网页跳转。真正打开交给 openLink。 */
 export async function openLocateUrl(url: string): Promise<void> {
   const href = webpageUrl(url);
   if (!href) {
     return;
   }
-  if (isDesktopApp()) {
-    await openDesktopUrl(href);
-    return;
-  }
-  window.open(href, "_blank", "noopener,noreferrer");
+  await openLink(href, { browser: true });
 }
 
 /** 按定位目标跳转。next 在当前这一步完成后再执行。 */

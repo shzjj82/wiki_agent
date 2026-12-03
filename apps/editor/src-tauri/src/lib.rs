@@ -324,8 +324,11 @@ fn open_ai_target(target: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
+        // start 的第一个引号是窗口标题。地址再包一层，带 & 的链接也不会被 cmd 拆开。
+        // 这样走的是系统默认浏览器，不是应用内置窗口。
+        let script = format!("start \"\" \"{}\"", target.replace('"', ""));
         Command::new("cmd")
-            .args(["/C", "start", "", target])
+            .args(["/C", &script])
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

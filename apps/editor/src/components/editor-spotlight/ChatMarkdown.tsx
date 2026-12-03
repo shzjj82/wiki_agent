@@ -1,7 +1,5 @@
 import { useMemo, type MouseEvent } from "react";
 import { renderChatMarkdown } from "@/lib/ai/markdown";
-import { desktopExternalUrl, isDesktopApp } from "@/lib/ai/skills";
-import { openLocateUrl } from "@/lib/locate/run";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -36,20 +34,6 @@ export function ChatMarkdown({ content, html: htmlOverride, className, compact, 
       }
       return;
     }
-    if (!isDesktopApp()) {
-      return;
-    }
-    const anchor = node.closest("a");
-    if (!anchor || !event.currentTarget.contains(anchor)) {
-      return;
-    }
-    const url = desktopExternalUrl(anchor.getAttribute("href") ?? "", window.location.href);
-    if (!url) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    void openLocateUrl(url);
   }
   return (
     <div
