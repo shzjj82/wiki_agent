@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { needsWebReload, normalizeAppVersion } from "@/lib/webVersion";
+import { isOutdatedAppVersion, needsWebReload, normalizeAppVersion } from "@/lib/webVersion";
 
 describe("normalizeAppVersion", () => {
   it("strips a leading v", () => {
     expect(normalizeAppVersion("v1.2.9")).toBe("1.2.9");
     expect(normalizeAppVersion(" 1.2.9 ")).toBe("1.2.9");
+  });
+});
+
+describe("isOutdatedAppVersion", () => {
+  it("treats a different published version as outdated", () => {
+    expect(isOutdatedAppVersion("1.5.3", "1.5.4")).toBe(true);
+    expect(isOutdatedAppVersion("v1.5.3", "1.5.3")).toBe(false);
+    expect(isOutdatedAppVersion("", "1.5.4")).toBe(false);
   });
 });
 

@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { isOutdatedAppVersion, normalizeAppVersion, readLatestVersion } from "@/lib/webVersion";
+import { loadSession, subscribeSession } from "@/store/remoteStore";
 
 type UpdateHandle = {
   version: string;
@@ -39,6 +41,25 @@ async function lookForUpdate(): Promise<UpdateHandle | null> {
   return check();
 }
 
+async function lookForWebUpdate(): Promise<UpdateHandle | null> {
+  if (import.meta.env.DEV) {
+    return null;
+  }
+  const current = normalizeAppVersion(import.meta.env.VITE_APP_VERSION);
+  const latest = await readLatestVersion();
+  if (!isOutdatedAppVersion(current, latest)) {
+    return null;
+  }
+  return {
+    version: latest,
+    currentVersion: current,
+    downloadAndInstall: async () => {
+      window.location.reload();
+    },
+    close: async () => undefined,
+  };
+}
+
 /** 大版本交给原生壳的系统对话框，页面不再拦住。 */
 async function enforceRequiredUpdate(): Promise<boolean> {
   const internals = (window as Window & { __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> } }).__TAURI_INTERNALS__;
@@ -53,9 +74,14 @@ const CheckContext = createContext<(() => void) | null>(null);
 type UpdateUi = {
   available: boolean;
   openAvailable: () => void;
+  recheck: () => void;
 };
 
-const UpdateUiContext = createContext<UpdateUi>({ available: false, openAvailable: () => undefined });
+const UpdateUiContext = createContext<UpdateUi>({
+  available: false,
+  openAvailable: () => undefined,
+  recheck: () => undefined,
+});
 
 /**
  * 桌面安装包里的可选更新。小版本只在菜单点「检查更新」时提示。
@@ -70,6 +96,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const updateRef = useRef<UpdateHandle | null>(null);
   const busyRef = useRef(false);
   const pendingManualRef = useRef(false);
+  const pendingSilentRef = useRef(false);
   const [currentVersion, setCurrentVersion] = useState("");
   const [percent, setPercent] = useState(0);
   const [gotBytes, setGotBytes] = useState(0);
@@ -84,18 +111,15 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeUpdate = useCallback(async () => {
-    const current = updateRef.current;
-    remember(null);
     setOpen(false);
-    setPhase("idle");
-    if (current) {
-      await current.close().catch(() => undefined);
-    }
-  }, [remember]);
+    setPhase(updateRef.current ? "ready" : "idle");
+  }, []);
 
   const checkForUpdate = useCallback(async (opts?: { silent?: boolean }) => {
     if (busyRef.current) {
-      if (!opts?.silent) {
+      if (opts?.silent) {
+        pendingSilentRef.current = true;
+      } else {
         pendingManualRef.current = true;
       }
       return;
@@ -114,8 +138,8 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       }
     }
     try {
-      const found = await lookForUpdate();
-      if (found && isMajorUpgrade(found.currentVersion, found.version)) {
+      const found = desktop ? await lookForUpdate() : await lookForWebUpdate();
+      if (desktop && found && isMajorUpgrade(found.currentVersion, found.version)) {
         setOpen(false);
         setPhase("idle");
         setAvailable(false);
@@ -130,8 +154,12 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
           setAvailable(false);
           return;
         }
-        const { getVersion } = await import("@tauri-apps/api/app");
-        setCurrentVersion(await getVersion().catch(() => ""));
+        if (desktop) {
+          const { getVersion } = await import("@tauri-apps/api/app");
+          setCurrentVersion(await getVersion().catch(() => ""));
+        } else {
+          setCurrentVersion(normalizeAppVersion(import.meta.env.VITE_APP_VERSION));
+        }
         setPhase("current");
         setOpen(true);
         return;
@@ -155,10 +183,14 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       busyRef.current = false;
       if (pendingManualRef.current) {
         pendingManualRef.current = false;
+        pendingSilentRef.current = false;
         void checkForUpdate();
+      } else if (pendingSilentRef.current) {
+        pendingSilentRef.current = false;
+        void checkForUpdate({ silent: true });
       }
     }
-  }, [remember, t]);
+  }, [desktop, remember, t]);
 
   const openAvailable = useCallback(() => {
     if (!updateRef.current) {
@@ -170,11 +202,18 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   }, [checkForUpdate]);
 
   useEffect(() => {
-    if (!desktop) {
-      return;
-    }
     void checkForUpdate({ silent: true });
-  }, [checkForUpdate, desktop]);
+  }, [checkForUpdate]);
+
+  useEffect(() => {
+    let previous = loadSession();
+    return subscribeSession((next) => {
+      if (previous && !next) {
+        void checkForUpdate({ silent: true });
+      }
+      previous = next;
+    });
+  }, [checkForUpdate]);
 
   useEffect(() => {
     if (!desktop) {
@@ -201,6 +240,11 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const install = async () => {
     const current = updateRef.current;
     if (!current) {
+      return;
+    }
+    if (!desktop) {
+      setPhase("installing");
+      window.location.reload();
       return;
     }
     setPhase("downloading");
@@ -234,11 +278,12 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <CheckContext.Provider value={desktop ? () => void checkForUpdate() : null}>
-      <UpdateUiContext.Provider value={{ available: desktop && available, openAvailable }}>
+    <CheckContext.Provider value={() => void checkForUpdate()}>
+      <UpdateUiContext.Provider
+        value={{ available, openAvailable, recheck: () => void checkForUpdate({ silent: true }) }}
+      >
       {children}
-      {desktop ? (
-        <Dialog
+      <Dialog
           open={open}
           onOpenChange={(next) => {
             if (!next && (phase === "downloading" || phase === "installing")) {
@@ -311,13 +356,12 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      ) : null}
       </UpdateUiContext.Provider>
     </CheckContext.Provider>
   );
 }
 
-/** 网页版没有更新通道，调用处什么都不渲染 */
+/** 设置里的「检查更新」；网页和桌面都走同一套检测 */
 export function CheckUpdateSlot({ children }: { children: (check: () => void) => ReactNode }) {
   const check = useContext(CheckContext);
   if (!check) {
