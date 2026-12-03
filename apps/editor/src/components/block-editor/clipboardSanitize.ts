@@ -25,7 +25,7 @@ function firstTextInBlock(node: Text): boolean {
       }
       prev = prev.previousSibling;
     }
-    const parent = cursor.parentElement;
+    const parent: HTMLElement | null = cursor.parentElement;
     if (!parent || parent.tagName === "BODY" || parent.id === "clipboard-sanitize-root") {
       return true;
     }
