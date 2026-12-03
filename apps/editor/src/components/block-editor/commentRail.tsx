@@ -130,7 +130,6 @@ export function CommentSidebar({ holder, readOnly }: { holder: HTMLElement | nul
     observer.observe(holder, {
       childList: true,
       subtree: true,
-      characterData: true,
       attributes: true,
       attributeFilter: ["data-comments", "data-comment", "data-comment-id"],
     });
@@ -284,7 +283,7 @@ export function CommentSidebar({ holder, readOnly }: { holder: HTMLElement | nul
               )}
             >
               {record.createdAt ? (
-                <time className="mb-0.5 block pr-14 text-[11px] leading-4 text-muted-foreground">{formatCommentAge(record.createdAt)}</time>
+                <time className="mb-0.5 block pr-14 text-xs leading-4 text-muted-foreground">{formatCommentAge(record.createdAt)}</time>
               ) : null}
               <div className="min-w-0">
                 {record.text ? <p className="whitespace-pre-wrap">{record.text}</p> : null}

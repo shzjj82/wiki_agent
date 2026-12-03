@@ -252,7 +252,7 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
 
   const toolbar = holder.querySelector(".ce-toolbar");
   const observer = new MutationObserver(schedule);
-  const observe = (node: Element) => observer.observe(node, { attributes: true, attributeFilter: ["style", "class"] });
+  const observe = (node: Element) => observer.observe(node, { attributes: true, attributeFilter: ["class"] });
   if (toolbar) {
     observe(toolbar);
   }

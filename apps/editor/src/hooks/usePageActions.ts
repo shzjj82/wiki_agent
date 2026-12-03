@@ -26,11 +26,13 @@ import {
   titleFromBody,
   withLivePageLinks,
   type EditorPage,
+  type PageNode,
 } from "@/store/localStore";
 import { bindTodoPage, pageIdFromTodo, rememberTodoPage, todoNeedsPageBind, type NotifyTodo } from "@/store/notifyStore";
 import { createRemote, listRemote, loadRemote, removeRemote, reparentRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
 import { canWriteTeam, writeActiveTeamId } from "@/store/teamStore";
 import { promoteAttachment, promoteDocument, saveAttachment, type AttachmentData } from "@/store/fileStore";
+import { unchangedDocument } from "@/lib/document/equivalent";
 import { mergeDocuments, sameDocument, type ConflictChoice, type MergeResult } from "@/lib/document/merge";
 import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } from "@/lib/document/syncDraft";
 import { draftUser, listDirtyDrafts, readDraft, readDraftLocal, writeDraft, writeDraftNow, type PageDraft } from "@/store/draftStore";
@@ -71,7 +73,11 @@ export function usePageActions({
   editorReady: boolean;
   readOnlyRef: MutableRefObject<boolean>;
   refreshLocal: (selectId?: string | null, history?: "push" | "replace") => void;
-  refreshRemote: (nextSession: RemoteSession, selectId?: string | null, history?: "push" | "replace") => Promise<void>;
+  refreshRemote: (
+    nextSession: RemoteSession,
+    selectId?: string | null,
+    history?: "push" | "replace",
+  ) => Promise<{ page: EditorPage | null; nodes: PageNode[] } | null>;
   setEmptyTeamId: Dispatch<SetStateAction<string | null>>;
 }) {
   const { t } = useTranslation();
@@ -98,6 +104,8 @@ export function usePageActions({
   const refreshingRef = useRef(false);
   const conflictRef = useRef<SaveConflict | null>(null);
   const openPageRef = useRef<(id: string, history?: HistoryMode) => Promise<void>>(async () => undefined);
+  /** 这一页自动聚焦之后，编辑器保存出来的正文。离开失焦时再保存，和它对上就不 PUT。 */
+  const focusedBodyRef = useRef<EditorJsDocument | null>(null);
 
   /** 退出或换号后，还在路上的云端响应不能再写回界面 */
   const stale = (nextSession: RemoteSession) => sessionRef.current !== nextSession;
@@ -158,6 +166,28 @@ export function usePageActions({
   useEffect(() => {
     editorPageRef.current = editorReady ? (pageRef.current?.id ?? null) : null;
   }, [editorReady, pageRef]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const pageId = pageRef.current?.id;
+    if (!editorReady || !editor || !pageId) {
+      if (!editorReady) {
+        focusedBodyRef.current = null;
+      }
+      return;
+    }
+    let cancel = false;
+    void editor.save().then((raw) => {
+      if (cancel || editorRef.current !== editor || pageRef.current?.id !== pageId || draftDirtyRef.current || focusedBodyRef.current) {
+        return;
+      }
+      focusedBodyRef.current = raw as EditorJsDocument;
+      window.clearTimeout(saveTimer.current);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [draftDirtyRef, editorReady, editorRef, pageRef]);
 
   /** 把远端版本换进编辑器；正在输入时编辑器会重建，光标会丢，所以只在合并或空闲时调用 */
   function showRemote(next: EditorPage, dirty: boolean) {
@@ -269,6 +299,18 @@ export function usePageActions({
     return true;
   }
 
+  /** 聚焦后的快照和服务器原稿都对得上，说明这次保存只是聚焦或失焦造成的。 */
+  function sameAsOpened(body: EditorJsDocument): boolean {
+    const current = pageRef.current;
+    const base = baseRef.current;
+    const server = current && base?.id === current.id ? base.body : null;
+    if (!unchangedDocument(focusedBodyRef.current, body, server)) {
+      return false;
+    }
+    focusedBodyRef.current = body;
+    return true;
+  }
+
   function persist(next: EditorPage): Promise<boolean> {
     const run = saveChain.current.then(() => persistNow(next));
     saveChain.current = run.catch(() => undefined);
@@ -278,6 +320,7 @@ export function usePageActions({
   /**
    * 团队文章保存前先看远端有没有被别人改过（updatedAt 变了且正文不同）：
    * 没改直接存；改了就按块三方合并，没冲突自动合并后再存，有冲突停下来让人选。
+   * 个人文章和基准一致时不再 GET；有改动直接 PUT。团队文章仍先拉远端再合并。
    */
   async function persistNow(next: EditorPage): Promise<boolean> {
     if (conflictRef.current) {
@@ -299,7 +342,20 @@ export function usePageActions({
         let { body } = await promoteDocument(session, next.body);
         let merged = false;
         const base = baseRef.current;
-        if (base?.id === next.id) {
+        if (sameAsOpened(body)) {
+          const updatedAt = base?.id === next.id ? base.updatedAt : next.updatedAt;
+          await rememberClean(session, { ...next, body, title: titleFromBody(body), updatedAt });
+          if (stale(session)) {
+            return true;
+          }
+          if (pageRef.current?.id === next.id) {
+            draftDirtyRef.current = false;
+          }
+          setHint(t("app.saved"));
+          setError("");
+          return true;
+        }
+        if (base?.id === next.id && next.teamId) {
           let latest: EditorPage;
           try {
             latest = await loadRemote(session, next.id);
@@ -401,21 +457,31 @@ export function usePageActions({
     }
   }
 
-  /** 切页前先落盘，避免子页面标题还在防抖里、父页面读到旧名称 */
-  async function flushEditing() {
+  /** 切页前先落盘，避免子页面标题还在防抖里、父页面读到旧名称。正文没变则不请求。 */
+  async function flushEditing(): Promise<"clean" | "synced" | "blocked"> {
     const current = pageRef.current;
     const editor = editorRef.current;
     if (!current || !editor) {
-      return;
+      return "clean";
     }
     window.clearTimeout(saveTimer.current);
     const body = (await editor.save()) as EditorJsDocument;
     window.clearTimeout(saveTimer.current);
-    await persist({ ...current, body, title: titleFromBody(body) });
+    if (sameAsOpened(body)) {
+      draftDirtyRef.current = false;
+      return "clean";
+    }
+    const baseBefore = baseRef.current;
+    const ok = await persist({ ...current, body, title: titleFromBody(body) });
     window.clearTimeout(saveTimer.current);
+    if (!ok || conflictRef.current) {
+      return "blocked";
+    }
+    // 和基准一致时没有拉过远端。刷新仍要再读一次服务器。真正保存过才会换掉 base。
+    return baseRef.current === baseBefore ? "clean" : "synced";
   }
 
-  async function openPage(id: string, history: HistoryMode = "push") {
+  async function openPage(id: string, history: HistoryMode = "push", options?: { freshList?: boolean }) {
     rememberPageVisit(id);
     setSidebarOpen(false);
     if (history !== "none") {
@@ -432,29 +498,44 @@ export function usePageActions({
         refreshLocal(null, "replace");
         return;
       }
-      const healed = withLivePageLinks(loaded, listLocal());
-      setPage(healed);
+      setPage(withLivePageLinks(loaded, listLocal()));
       revealDocument();
-      if (healed !== loaded) {
-        saveLocal(healed);
-        setNodes(listLocal());
-      }
       return;
     }
     const user = draftUser(session);
     const draft = await readDraft(user, id).catch(() => null);
+    const cachedList = !options?.freshList && nodes.some((node) => node.id === id);
     let list: Awaited<ReturnType<typeof listRemote>>;
     let loaded: EditorPage;
     try {
-      list = await listRemote(session);
-      if (stale(session)) {
-        return;
+      if (cachedList) {
+        list = nodes;
+      } else {
+        list = await listRemote(session);
+        if (stale(session)) {
+          return;
+        }
+        if (!list.some((node) => node.id === id)) {
+          await refreshRemote(session, null, "replace");
+          return;
+        }
       }
-      if (!list.some((node) => node.id === id)) {
-        await refreshRemote(session, null, "replace");
-        return;
+      try {
+        loaded = await loadRemote(session, id);
+      } catch (err) {
+        if (!cachedList || !isMissingPageError(err)) {
+          throw err;
+        }
+        list = await listRemote(session);
+        if (stale(session)) {
+          return;
+        }
+        if (!list.some((node) => node.id === id)) {
+          await refreshRemote(session, null, "replace");
+          return;
+        }
+        loaded = await loadRemote(session, id);
       }
-      loaded = await loadRemote(session, id);
     } catch (err) {
       if (draft && isRetryableSaveError(err)) {
         showStoredDraft(draft);
@@ -474,22 +555,23 @@ export function usePageActions({
       pageRef.current = healed;
       draftDirtyRef.current = draft.dirty;
       baseRef.current = { id, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
-      setNodes(list);
+      if (list !== nodes) {
+        setNodes(list);
+      }
       setPage(healed);
       revealDocument();
       if (draft.dirty) {
-        void flushDrafts();
+        void flushDrafts(new Map([[loaded.id, loaded]]));
       }
       return;
     }
     const healed = withLivePageLinks(loaded, list);
-    setNodes(list);
+    if (list !== nodes) {
+      setNodes(list);
+    }
     setPage(healed);
     revealDocument();
-    await rememberClean(session, healed).catch(() => undefined);
-    if (healed !== loaded) {
-      void saveRemote(session, healed).catch(() => undefined);
-    }
+    await rememberClean(session, loaded).catch(() => undefined);
   }
   openPageRef.current = openPage;
 
@@ -526,11 +608,28 @@ export function usePageActions({
         return;
       }
       if (id) {
-        await flushEditing();
-        if (sessionRef.current !== active) {
+        const flushed = await flushEditing();
+        if (sessionRef.current !== active || flushed === "blocked") {
           return;
         }
-        await openPage(id, "none");
+        if (flushed === "synced" && pageRef.current?.id === id && !draftDirtyRef.current) {
+          const list = await listRemote(active);
+          if (sessionRef.current !== active) {
+            return;
+          }
+          setNodes(list);
+          const current = pageRef.current;
+          if (current?.id === id) {
+            const healed = withLivePageLinks(current, list);
+            if (healed !== current) {
+              pageRef.current = healed;
+              setPage(healed);
+            }
+          }
+          setEditorEpoch((value) => value + 1);
+          return;
+        }
+        await openPage(id, "none", { freshList: true });
         setEditorEpoch((value) => value + 1);
         return;
       }
@@ -543,17 +642,17 @@ export function usePageActions({
     }
   }
 
-  function flushDrafts(): Promise<void> {
+  function flushDrafts(prefetched?: ReadonlyMap<string, EditorPage>): Promise<void> {
     const active = sessionRef.current;
     if (!active) {
       return Promise.resolve();
     }
-    const run = saveChain.current.then(() => flushDraftsNow(active));
+    const run = saveChain.current.then(() => flushDraftsNow(active, prefetched));
     saveChain.current = run.catch(() => undefined);
     return run;
   }
 
-  async function flushDraftsNow(active: RemoteSession) {
+  async function flushDraftsNow(active: RemoteSession, prefetched?: ReadonlyMap<string, EditorPage>) {
     if (conflictRef.current || stale(active)) {
       return;
     }
@@ -568,7 +667,7 @@ export function usePageActions({
       }
       let latest: EditorPage;
       try {
-        latest = await loadRemote(active, draft.pageId);
+        latest = prefetched?.get(draft.pageId) ?? (await loadRemote(active, draft.pageId));
       } catch (err) {
         if (noteRetryable(err, draft.pageId) || isMissingPageError(err)) {
           if (isMissingPageError(err) && pageRef.current?.id === draft.pageId) {
@@ -591,6 +690,16 @@ export function usePageActions({
         personal: !draft.teamId,
       });
       if (decision.kind === "unchanged") {
+        await rememberClean(active, latest);
+        if (pageRef.current?.id === draft.pageId) {
+          draftDirtyRef.current = false;
+          baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+          syncedOpen = true;
+        }
+        patchSidebarNode(latest);
+        continue;
+      }
+      if (decision.kind === "upload" && unchangedDocument(null, decision.body, latest.body)) {
         await rememberClean(active, latest);
         if (pageRef.current?.id === draft.pageId) {
           draftDirtyRef.current = false;
@@ -713,7 +822,17 @@ export function usePageActions({
         await appendChildLink(parentId, { pageId: created.id, slug: created.id, title: created.title });
       }
       if (session) {
-        await refreshRemote(session, created.id, "push");
+        const list = await listRemote(session);
+        if (stale(session)) {
+          return;
+        }
+        setNodes(list);
+        const healed = withLivePageLinks(created, list);
+        draftDirtyRef.current = false;
+        pageRef.current = healed;
+        setPage(healed);
+        writeAppLocation(healed.id, "push");
+        await rememberClean(session, created).catch(() => undefined);
       } else {
         refreshLocal(created.id, "push");
       }
@@ -746,6 +865,11 @@ export function usePageActions({
   function onEdit(body: EditorJsDocument) {
     const current = pageRef.current;
     if (!current || readOnlyRef.current) {
+      return;
+    }
+    if (sameAsOpened(body)) {
+      window.clearTimeout(saveTimer.current);
+      draftDirtyRef.current = false;
       return;
     }
     const title = titleFromBody(body);
@@ -1120,10 +1244,18 @@ export function usePageActions({
       showRemote(latest, false);
       setHint(t("collab.pulled"));
     };
+    let queued = false;
     const onVisible = () => {
-      if (!document.hidden) {
-        void pull();
+      if (document.hidden || queued) {
+        return;
       }
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (!document.hidden) {
+          void pull();
+        }
+      });
     };
     const timer = window.setInterval(() => void pull(), PULL_MS);
     document.addEventListener("visibilitychange", onVisible);

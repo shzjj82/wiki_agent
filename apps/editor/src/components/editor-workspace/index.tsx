@@ -46,24 +46,22 @@ function commandShortcut(chord: "undo" | "redo" | "refresh") {
 /** 悬停说明，外观对齐编辑器 .ct 提示：深色底、功能名、快捷键 */
 function ActionTip({ label, shortcut, suppressed, children }: { label: string; shortcut?: string; suppressed?: boolean; children: ReactNode }) {
   return (
-    <TooltipPrimitive.Provider delayDuration={70}>
-      <TooltipPrimitive.Root open={suppressed ? false : undefined}>
-        <TooltipPrimitive.Trigger asChild>
-          <span className="inline-flex [&_button:disabled]:pointer-events-auto">{children}</span>
-        </TooltipPrimitive.Trigger>
-        <TooltipPrimitive.Portal>
-          <TooltipPrimitive.Content
-            side="bottom"
-            sideOffset={6}
-            className="z-[999] rounded-[9px] bg-[#1d202b] px-2.5 py-1.5 text-center text-xs leading-none tracking-[0.02em] text-[#cdd1e0] shadow-[0_8px_12px_0_rgba(29,32,43,0.17),0_4px_5px_-3px_rgba(5,6,12,0.49)]"
-          >
-            <div>{label}</div>
-            {shortcut ? <div className="mt-[3px] opacity-60">{shortcut}</div> : null}
-            <TooltipPrimitive.Arrow className="fill-[#1d202b]" width={8} height={8} />
-          </TooltipPrimitive.Content>
-        </TooltipPrimitive.Portal>
-      </TooltipPrimitive.Root>
-    </TooltipPrimitive.Provider>
+    <TooltipPrimitive.Root open={suppressed ? false : undefined}>
+      <TooltipPrimitive.Trigger asChild>
+        <span className="inline-flex [&_button:disabled]:pointer-events-auto">{children}</span>
+      </TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          side="bottom"
+          sideOffset={6}
+          className="z-50 rounded-lg bg-foreground px-2.5 py-1.5 text-center text-xs leading-none tracking-wide text-background shadow-lg"
+        >
+          <div>{label}</div>
+          {shortcut ? <div className="mt-0.5 opacity-60">{shortcut}</div> : null}
+          <TooltipPrimitive.Arrow className="fill-foreground" width={8} height={8} />
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
   );
 }
 
@@ -218,19 +216,15 @@ export function EditorWorkspace(props: Props) {
   }
 
   return (
+    <TooltipPrimitive.Provider delayDuration={70}>
     <main className="flex h-full min-h-0 min-w-0 flex-col bg-background">
       <header
-        className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 pt-2 pb-1 text-xs text-muted-foreground sm:gap-4 sm:border-b-0 sm:px-6 sm:pt-3 sm:pb-0"
-        style={
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pb-1 text-xs text-muted-foreground sm:gap-4 sm:border-b-0 sm:pb-0",
           isMobile
-            ? {
-                paddingTop: "max(0.5rem, env(safe-area-inset-top))",
-                paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
-                paddingRight: "max(0.75rem, env(safe-area-inset-right))",
-                touchAction: "none",
-              }
-            : undefined
-        }
+            ? "touch-none pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+            : "px-3 pt-2 sm:px-6 sm:pt-3",
+        )}
       >
         <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
           {isMobile ? (
@@ -328,7 +322,7 @@ export function EditorWorkspace(props: Props) {
             </ActionTip>
             <ActionTip label={t("wikiAsk.title")}>
               <Button type="button" variant="outline" size="icon" aria-label={t("wikiAsk.title")} onClick={onOpenWiki}>
-                <span className="text-[11px] font-semibold leading-none tracking-wide">AI</span>
+                <span className="text-xs font-semibold leading-none tracking-wide">AI</span>
               </Button>
             </ActionTip>
             {workEnabled ? (
@@ -420,7 +414,7 @@ export function EditorWorkspace(props: Props) {
               </Sheet>
             ) : null}
             <Button type="button" variant="outline" size="icon" aria-label={t("wikiAsk.title")} onClick={onOpenWiki}>
-              <span className="text-[11px] font-semibold leading-none tracking-wide">AI</span>
+              <span className="text-xs font-semibold leading-none tracking-wide">AI</span>
             </Button>
             {workEnabled ? (
               <Button type="button" variant="outline" size="sm" aria-label={t("work.title")} onClick={onOpenWork}>
@@ -487,5 +481,6 @@ export function EditorWorkspace(props: Props) {
         </>
       ) : null}
     </main>
+    </TooltipPrimitive.Provider>
   );
 }

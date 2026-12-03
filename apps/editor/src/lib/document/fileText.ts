@@ -61,6 +61,8 @@ export async function readFileText(file: File): Promise<string> {
 
 const PER_FILE = 4000;
 const PER_PAGE = 12_000;
+/** 附件正文按文件身份缓存。页面 updatedAt 变了也只重拉文档，不把没改过的附件再下载一遍。 */
+const fileTextCache = new Map<string, string>();
 
 function isAttachment(data: unknown): data is AttachmentData {
   const value = data as Partial<AttachmentData> | undefined;
@@ -78,18 +80,24 @@ export async function attachmentBodyText(session: RemoteSession | null, body: Ed
     if (!isAttachment(block.data)) {
       continue;
     }
-    try {
-      const blob = await loadAttachment(session, block.data);
-      const file = new File([blob], block.data.name, { type: block.data.mime || blob.type });
-      const text = (await readFileText(file)).trim().slice(0, PER_FILE);
-      if (!text) {
+    const key = `${block.data.source}:${block.data.fileId}:${block.data.url ?? ""}`;
+    let text = fileTextCache.get(key);
+    if (text === undefined) {
+      try {
+        const blob = await loadAttachment(session, block.data);
+        const file = new File([blob], block.data.name, { type: block.data.mime || blob.type });
+        text = (await readFileText(file)).trim().slice(0, PER_FILE);
+        fileTextCache.set(key, text);
+      } catch {
+        /* 文件名已经在页面正文索引里。失败不进缓存，下次还能再试。 */
         continue;
       }
-      chunks.push(`附件 ${block.data.name}\n${text}`);
-      used += text.length;
-    } catch {
-      /* 文件名已经在页面正文索引里 */
     }
+    if (!text) {
+      continue;
+    }
+    chunks.push(`附件 ${block.data.name}\n${text}`);
+    used += text.length;
   }
   return chunks.join("\n");
 }

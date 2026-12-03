@@ -313,21 +313,34 @@ export function EditorView() {
       setBooted(true);
       return;
     }
-    void refreshRemote(session, readAppLocation().pageId)
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
-      })
-      .then(() => flushPendingAttachments(session))
-      .then((touched) => {
-        if (touched && touched.length > 0) {
+    void (async () => {
+      let opened: Awaited<ReturnType<typeof refreshRemote>> = null;
+      try {
+        opened = await refreshRemote(session, readAppLocation().pageId);
+      } catch (err: unknown) {
+        if (alive) {
+          setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
+        }
+      }
+      if (!alive) {
+        return;
+      }
+      try {
+        const touched = await flushPendingAttachments(
+          session,
+          opened ? { pages: opened.page ? [opened.page] : [], nodes: opened.nodes } : undefined,
+        );
+        if (alive && touched.length > 0) {
           setHint(t("attachment.promotedMany", { count: touched.length }));
         }
-      })
-      .then(() => flushDraftsRef.current())
-      .catch(() => undefined)
-      .finally(() => {
+        const page = opened?.page;
+        await flushDraftsRef.current(page ? new Map([[page.id, page]]) : undefined);
+      } catch {
+        // 补传或草稿同步失败时仍打开已经拉到的文档
+      } finally {
         if (alive) setBooted(true);
-      });
+      }
+    })();
     return () => {
       alive = false;
     };
@@ -355,10 +368,18 @@ export function EditorView() {
         .then(() => flushDraftsRef.current())
         .catch(() => undefined);
     };
+    let queued = false;
     const onVisible = () => {
-      if (!document.hidden) {
-        void flushDraftsRef.current();
+      if (document.hidden || queued) {
+        return;
       }
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (!document.hidden) {
+          void flushDraftsRef.current();
+        }
+      });
     };
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisible);

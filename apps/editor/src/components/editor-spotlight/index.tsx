@@ -34,7 +34,7 @@ type Props = {
   launchActionId?: string | null;
   selection?: string;
   onInserted?: () => void;
-  /** 打开时加载全文索引，返回的文档用来检索页面标题和正文 */
+  /** 用户输入检索词后再加载全文索引，返回的文档用来检索页面标题和正文 */
   loadPages?: () => Promise<SearchDoc[]>;
   /** 选中页面结果时带上检索词，用来在页面里定位命中位置 */
   onOpenPage?: (id: string, query: string) => void;
@@ -174,20 +174,24 @@ export function EditorSpotlight({
   };
 
   useEffect(() => {
-    if (!open || !loadPages) {
-      setPages(null);
+    const q = query.trim();
+    if (!open || !loadPages || !q || action) {
+      if (!q) {
+        setPages(null);
+      }
       return;
     }
     let alive = true;
-    void loadPages()
-      .then((docs) => alive && setPages(docs))
-      .catch(() => alive && setPages([]));
+    const timer = window.setTimeout(() => {
+      void loadPages()
+        .then((docs) => alive && setPages(docs))
+        .catch(() => alive && setPages([]));
+    }, 200);
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-    // 每次打开重新取一次，列表变化时由缓存兜底
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, query, action, loadPages]);
 
   useEffect(() => {
     if (!open) {

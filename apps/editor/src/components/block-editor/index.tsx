@@ -15,6 +15,7 @@ import { BoldInlineTool, InlineCodeTool, StrikeInlineTool, UnderlineInlineTool }
 import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
 import { useTranslation } from "react-i18next";
+import { t as translate } from "@/i18n";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import { useVisualViewport } from "@/lib/useKeyboardInset";
 import { LinkInlineTool, type LinkPage } from "./tools/LinkInlineTool";
@@ -313,7 +314,7 @@ export function BlockEditor({
                   createChild: () => {
                     const create = onCreateRef.current;
                     if (!create) {
-                      return Promise.reject(new Error("无法创建子页面"));
+                      return Promise.reject(new Error(translate("app.failedToCreatePage")));
                     }
                     return create();
                   },
@@ -534,9 +535,10 @@ export function BlockEditor({
     try {
       const index = editor.blocks.getCurrentBlockIndex();
       const block = index >= 0 ? editor.blocks.getBlockByIndex(index) : undefined;
-      setBlockKind(block ? blockIconKey(block.holder) : "T");
+      const next = block ? blockIconKey(block.holder) : "T";
+      setBlockKind((prev) => (prev === next ? prev : next));
     } catch {
-      setBlockKind("T");
+      setBlockKind((prev) => (prev === "T" ? prev : "T"));
     }
   }
 
@@ -814,21 +816,15 @@ export function BlockEditor({
           embed
             ? "notion-editor--embed max-w-none"
             : cn(
-                "mx-auto min-w-0 pt-4 px-4 pb-6 sm:pt-6 sm:pr-6 sm:pb-20 sm:pl-20",
+                "mx-auto min-w-0 pt-4 pb-6 sm:pt-6 sm:pb-20",
+                isMobile
+                  ? "pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+                  : "px-4 sm:pr-6 sm:pl-20",
                 wide && !isMobile ? "w-full max-w-full" : "max-w-3xl",
                 widthMotion && "notion-editor--width-motion",
               ),
           className,
         )}
-        /* 横屏刘海：正文左右也避开非安全区（竖屏 env() 为 0，等价 px-4） */
-        style={
-          isMobile && !embed
-            ? {
-                paddingLeft: "max(1rem, env(safe-area-inset-left))",
-                paddingRight: "max(1rem, env(safe-area-inset-right))",
-              }
-            : undefined
-        }
         onFocusCapture={() => setEditing(true)}
         onBlurCapture={(event) => {
           const next = event.relatedTarget as Node | null;

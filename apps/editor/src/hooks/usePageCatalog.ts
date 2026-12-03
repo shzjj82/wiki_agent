@@ -2,12 +2,11 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import {
   listLocal,
   loadLocal,
-  saveLocal,
   withLivePageLinks,
   type EditorPage,
   type PageNode,
 } from "@/store/localStore";
-import { listRemote, loadRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
+import { listRemote, loadRemote, type RemoteSession } from "@/store/remoteStore";
 import { joinCodeFromPath, writeAppLocation } from "@/lib/route";
 
 type HistoryMode = "push" | "replace";
@@ -46,22 +45,18 @@ export function usePageCatalog({
     const healed = withLivePageLinks(loaded, list);
     setPage(healed);
     rememberLocation(healed.id, history);
-    if (healed !== loaded) {
-      saveLocal(healed);
-      setNodes(listLocal());
-    }
   }, [pageRef, setNodes, setPage]);
 
   const refreshRemote = useCallback(async (nextSession: RemoteSession, selectId?: string | null, history: HistoryMode = "replace") => {
     const stale = () => sessionRef.current !== nextSession;
     const list = await listRemote(nextSession);
-    if (stale()) return;
+    if (stale()) return null;
     setNodes(list);
     let id = selectId === undefined ? (pageRef.current?.id ?? list[0]?.id) : (selectId ?? list[0]?.id);
     if (!id) {
       setPage(null);
       rememberLocation(null, history);
-      return;
+      return { page: null, nodes: list };
     }
     let loaded: EditorPage;
     try {
@@ -71,13 +66,11 @@ export function usePageCatalog({
       id = list[0].id;
       loaded = await loadRemote(nextSession, id);
     }
-    if (stale()) return;
+    if (stale()) return null;
     const healed = withLivePageLinks(loaded, list);
     setPage(healed);
     rememberLocation(healed.id, history);
-    if (healed !== loaded) {
-      void saveRemote(nextSession, healed).catch(() => undefined);
-    }
+    return { page: healed, nodes: list };
   }, [pageRef, sessionRef, setNodes, setPage]);
 
   return { refreshLocal, refreshRemote };

@@ -78,16 +78,10 @@ export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo
     <div
       ref={barRef}
       /* 不再是 fixed：占据父级布局流的一行，内容怎么滚它都不动 */
-      className="flex items-center gap-1 border-t border-border bg-background pt-1"
-      style={{
-        // 键盘弹起时去掉底部安全距离，贴住键盘上沿
-        paddingBottom: keyboardOpen ? "0.375rem" : "max(0.375rem, env(safe-area-inset-bottom))",
-        paddingLeft: "max(0.5rem, env(safe-area-inset-left))",
-        paddingRight: "max(0.5rem, env(safe-area-inset-right))",
-        // 只允许横向手势（样式条要滑）。竖向划动若交给浏览器，
-        // iOS 会去“拖动整页”（平移可视视口），外壳跟着 offsetTop 走就是整屏抖动
-        touchAction: "pan-x",
-      }}
+      className={cn(
+        "flex touch-pan-x items-center gap-1 border-t border-border bg-background pt-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]",
+        keyboardOpen ? "pb-1.5" : "pb-[max(0.375rem,env(safe-area-inset-bottom))]",
+      )}
     >
       {/* 撤销 / 重做：误删一个块按一下就能回来 */}
       <button
@@ -153,7 +147,7 @@ export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo
       )}
       {!embed ? (
         <button type="button" aria-label={t("app.aiChatTitle")} className={barButtonClass} onPointerDown={keepEditorFocus} onMouseDown={keepEditorFocus} onClick={onAi}>
-          <span className="text-[11px] font-semibold leading-none tracking-wide">AI</span>
+          <span className="text-xs font-semibold leading-none tracking-wide">AI</span>
         </button>
       ) : null}
       <button type="button" aria-label={t("app.blockActions")} className={barButtonClass} onPointerDown={keepEditorFocus} onMouseDown={keepEditorFocus} onClick={onSettings}>

@@ -1,6 +1,7 @@
 import type { EditorJsBlock, EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/document/fileKinds";
+import type { EditorPage, PageNode } from "./localStore";
 import { gatewayUrl, listRemote, loadRemote, prepareSession, saveRemote, WIKI_APP_CODE, type RemoteSession } from "./remoteStore";
 
 /** 附件块里保存的数据；文件本体不进文档。远程文件的 fileId 是对象键，url 是公开地址 */
@@ -237,48 +238,60 @@ export async function promoteDocument(session: RemoteSession, body: EditorJsDocu
 
 let flushing: Promise<string[]> | null = null;
 
+export type AttachmentFlushHint = {
+  /** 刚拉过的正文，同一页不再 GET */
+  pages?: EditorPage[];
+  /** 刚拉过的目录，不再请求整棵树 */
+  nodes?: PageNode[];
+};
+
 /**
  * 登录 / 联网时调用：本机还有没传上去的附件，就扫一遍账号里的页面补传并写回。
- * 返回写回过的页面 id；同一时间只跑一轮。
+ * 返回写回过的页面 id；同一时间只跑一轮。没有待补传的附件时不发请求。
  */
-export function flushPendingAttachments(session: RemoteSession): Promise<string[]> {
-  flushing ??= (async () => {
-    if (readPendingAttachments().length === 0) {
-      return [];
-    }
-    const touched: string[] = [];
-    const stillUsed = new Set<string>();
-    let complete = true;
-    for (const node of await listRemote(session)) {
+export function flushPendingAttachments(session: RemoteSession, hint?: AttachmentFlushHint): Promise<string[]> {
+  if (!flushing) {
+    const known = new Map((hint?.pages ?? []).map((page) => [page.id, page]));
+    const seededNodes = hint?.nodes;
+    flushing = (async () => {
       if (readPendingAttachments().length === 0) {
-        break;
+        return [];
       }
-      const page = await loadRemote(session, node.id).catch(() => null);
-      if (!page) {
-        complete = false;
-        continue;
-      }
-      const { body, changed } = await promoteDocument(session, page.body);
-      for (const block of body.blocks ?? []) {
-        const fileId = localMediaId(block);
-        if (fileId) {
-          stillUsed.add(fileId);
+      const touched: string[] = [];
+      const stillUsed = new Set<string>();
+      let complete = true;
+      const nodes = seededNodes ?? (await listRemote(session));
+      for (const node of nodes) {
+        if (readPendingAttachments().length === 0) {
+          break;
+        }
+        const page = known.get(node.id) ?? (await loadRemote(session, node.id).catch(() => null));
+        if (!page) {
+          complete = false;
+          continue;
+        }
+        const { body, changed } = await promoteDocument(session, page.body);
+        for (const block of body.blocks ?? []) {
+          const fileId = localMediaId(block);
+          if (fileId) {
+            stillUsed.add(fileId);
+          }
+        }
+        if (changed) {
+          await saveRemote(session, { ...page, body });
+          touched.push(page.id);
         }
       }
-      if (changed) {
-        await saveRemote(session, { ...page, body });
-        touched.push(page.id);
+      if (complete) {
+        /** 整轮扫完都没被任何页面引用的（附件已删），不再排队 */
+        const rest = readPendingAttachments().filter((id) => stillUsed.has(id));
+        localStorage.setItem(PENDING_KEY, JSON.stringify(rest));
       }
-    }
-    if (complete) {
-      /** 整轮扫完都没被任何页面引用的（附件已删），不再排队 */
-      const rest = readPendingAttachments().filter((id) => stillUsed.has(id));
-      localStorage.setItem(PENDING_KEY, JSON.stringify(rest));
-    }
-    return touched;
-  })().finally(() => {
-    flushing = null;
-  });
+      return touched;
+    })().finally(() => {
+      flushing = null;
+    });
+  }
   return flushing;
 }
 
