@@ -2,6 +2,12 @@ import type EditorJS from "@editorjs/editorjs";
 import type { AttachmentData } from "@/store/fileStore";
 import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 import { isImageFile } from "@/lib/document/fileKinds";
+import {
+  copiedNeedsSanitize,
+  htmlFromSelection,
+  sanitizeCopiedHtml,
+  sanitizeCopiedText,
+} from "./clipboardSanitize";
 import { ocrBlocks, type OcrFormat, type PastePlace } from "./imagePaste";
 import { imageBlockData } from "./tools/ImageBlockTool";
 
@@ -86,8 +92,36 @@ type PasteOptions = {
   onImagePaste: (files: File[], place: PastePlace) => void;
 };
 
-/** 粘贴图片先交给页面选择；粘贴富文本 HTML 拆成多个块。返回解绑函数 */
+function writeSanitizedClipboard(event: ClipboardEvent, holder: HTMLElement) {
+  const data = event.clipboardData;
+  const selection = window.getSelection();
+  if (!data || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    return;
+  }
+  if (!selection.anchorNode || !holder.contains(selection.anchorNode)) {
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest("input, textarea")) {
+    return;
+  }
+  const text = selection.toString();
+  const html = htmlFromSelection(selection);
+  if (!copiedNeedsSanitize(text, html)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  data.setData("text/plain", sanitizeCopiedText(text));
+  const cleanHtml = sanitizeCopiedHtml(html);
+  if (cleanHtml) {
+    data.setData("text/html", cleanHtml);
+  }
+}
+
+/** 粘贴图片先交给页面选择；粘贴富文本 HTML 拆成多个块。复制时去掉 Windows 会变成空格的占位符。 */
 export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteOptions): () => void {
+  const onCopy = (event: ClipboardEvent) => writeSanitizedClipboard(event, holder);
   const onPaste = (event: ClipboardEvent) => {
     const data = event.clipboardData;
     const target = event.target instanceof Element ? event.target : null;
@@ -111,25 +145,47 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
       return;
     }
     const html = data.getData("text/html");
-    if (!html) {
+    const text = data.getData("text/plain");
+    if (html) {
+      const blocks = htmlToBlocks(html);
+      if (blocks.length > 0 && !(blocks.length === 1 && blocks[0].type === "paragraph")) {
+        event.preventDefault();
+        event.stopPropagation();
+        const current = editor.blocks.getCurrentBlockIndex();
+        const block = current >= 0 ? editor.blocks.getBlockByIndex(current) : undefined;
+        const replace = Boolean(block?.isEmpty) && block?.name !== "table";
+        const at = current < 0 ? editor.blocks.getBlocksCount() : replace ? current : current + 1;
+        editor.blocks.insertMany(blocks, at);
+        if (replace && block) {
+          editor.blocks.delete(editor.blocks.getBlockIndex(block.id));
+        }
+        editor.caret.setToBlock(at + blocks.length - 1, "end");
+        return;
+      }
+    }
+    if (options.isReadOnly()) {
       return;
     }
-    const blocks = htmlToBlocks(html);
-    if (blocks.length === 0 || (blocks.length === 1 && blocks[0].type === "paragraph")) {
+    const cleanHtml = html ? sanitizeCopiedHtml(html) : "";
+    const cleanText = sanitizeCopiedText(text);
+    if (html && cleanHtml !== html) {
+      event.preventDefault();
+      event.stopPropagation();
+      document.execCommand("insertHTML", false, cleanHtml);
       return;
     }
-    event.preventDefault();
-    event.stopPropagation();
-    const current = editor.blocks.getCurrentBlockIndex();
-    const block = current >= 0 ? editor.blocks.getBlockByIndex(current) : undefined;
-    const replace = Boolean(block?.isEmpty) && block?.name !== "table";
-    const at = current < 0 ? editor.blocks.getBlocksCount() : replace ? current : current + 1;
-    editor.blocks.insertMany(blocks, at);
-    if (replace && block) {
-      editor.blocks.delete(editor.blocks.getBlockIndex(block.id));
+    if (!html && cleanText !== text) {
+      event.preventDefault();
+      event.stopPropagation();
+      document.execCommand("insertText", false, cleanText);
     }
-    editor.caret.setToBlock(at + blocks.length - 1, "end");
   };
+  holder.addEventListener("copy", onCopy, true);
+  holder.addEventListener("cut", onCopy, true);
   holder.addEventListener("paste", onPaste, true);
-  return () => holder.removeEventListener("paste", onPaste, true);
+  return () => {
+    holder.removeEventListener("copy", onCopy, true);
+    holder.removeEventListener("cut", onCopy, true);
+    holder.removeEventListener("paste", onPaste, true);
+  };
 }

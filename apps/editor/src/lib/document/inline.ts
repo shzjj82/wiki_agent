@@ -29,7 +29,7 @@ export function parseInline(html: string): InlinePart[] {
 
   const walk = (node: Node, marks: Required<Pick<InlineMarks, "bold" | "italics" | "underline" | "strike">> & Pick<InlineMarks, "color" | "background">) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = (node.textContent ?? "").replace(/\u00a0/g, " ");
+      const text = (node.textContent ?? "").replace(/[\u200b\ufeff]/g, "").replace(/\u00a0/g, " ");
       if (text) {
         parts.push({ kind: "text", text, ...marks });
       }
@@ -52,7 +52,7 @@ export function parseInline(html: string): InlinePart[] {
     };
     if (node.tagName === "A") {
       const href = node.getAttribute("href")?.trim() ?? "";
-      const text = (node.textContent ?? "").replace(/\u00a0/g, " ").trim() || href;
+      const text = (node.textContent ?? "").replace(/[\u200b\ufeff]/g, "").replace(/\u00a0/g, " ").trim() || href;
       if (href && /^https?:|^mailto:/i.test(href) && text) {
         parts.push({ kind: "link", text, href, ...next });
         return;

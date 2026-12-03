@@ -46,7 +46,7 @@ function inlineHtml(node: Node): string {
   let out = "";
   node.childNodes.forEach((child) => {
     if (child.nodeType === Node.TEXT_NODE) {
-      out += escapeText((child.textContent ?? "").replace(/[\r\n\t]+/g, " "));
+      out += escapeText((child.textContent ?? "").replace(/[\u200b\ufeff]/g, "").replace(/[\r\n\t]+/g, " "));
       return;
     }
     if (!(child instanceof HTMLElement) || DROP_TAGS.has(child.tagName)) {
