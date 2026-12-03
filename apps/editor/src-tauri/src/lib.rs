@@ -783,7 +783,28 @@ fn schedule_macos_reopen() {
         .spawn();
 }
 
-/// 更新装完后重新打开。Windows 安装器会自己拉起，这里只负责 macOS 先退出再打开。
+/// Windows 更新包是 NSIS 安装器。不指定目录时会装进 `%LOCALAPPDATA%\wiki-agent` 并打开那一份。
+/// 用户平时点的快捷方式还指着便携目录里的旧 exe，所以关掉再开又回到旧版本。
+/// `/D=` 必须放在安装参数最后，安装器才会覆盖这次正在运行的目录。
+#[cfg(target_os = "windows")]
+fn windows_update_install_arg() -> Option<std::ffi::OsString> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let dir = for_child_path(dir);
+    let text = dir.to_string_lossy();
+    if !dir.is_absolute() || text.is_empty() || text.contains('"') || text.contains('\n') || text.contains('\r') {
+        return None;
+    }
+    if !dir_is_writable(&dir) {
+        append_log(&format!("windows update keeps default install dir, not writable: {}", dir.display()));
+        return None;
+    }
+    let mut arg = std::ffi::OsString::from(r"/D=");
+    arg.push(dir.as_os_str());
+    Some(arg)
+}
+
+/// 更新装完后重新打开。Windows 安装器会自己拉起刚装好的那一份，这里只负责 macOS 先退出再打开。
 pub(crate) fn relaunch_installed(app: &tauri::AppHandle) {
     stop_desktop_server(app);
     #[cfg(target_os = "macos")]
@@ -830,7 +851,17 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             focus_running_window(&app);
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin({
+            let updater = tauri_plugin_updater::Builder::new();
+            #[cfg(target_os = "windows")]
+            let updater = if let Some(arg) = windows_update_install_arg() {
+                append_log(&format!("windows update installs over {}", arg.to_string_lossy()));
+                updater.installer_arg(arg)
+            } else {
+                updater
+            };
+            updater.build()
+        })
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             export_cmd::pick_save_path,

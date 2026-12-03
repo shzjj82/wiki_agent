@@ -13,6 +13,7 @@
     "resources": {
       "resources/node.exe": "runtime/wiki-agent-service.exe",
       "resources/desktop-server.mjs": "runtime/desktop-server.mjs",
+      "windows/sync-install.ps1": "runtime/sync-install.ps1",
       "../dist/": "runtime/dist/"
     }
   }
