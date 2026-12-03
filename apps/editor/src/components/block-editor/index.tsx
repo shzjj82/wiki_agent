@@ -10,7 +10,7 @@ import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
-import { bindClearFormattingShortcut, ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
+import { bindClearFormattingShortcut, ClearFormatInlineTool, normalizeColorMarks, TextColorInlineTool } from "./tools/FormatInlineTool";
 import { BoldInlineTool, InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
 import CommentInlineTool, { bindCommentMarks } from "./tools/CommentInlineTool";
 import { editorI18n } from "./editorI18n";
@@ -31,6 +31,7 @@ import { menuIcons } from "./menuIcons";
 import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
 import { useDocHistory } from "./useDocHistory";
+import { useColorStyle } from "./useColorStyle";
 import { bindPaste, insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste";
 import { ocrPlainText } from "./imagePaste";
 import { recognizeImageUrls } from "@/lib/ai/client";
@@ -189,6 +190,9 @@ export function BlockEditor({
   const initialRef = useRef(doc);
   const inlineToolbar = embed ? ["link", "bold", "italic", "underline", "strike", "inlineCode", "textColor", "clearFormat"] : inlineTools;
   const history = useDocHistory();
+  const readColorStyle = useColorStyle();
+  const readColorStyleRef = useRef(readColorStyle);
+  readColorStyleRef.current = readColorStyle;
   /** 撤销 / 重做期间由我们自己渲染，别把这一次变更又记进历史栈 */
   const applyingRef = useRef(false);
   const onHistoryRef = useRef(onHistory);
@@ -233,7 +237,10 @@ export function BlockEditor({
         underline: { class: UnderlineInlineTool as unknown as typeof Header },
         strike: { class: StrikeInlineTool as unknown as typeof Header },
         inlineCode: { class: InlineCodeTool as unknown as typeof Header },
-        textColor: { class: TextColorInlineTool as unknown as typeof Header },
+        textColor: {
+          class: TextColorInlineTool as unknown as typeof Header,
+          config: { readStyle: () => readColorStyleRef.current() },
+        },
         clearFormat: { class: ClearFormatInlineTool as unknown as typeof Header },
         paragraph: {
           // 空段落是用户留的空行。默认校验会在保存时丢掉它们。
@@ -362,6 +369,7 @@ export function BlockEditor({
         editorInstanceRef.current = editor;
         // 打开时的内容就是历史起点：撤销不会撤到上一页去
         history.reset(initialRef.current);
+        normalizeColorMarks(holder);
         blockCountRef.current = editor.blocks.getBlocksCount();
         setReady(true);
         onReadyRef.current?.(editor);
@@ -379,6 +387,7 @@ export function BlockEditor({
         const flush = () => {
           window.clearTimeout(changeTimerRef.current);
           changeTimerRef.current = 0;
+          normalizeColorMarks(holder);
           void api.saver.save().then((raw) => {
             if (!alive) {
               return;
@@ -612,6 +621,9 @@ export function BlockEditor({
       .catch(() => undefined)
       .then(() => {
         applyingRef.current = false;
+        if (holder) {
+          normalizeColorMarks(holder);
+        }
         // render 是程序化写入，Editor.js 不一定触发 onChange，这里主动通知外层落盘
         onChangeRef.current(body);
         blockCountRef.current = body.blocks.length;

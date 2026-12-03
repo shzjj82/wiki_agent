@@ -1,4 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
+import { cssColor } from "./inline";
 import type { DiffPart } from "./textDiff";
 
 const INLINE = new Set(["b", "strong", "i", "em", "u", "s", "code", "br", "a", "mark", "span"]);
@@ -22,23 +23,9 @@ function decode(value: string): string {
 
 /** 编辑器里的行内 HTML 只留安全的少量标签，其余转义成文字 */
 function styleHex(attrs: string, kind: "color" | "background"): string | null {
-  const pattern =
-    kind === "background"
-      ? /background-color\s*:\s*(#[0-9a-f]{6}|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\))/i
-      : /(?:^|[\s;"])color\s*:\s*(#[0-9a-f]{6}|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\))/i;
-  const matched = pattern.exec(attrs);
-  if (!matched?.[1]) {
-    return null;
-  }
-  const text = matched[1].trim().toLowerCase();
-  if (/^#[0-9a-f]{6}$/.test(text)) {
-    return text;
-  }
-  const rgb = text.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (!rgb) {
-    return null;
-  }
-  return `#${[rgb[1], rgb[2], rgb[3]].map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
+  const source = kind === "background" ? attrs : attrs.replace(/background-color\s*:[^;"]+/gi, "");
+  const pattern = kind === "background" ? /background-color\s*:\s*([^;"']+)/i : /color\s*:\s*([^;"']+)/i;
+  return cssColor(pattern.exec(source)?.[1]) ?? null;
 }
 
 function renderInline(raw: string): string {
