@@ -2,6 +2,33 @@ import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { menuIcons } from "./menuIcons";
 
+function dressSlashColorGroups(holder: HTMLElement) {
+  const items = holder.querySelector<HTMLElement>(".ce-toolbox .ce-popover__items");
+  if (!items || items.closest(".ce-inline-toolbar")) {
+    return;
+  }
+  placeSlashGroup(items, "colorText", t("blockEditor.colorText"));
+  placeSlashGroup(items, "colorBackground", t("blockEditor.colorBackground"));
+}
+
+function placeSlashGroup(items: HTMLElement, name: string, text: string) {
+  const first = items.querySelector<HTMLElement>(`:scope > .ce-popover-item[data-item-name="${name}"]:not(.ce-popover-item--hidden)`);
+  let label = items.querySelector<HTMLElement>(`:scope > [data-slash-group="${name}"]`);
+  if (!first) {
+    label?.remove();
+    return;
+  }
+  if (!label) {
+    label = document.createElement("div");
+    label.className = "ce-popover-group-label";
+    label.dataset.slashGroup = name;
+  }
+  label.textContent = text;
+  if (label.nextElementSibling !== first) {
+    first.before(label);
+  }
+}
+
 function caretBlock(holder: HTMLElement): HTMLElement | null {
   const node = document.getSelection()?.anchorNode;
   const element = node instanceof Element ? node : node?.parentElement;
@@ -213,6 +240,7 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
     if (block) {
       placeToolbar(holder, block);
     }
+    dressSlashColorGroups(holder);
   };
   const schedule = () => {
     if (frame) {
@@ -252,7 +280,7 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
 
   const toolbar = holder.querySelector(".ce-toolbar");
   const observer = new MutationObserver(schedule);
-  const observe = (node: Element) => observer.observe(node, { attributes: true, attributeFilter: ["class"] });
+  const observe = (node: Element) => observer.observe(node, { attributes: true, childList: true, subtree: true, attributeFilter: ["class"] });
   if (toolbar) {
     observe(toolbar);
   }

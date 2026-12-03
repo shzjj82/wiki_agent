@@ -9,6 +9,7 @@ import Table from "@editorjs/table";
 import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
+import { ColorBackgroundSlashTool, ColorTextSlashTool } from "./tools/ColorSlashTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
 import { bindClearFormattingShortcut, ClearFormatInlineTool, normalizeColorMarks, TextColorInlineTool } from "./tools/FormatInlineTool";
 import { BoldInlineTool, InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
@@ -362,6 +363,12 @@ export function BlockEditor({
                 },
               },
             }),
+        colorText: {
+          class: ColorTextSlashTool as unknown as typeof Header,
+        },
+        colorBackground: {
+          class: ColorBackgroundSlashTool as unknown as typeof Header,
+        },
       },
       onReady() {
         new DragDrop(editor, "2px solid #191919");

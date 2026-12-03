@@ -193,7 +193,7 @@ export const en: Messages = {
     styleText: "Text",
     colorText: "Text color",
     colorRecent: "Recent",
-    colorBackground: "Background",
+    colorBackground: "Background color",
     colorDefault: "Default",
     colorGray: "Gray",
     colorBrown: "Brown",

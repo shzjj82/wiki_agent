@@ -191,7 +191,7 @@ export const zh = {
     styleText: "普通文本",
     colorText: "文字颜色",
     colorRecent: "最近",
-    colorBackground: "背景",
+    colorBackground: "背景色",
     colorDefault: "默认",
     colorGray: "灰色",
     colorBrown: "棕色",

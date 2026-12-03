@@ -3,24 +3,12 @@ import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { cssColor } from "@/lib/document/inline";
 import { toolLabel } from "../editorI18n";
+import { PALETTE } from "../palette";
 import { raisePopoverLayer } from "../toolbarAnchor";
+import { bindToolHint } from "../toolHint";
 import { FAKE_HIGHLIGHT, coveredText, firstText, isColorSpan, lastText, paintOf, rangeEdge, readColorStyle, selectedTextNodes, type ColorStyle, type Paint } from "../useColorStyle";
 
 const FORMAT_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "DEL", "CODE", "FONT"]);
-
-/** Notion 的一组颜色。文字用深色，背景用同一色相的浅底。第一项是默认。 */
-const COLORS = [
-  { key: "blockEditor.colorDefault", text: null, background: null },
-  { key: "blockEditor.colorGray", text: "#787774", background: "#f1f1ef" },
-  { key: "blockEditor.colorBrown", text: "#9f6b53", background: "#f4eeee" },
-  { key: "blockEditor.colorOrange", text: "#d9730d", background: "#fbecdd" },
-  { key: "blockEditor.colorYellow", text: "#cb912f", background: "#fbf3db" },
-  { key: "blockEditor.colorGreen", text: "#448361", background: "#edf3ec" },
-  { key: "blockEditor.colorBlue", text: "#337ea9", background: "#e7f3f8" },
-  { key: "blockEditor.colorPurple", text: "#9065b0", background: "#f6f3f9" },
-  { key: "blockEditor.colorPink", text: "#c14c8a", background: "#faf1f5" },
-  { key: "blockEditor.colorRed", text: "#d44c47", background: "#fdebec" },
-] as const;
 
 function isMobileSheet(): boolean {
   return window.matchMedia?.("(max-width: 767px)").matches ?? false;
@@ -835,7 +823,7 @@ export class TextColorInlineTool {
     button.type = "button";
     button.classList.add(this.api.styles.inlineToolButton, "ce-inline-tool--color");
     button.innerHTML = `<span class="ce-color-glyph">A</span><i class="ce-color-bar"></i>`;
-    button.title = toolLabel("Text color");
+    bindToolHint(button, toolLabel("Text color"));
     button.addEventListener("mousedown", (event) => {
       event.preventDefault();
       const selection = document.getSelection();
@@ -942,7 +930,7 @@ export class TextColorInlineTool {
     title.textContent = label;
     const grid = document.createElement("div");
     grid.className = "ce-color-grid";
-    const items = COLORS;
+    const items = PALETTE;
     for (const item of items) {
       const value = kind === "text" ? item.text : item.background;
       const painted = value ? cssColor(value) ?? value : null;
@@ -960,7 +948,7 @@ export class TextColorInlineTool {
     if (value) {
       swatch.dataset.value = cssColor(value) ?? value;
     }
-    swatch.title = title;
+    bindToolHint(swatch, title);
     if (kind === "text") {
       swatch.textContent = "A";
       swatch.style.color = value ?? "#191919";
@@ -999,7 +987,7 @@ export class TextColorInlineTool {
     const grid = document.createElement("div");
     grid.className = "ce-color-grid";
     for (const value of colors) {
-      const known = COLORS.find((item) => item.text === value);
+      const known = PALETTE.find((item) => item.text === value);
       grid.append(this.swatch("text", value, known ? t(known.key) : value, active !== undefined && (cssColor(value) ?? value) === active, () => this.useTextColor(value)));
     }
     block.append(title, grid);
@@ -1059,6 +1047,7 @@ export class TextColorInlineTool {
   };
 
   private closePalette() {
+    document.querySelector(".ce-tool-hint")?.remove();
     this.palette?.remove();
     this.palette = null;
     this.sheetOverlay?.remove();

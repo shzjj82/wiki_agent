@@ -312,6 +312,43 @@
   letter-spacing: 0;
 }
 
+.ce-popover-group-label {
+  margin: 6px 10px 2px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--muted-foreground, #787774);
+  pointer-events: none;
+}
+
+.ce-popover-group-label:first-child {
+  margin-top: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.ce-tool-hint {
+  position: fixed;
+  z-index: 400;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--foreground, #191919);
+  color: var(--background, #fff);
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(15, 15, 15, 0.18);
+  pointer-events: none;
+}
+
+.ce-tool-hint__shortcut {
+  margin-top: 2px;
+  opacity: 0.6;
+}
+
 .notion-editor .ce-popover-item[data-item-name="list"],
 .notion-editor .ce-popover-item[data-item-name="delimiter"],
 .notion-editor .ce-popover-item[data-item-name="aiAssist"] {
@@ -334,6 +371,12 @@
   padding-top: var(--item-padding, 3px);
   border-top: 0;
   border-radius: 8px;
+}
+
+.notion-editor .ce-popover__items:has(.ce-popover-item--hidden) .ce-popover-group-label {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 0;
 }
 
 /* —— 划词菜单：第一行是当前样式，下面一排格式按钮，再分行放评论和 AI ——
@@ -382,6 +425,11 @@
 }
 
 .notion-editor .ce-inline-toolbar .ce-popover--inline:not(.ce-popover--nested) > .ce-popover__container > .ce-popover__items > .ce-popover-item-separator {
+  display: none;
+}
+
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="colorText"],
+.notion-editor .ce-inline-toolbar .ce-popover-item[data-item-name="colorBackground"] {
   display: none;
 }
 

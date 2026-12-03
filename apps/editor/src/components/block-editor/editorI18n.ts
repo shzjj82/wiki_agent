@@ -1,4 +1,5 @@
 import { appLocale } from "@/i18n";
+import { slashColorToolNamesZh } from "./palette";
 
 /** 行内按钮的 title。Editor.js 的 api.i18n.t 只查工具自己的词典，按钮提示要直接读 toolNames。 */
 export function toolLabel(name: string): string {
@@ -67,6 +68,7 @@ export function editorI18n() {
         "File · file": "文件 · file",
         "Image · image": "图片 · image",
         "Code · code": "代码 · code",
+        ...slashColorToolNamesZh(),
       },
       tools: {
         header: {
