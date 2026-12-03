@@ -41,6 +41,28 @@ async function lookForUpdate(): Promise<UpdateHandle | null> {
   return check();
 }
 
+/** 静默探测：失败当成「这次不知道」，不要把异常丢给弹窗。 */
+async function lookForUpdateQuiet(): Promise<UpdateHandle | null | undefined> {
+  try {
+    return await lookForUpdate();
+  } catch {
+    return undefined;
+  }
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim()) {
+    return err;
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (err && typeof err === "object" && "message" in err && typeof err.message === "string" && err.message.trim()) {
+    return err.message;
+  }
+  return fallback;
+}
+
 async function lookForWebUpdate(): Promise<UpdateHandle | null> {
   if (import.meta.env.DEV) {
     return null;
@@ -138,8 +160,17 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       }
     }
     try {
-      const found = desktop ? await lookForUpdate() : await lookForWebUpdate();
-      if (desktop && found && isMajorUpgrade(found.currentVersion, found.version)) {
+      const found = desktop
+        ? opts?.silent
+          ? await lookForUpdateQuiet()
+          : await lookForUpdate()
+        : await lookForWebUpdate();
+      // 探测失败：保持原来的升级标记，也不弹窗。Windows 上 check() 经常因网络/清单失败。
+      if (found === undefined) {
+        return;
+      }
+      // 静默检查只决定侧栏箭头，不要走系统强制更新对话框。
+      if (!opts?.silent && desktop && found && isMajorUpgrade(found.currentVersion, found.version)) {
         setOpen(false);
         setPhase("idle");
         setAvailable(false);
@@ -176,7 +207,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       if (opts?.silent) {
         return;
       }
-      setMessage(err instanceof Error ? err.message : t("appUpdate.failed"));
+      setMessage(errorText(err, t("appUpdate.failed")));
       setPhase("error");
       setOpen(true);
     } finally {
@@ -209,6 +240,9 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     let previous = loadSession();
     return subscribeSession((next) => {
       if (previous && !next) {
+        setOpen(false);
+        setMessage("");
+        setPhase((current) => (current === "error" || current === "checking" ? (updateRef.current ? "ready" : "idle") : current));
         void checkForUpdate({ silent: true });
       }
       previous = next;
@@ -272,7 +306,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       setPhase("installing");
       await relaunchApp();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t("appUpdate.failed"));
+      setMessage(errorText(err, t("appUpdate.failed")));
       setPhase("error");
     }
   };
