@@ -3,12 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Database, Download, Gauge, Palette, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { appLocale, setAppLocale, type AppLocale } from "@/i18n";
 import { APP_LOCALES, LOCALE_NATIVE } from "@/i18n/resolveLocale";
-import { isDesktopApp } from "@/lib/ai/skills";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidth";
@@ -43,22 +41,12 @@ const GROUPS: { label: PreferenceKey; items: { id: SectionId; label: PreferenceK
   },
 ];
 
-/** 从用户菜单打开。手机上不放入口。桌面应用用弹出层，网页用对话框。 */
+/** 从用户菜单打开。手机上不放入口。网页和桌面客户端都用弹出窗。 */
 export function AppSettings({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   if (isMobile) {
     return null;
-  }
-  if (isDesktopApp()) {
-    return (
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverAnchor className="absolute right-0 bottom-0 size-0" />
-        <PopoverContent align="end" side="right" collisionPadding={16} className="h-[min(40rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-3rem))] overflow-hidden p-0">
-          <SettingsPanel onClose={() => onOpenChange(false)} />
-        </PopoverContent>
-      </Popover>
-    );
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

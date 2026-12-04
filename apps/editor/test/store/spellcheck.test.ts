@@ -48,4 +48,51 @@ describe("单词拼写", () => {
     const ranges = misspelledRanges(holder, spell);
     expect(ranges.map((range) => range.toString())).toEqual(["heloworld"]);
   });
+
+  it("改成正确拼写后不再标，拆开的文本节点也按整个单词判断", async () => {
+    const spell = await loadSpellchecker();
+    document.body.innerHTML = `
+      <div class="notion-editor">
+        <div class="codex-editor__redactor">
+          <div contenteditable="true" id="fixed">heloworld</div>
+          <div contenteditable="true" id="split"></div>
+        </div>
+      </div>
+    `;
+    const fixed = document.querySelector<HTMLElement>("#fixed");
+    const split = document.querySelector<HTMLElement>("#split");
+    const holder = document.querySelector<HTMLElement>(".notion-editor");
+    if (!fixed || !split || !holder) {
+      throw new Error("missing editor");
+    }
+    fixed.textContent = "hello";
+    split.append(document.createTextNode("hel"), document.createTextNode("lo"));
+    expect(misspelledRanges(holder, spell).map((range) => range.toString())).toEqual([]);
+
+    split.replaceChildren(document.createTextNode("helo"), document.createTextNode("world"));
+    expect(misspelledRanges(holder, spell).map((range) => range.toString())).toEqual(["heloworld"]);
+  });
+
+  it("删掉错词后不再标，检查本身不改正文", async () => {
+    const spell = await loadSpellchecker();
+    document.body.innerHTML = `
+      <div class="notion-editor">
+        <div class="codex-editor__redactor">
+          <div contenteditable="true">heloworld</div>
+        </div>
+      </div>
+    `;
+    const holder = document.querySelector<HTMLElement>(".notion-editor");
+    const editable = holder?.querySelector<HTMLElement>("[contenteditable='true']");
+    if (!holder || !editable) {
+      throw new Error("missing editor");
+    }
+    const html = editable.innerHTML;
+    expect(misspelledRanges(holder, spell).map((range) => range.toString())).toEqual(["heloworld"]);
+    expect(editable.innerHTML).toBe(html);
+
+    editable.textContent = "";
+    expect(misspelledRanges(holder, spell)).toEqual([]);
+    expect(editable.innerHTML).not.toContain("spell");
+  });
 });
