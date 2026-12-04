@@ -823,7 +823,6 @@ export class TextColorInlineTool {
     button.type = "button";
     button.classList.add(this.api.styles.inlineToolButton, "ce-inline-tool--color");
     button.innerHTML = `<span class="ce-color-glyph">A</span><i class="ce-color-bar"></i>`;
-    bindToolHint(button, toolLabel("Text color"));
     button.addEventListener("mousedown", (event) => {
       event.preventDefault();
       const selection = document.getSelection();

@@ -2,10 +2,14 @@ import { readSpellcheck, subscribeSpellcheck } from "@/store/spellcheck";
 
 const HIGHLIGHT = "spell-error";
 const WORD = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
+/** 打字时不跟着每个字母查整篇。停手后再算，波浪线仍按这一轮的全文重画。 */
+const SCAN_DELAY = 250;
 
 type SpellChecker = { correct(word: string): boolean };
 
 const marked = new Map<HTMLElement, Range[]>();
+const textStamp = new WeakMap<HTMLElement, string>();
+const verdicts = new Map<string, boolean>();
 let loading: Promise<SpellChecker> | null = null;
 
 /** 英文词典按需加载。界面语言是中文时，浏览器自带检查不会标出 heloworld 这种词。 */
@@ -17,12 +21,15 @@ export function loadSpellchecker(): Promise<SpellChecker> {
 }
 
 export function spelledCorrectly(spell: SpellChecker, word: string): boolean {
-  const normalized = word.replaceAll("’", "'");
-  if (spell.correct(normalized)) {
-    return true;
+  const cached = verdicts.get(word);
+  if (cached !== undefined) {
+    return cached;
   }
+  const normalized = word.replaceAll("’", "'");
   const lower = normalized.toLowerCase();
-  return lower !== normalized && spell.correct(lower);
+  const correct = spell.correct(normalized) || (lower !== normalized && spell.correct(lower));
+  verdicts.set(word, correct);
+  return correct;
 }
 
 /** 一段文字里拼错的拉丁单词。单字母不查。 */
@@ -194,64 +201,109 @@ function publish() {
   api.set(HIGHLIGHT, highlight);
 }
 
-/** 按开关给正文标红色波浪线。正文一变就整篇重算，只画在页面上，不写进正文。代码和行内代码不查。 */
+/** 正文里的字。工具栏和菜单不算，避免划词、筛选时把整篇又查一遍。 */
+function redactorText(holder: HTMLElement): string {
+  return holder.querySelector(".codex-editor__redactor")?.textContent ?? "";
+}
+
+function inRedactorText(node: Node): boolean {
+  const element = node instanceof Element ? node : node.parentElement;
+  if (!element?.closest(".codex-editor__redactor")) {
+    return false;
+  }
+  return !element.closest(".cdx-code, .cdx-inline-code, .editor-spell-overlay, .ce-inline-toolbar, .ce-toolbar, .ce-popover");
+}
+
+function marksStillCurrent(holder: HTMLElement, stamp: string): boolean {
+  if (textStamp.get(holder) !== stamp) {
+    return false;
+  }
+  const ranges = marked.get(holder) ?? [];
+  return ranges.every((range) => range.startContainer.isConnected && range.endContainer.isConnected);
+}
+
+/** 按开关给正文标红色波浪线。停手后整篇重算，只画在页面上，不写进正文。代码和行内代码不查。 */
 export function bindSpellcheck(holder: HTMLElement): () => void {
-  let token = 0;
-  let revision = 0;
+  let generation = 0;
   let composing = false;
+  let scanTimer = 0;
+  let nativeOff: boolean | null = null;
+
+  const syncNative = (enabled: boolean) => {
+    const changed = nativeOff !== enabled;
+    if (changed) {
+      nativeOff = enabled;
+      holder.classList.toggle("notion-editor--spell", enabled);
+    }
+    if (!enabled && !changed) {
+      return;
+    }
+    holder.querySelectorAll<HTMLElement>(".codex-editor__redactor [contenteditable='true']").forEach((node) => {
+      if (node.closest(".cdx-code") || node.spellcheck === !enabled) {
+        return;
+      }
+      node.spellcheck = !enabled;
+    });
+  };
 
   const paint = () => {
+    const started = generation;
     const enabled = readSpellcheck();
-    holder.classList.toggle("notion-editor--spell", enabled);
-    holder.querySelectorAll<HTMLElement>(".codex-editor__redactor [contenteditable='true']").forEach((node) => {
-      if (!node.closest(".cdx-code")) {
-        node.spellcheck = !enabled;
-      }
-    });
+    syncNative(enabled);
     if (!enabled) {
+      generation += 1;
       marked.delete(holder);
+      textStamp.delete(holder);
       publish();
       return;
     }
-    const current = ++token;
+    const stamp = redactorText(holder);
+    if (marksStillCurrent(holder, stamp)) {
+      return;
+    }
     void loadSpellchecker()
       .then((spell) => {
-        if (current !== token || !holder.isConnected || !readSpellcheck()) {
+        if (started !== generation || !holder.isConnected || !readSpellcheck() || composing) {
           return;
         }
         marked.set(holder, misspelledRanges(holder, spell));
+        textStamp.set(holder, stamp);
         publish();
       })
       .catch(() => undefined);
   };
 
   const schedule = () => {
-    if (composing) {
+    window.clearTimeout(scanTimer);
+    generation += 1;
+    if (composing || !readSpellcheck()) {
       return;
     }
-    const current = ++revision;
-    // 等这次输入写进正文后再整篇重算。只保留最后一轮，避免旧范围被补画回去。
-    queueMicrotask(() => {
-      if (current !== revision || composing) {
+    const current = generation;
+    scanTimer = window.setTimeout(() => {
+      if (current !== generation || composing || !readSpellcheck()) {
         return;
       }
       paint();
-    });
-    requestAnimationFrame(() => {
-      if (current !== revision || composing) {
-        return;
-      }
-      paint();
-    });
+    }, SCAN_DELAY);
+  };
+
+  const onEdit = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Node) || !inRedactorText(target)) {
+      return;
+    }
+    schedule();
   };
 
   const onCompositionStart = () => {
     composing = true;
-    revision += 1;
+    window.clearTimeout(scanTimer);
+    generation += 1;
   };
-  const onCompositionEnd = () => {
+  const onCompositionEnd = (event: Event) => {
     composing = false;
-    schedule();
+    onEdit(event);
   };
 
   let overlayFrame = 0;
@@ -266,36 +318,33 @@ export function bindSpellcheck(holder: HTMLElement): () => void {
   paint();
   const stop = subscribeSpellcheck(paint);
   const observer = new MutationObserver((records) => {
-    const overlayOnly = records.every((record) => {
-      const nodes = [...record.addedNodes, ...record.removedNodes];
-      return nodes.length > 0 && nodes.every((node) => node instanceof Element && node.classList.contains("editor-spell-overlay"));
-    });
-    if (!overlayOnly) {
+    if (records.some((record) => inRedactorText(record.target) || [...record.addedNodes, ...record.removedNodes].some((node) => inRedactorText(node)))) {
       schedule();
     }
   });
   observer.observe(holder, { childList: true, subtree: true, characterData: true });
-  holder.addEventListener("input", schedule, true);
-  holder.addEventListener("cut", schedule);
+  holder.addEventListener("input", onEdit, true);
+  holder.addEventListener("cut", onEdit);
   holder.addEventListener("scroll", refreshOverlay, true);
   window.addEventListener("resize", refreshOverlay);
   holder.addEventListener("compositionstart", onCompositionStart);
   holder.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
-    token += 1;
-    revision += 1;
+    generation += 1;
+    window.clearTimeout(scanTimer);
     window.cancelAnimationFrame(overlayFrame);
     stop();
     observer.disconnect();
-    holder.removeEventListener("input", schedule, true);
-    holder.removeEventListener("cut", schedule);
+    holder.removeEventListener("input", onEdit, true);
+    holder.removeEventListener("cut", onEdit);
     holder.removeEventListener("scroll", refreshOverlay, true);
     window.removeEventListener("resize", refreshOverlay);
     holder.removeEventListener("compositionstart", onCompositionStart);
     holder.removeEventListener("compositionend", onCompositionEnd);
     holder.classList.remove("notion-editor--spell");
     marked.delete(holder);
+    textStamp.delete(holder);
     publish();
   };
 }
