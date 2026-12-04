@@ -5,6 +5,10 @@ export type SyncSettings = {
 
 const SETTINGS_KEY = "editor:sync-settings";
 
+type Listener = (settings: SyncSettings) => void;
+
+const listeners = new Set<Listener>();
+
 export function readSyncSettings(): SyncSettings {
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as { enabled?: boolean; prompt?: boolean };
@@ -16,4 +20,12 @@ export function readSyncSettings(): SyncSettings {
 
 export function writeSyncSettings(settings: SyncSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  listeners.forEach((listener) => listener(settings));
+}
+
+export function subscribeSyncSettings(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

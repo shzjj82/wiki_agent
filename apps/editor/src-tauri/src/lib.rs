@@ -362,6 +362,11 @@ fn read_ai_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn system_locale() -> String {
+    required_update::system_language_tag()
+}
+
+#[tauri::command]
 fn set_native_menu_locale(app: tauri::AppHandle, labels: NativeMenuLabels) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -871,6 +876,7 @@ pub fn run() {
             export_cmd::write_export_file,
             export_cmd::export_pdf,
             set_native_menu_locale,
+            system_locale,
             enforce_required_update,
             run_ai_command,
             open_ai_target,

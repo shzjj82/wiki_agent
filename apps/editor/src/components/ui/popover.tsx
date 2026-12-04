@@ -10,6 +10,10 @@ function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimiti
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
 }
 
+function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
+  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+}
+
 function PopoverContent({
   className,
   align = "end",
@@ -36,4 +40,4 @@ function PopoverSeparator({ className, ...props }: React.ComponentProps<"div">) 
   return <div role="separator" data-slot="popover-separator" className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />
 }
 
-export { Popover, PopoverTrigger, PopoverContent, PopoverSeparator }
+export { Popover, PopoverTrigger, PopoverAnchor, PopoverContent, PopoverSeparator }

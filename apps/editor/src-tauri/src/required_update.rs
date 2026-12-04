@@ -390,19 +390,26 @@ fn ui_is_zh() -> bool {
 }
 
 fn detect_ui_zh() -> bool {
+    system_language_tag().to_lowercase().starts_with("zh")
+}
+
+/// 操作系统界面语言，例如 zh-Hant-TW、ja-JP。网页里的浏览器语言不走这里。
+pub fn system_language_tag() -> String {
     #[cfg(target_os = "macos")]
     if let Some(lang) = apple_language() {
-        return lang.to_lowercase().starts_with("zh");
+        return lang;
     }
     #[cfg(target_os = "windows")]
     if let Some(lang) = windows_locale_name() {
-        return lang.to_lowercase().starts_with("zh");
+        return lang;
     }
     std::env::var("LANG")
         .or_else(|_| std::env::var("LC_ALL"))
         .unwrap_or_default()
-        .to_lowercase()
-        .starts_with("zh")
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
 #[cfg(target_os = "macos")]

@@ -37,11 +37,24 @@ export function slashColorTitleZh(item: PaletteItem, kind: PaletteKind): string 
   return kind === "text" ? COLOR_ZH[item.slug] : `${COLOR_ZH[item.slug]}背景`;
 }
 
+const COLOR_NAMES = {
+  "zh-Hant": { default: "預設", gray: "灰色", brown: "棕色", orange: "橙色", yellow: "黃色", green: "綠色", blue: "藍色", purple: "紫色", pink: "粉色", red: "紅色" },
+  ja: { default: "標準", gray: "グレー", brown: "ブラウン", orange: "オレンジ", yellow: "イエロー", green: "グリーン", blue: "ブルー", purple: "パープル", pink: "ピンク", red: "レッド" },
+  ko: { default: "기본", gray: "회색", brown: "갈색", orange: "주황", yellow: "노랑", green: "초록", blue: "파랑", purple: "보라", pink: "분홍", red: "빨강" },
+} as const;
+
 export function slashColorToolNamesZh(): Record<string, string> {
+  return slashColorToolNames("zh");
+}
+
+/** 斜杠菜单里的颜色名。英文环境沿用原文。 */
+export function slashColorToolNames(locale: "zh" | "zh-Hant" | "ja" | "ko"): Record<string, string> {
   const names: Record<string, string> = {};
   for (const item of PALETTE) {
-    names[slashColorTitle(item, "text")] = slashColorTitleZh(item, "text");
-    names[slashColorTitle(item, "background")] = slashColorTitleZh(item, "background");
+    const label = locale === "zh" ? COLOR_ZH[item.slug] : COLOR_NAMES[locale][item.slug];
+    const background = locale === "ko" ? `${label} 배경` : locale === "ja" ? `${label}の背景` : `${label}背景`;
+    names[slashColorTitle(item, "text")] = label;
+    names[slashColorTitle(item, "background")] = background;
   }
   return names;
 }

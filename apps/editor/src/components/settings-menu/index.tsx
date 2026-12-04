@@ -1,21 +1,18 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, LogOut, RefreshCw } from "lucide-react";
+import { Lock, LogOut, RefreshCw, Settings } from "lucide-react";
+import { AppSettings } from "@/components/app-settings";
 import { CheckUpdateSlot } from "@/components/app-update";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverSeparator, PopoverTrigger } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/lib/useMediaQuery";
-import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidth";
-import type { SyncSettings } from "@/store/syncSettings";
+import { normalizeAppVersion } from "@/lib/webVersion";
 
 const iconProps = { size: 16 };
+const appVersion = normalizeAppVersion(import.meta.env.VITE_APP_VERSION);
 
 type Props = {
   label: string;
-  settings: SyncSettings;
-  onChange: (settings: SyncSettings) => void;
   onLogout: () => void;
   onChangePassword: () => void;
   onCreateTeam: () => void;
@@ -25,8 +22,6 @@ type Props = {
 /** 只在登录后出现：创建/加入团队、同步、改密码、退出 */
 export function SettingsMenu({
   label,
-  settings,
-  onChange,
   onLogout,
   onChangePassword,
   onCreateTeam,
@@ -35,9 +30,9 @@ export function SettingsMenu({
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  const [wide, setWide] = useState(readWidePage);
-  useEffect(() => subscribeWidePage(setWide), []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
+    <div className="relative">
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -50,18 +45,7 @@ export function SettingsMenu({
           <span className="min-w-0 truncate">{label}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-48">
-        {isMobile ? null : (
-          <Label className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 font-normal hover:bg-muted">
-            {t("settingsMenu.widePage")}
-            <Switch checked={wide} onCheckedChange={writeWidePage} aria-label={t("settingsMenu.widePage")} />
-          </Label>
-        )}
-        <Label className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 font-normal hover:bg-muted">
-          {t("settingsMenu.allowSync")}
-          <Switch checked={settings.enabled} onCheckedChange={(enabled) => onChange({ enabled })} />
-        </Label>
-        <PopoverSeparator />
+      <PopoverContent side="top" align="start" className="w-56">
         <button
           type="button"
           className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
@@ -83,6 +67,19 @@ export function SettingsMenu({
           {t("team.joinTeam")}
         </button>
         <PopoverSeparator />
+        {isMobile ? null : (
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              setSettingsOpen(true);
+            }}
+          >
+            <Settings {...iconProps} size={14} />
+            {t("settingsMenu.settings")}
+          </button>
+        )}
         <CheckUpdateSlot>
           {(check) => (
             <button
@@ -94,10 +91,12 @@ export function SettingsMenu({
               }}
             >
               <RefreshCw {...iconProps} size={14} />
-              {t("appUpdate.check")}
+              <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
+              {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
             </button>
           )}
         </CheckUpdateSlot>
+        <PopoverSeparator />
         <button
           type="button"
           className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
@@ -122,5 +121,7 @@ export function SettingsMenu({
         </button>
       </PopoverContent>
     </Popover>
+    <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
+    </div>
   );
 }

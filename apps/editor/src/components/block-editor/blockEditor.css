@@ -3,6 +3,11 @@
   padding-bottom: 40px !important;
 }
 
+/* 单词拼写：错词用红色波浪线。关掉开关时不会再登记这段高亮。 */
+::highlight(spell-error) {
+  text-decoration: underline wavy #c4453c;
+}
+
 /* 宽屏开关：用 100% 而不是 none，max-width 才能插值。首次进入不带动画。 */
 .notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
   transition: max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1);

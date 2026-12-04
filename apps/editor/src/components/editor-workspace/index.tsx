@@ -332,7 +332,6 @@ export function EditorWorkspace(props: Props) {
                 </Button>
               </ActionTip>
             ) : null}
-            <LanguageSwitch onChange={onSwitchLocale} />
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
             <ActionTip label={t("app.refresh")} shortcut={commandShortcut("refresh")}>

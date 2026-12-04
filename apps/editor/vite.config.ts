@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
+import { spellDictPlugin } from "./spell-dict-plugin";
 import { handleMergeConflict } from "./server/mergeConflict.ts";
 import { handleWorkBridge } from "./server/workBridge.ts";
 
@@ -43,7 +44,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     clearScreen: false,
-    plugins: [react(), tailwindcss(), mergePlugin(gatewayBase), workBridgePlugin()],
+    plugins: [react(), tailwindcss(), mergePlugin(gatewayBase), workBridgePlugin(), spellDictPlugin()],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),

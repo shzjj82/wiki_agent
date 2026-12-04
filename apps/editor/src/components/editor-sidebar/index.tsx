@@ -11,7 +11,6 @@ import type { ExportFormat } from "@/lib/document/export";
 import type { NotifyTodo } from "@/store/notifyStore";
 import type { PageNode } from "@/store/localStore";
 import type { RemoteSession } from "@/store/remoteStore";
-import type { SyncSettings } from "@/store/syncSettings";
 import type { TeamInfo } from "@/store/teamStore";
 
 const iconProps = { size: 16 };
@@ -57,8 +56,6 @@ type Props = {
   onReparent: (id: string, parentId: string | null) => void;
   onExport: (id: string, format: ExportFormat) => void;
   onShare?: (id: string) => void;
-  syncSettings: SyncSettings;
-  onSyncSettings: (settings: SyncSettings) => void;
   onLogout: () => void;
   onChangePassword: () => void;
   onWriteTodo: (todo: NotifyTodo) => Promise<void>;
@@ -97,8 +94,6 @@ export function EditorSidebar({
   onReparent,
   onExport,
   onShare,
-  syncSettings,
-  onSyncSettings,
   onLogout,
   onChangePassword,
   onWriteTodo,
@@ -201,8 +196,6 @@ export function EditorSidebar({
             <div className="min-w-0 flex-1">
               <SettingsMenu
                 label={session.username}
-                settings={syncSettings}
-                onChange={onSyncSettings}
                 onLogout={onLogout}
                 onChangePassword={onChangePassword}
                 onCreateTeam={onCreateTeam ?? (() => undefined)}

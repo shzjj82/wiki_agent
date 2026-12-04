@@ -28,6 +28,7 @@ import { VideoBlockTool } from "./tools/VideoBlockTool";
 import { CodeBlockTool } from "./tools/CodeBlockTool";
 import type { AttachmentData } from "@/store/fileStore";
 import { bindEditingGuards } from "./editingGuards";
+import { bindSpellcheck } from "./spellcheck";
 import { menuIcons } from "./menuIcons";
 import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
@@ -433,6 +434,7 @@ export function BlockEditor({
     const unbindInlineLayout = bindInlineToolbarLayout(holder, () => editor.inlineToolbar.close());
     const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
+    const unbindSpellcheck = bindSpellcheck(holder);
     const onLinkClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const anchor = target?.closest("a");
@@ -483,6 +485,7 @@ export function BlockEditor({
       unbindInlineLayout();
       unbindClearFormat();
       unbindComments();
+      unbindSpellcheck();
       holder.removeEventListener("click", onLinkClick);
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);

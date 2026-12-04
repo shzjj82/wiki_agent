@@ -10,7 +10,7 @@ import {
   type SyncPlan,
 } from "@/store/localSync";
 import type { RemoteSession } from "@/store/remoteStore";
-import { readSyncSettings, writeSyncSettings, type SyncSettings } from "@/store/syncSettings";
+import { readSyncSettings, subscribeSyncSettings, writeSyncSettings, type SyncSettings } from "@/store/syncSettings";
 
 /** 登录后把本机页面同步到云端：先看摘要，再勾选清单。 */
 export function useLocalSync({
@@ -44,19 +44,20 @@ export function useLocalSync({
     }
   }, [session]);
 
-  function updateSettings(next: SyncSettings) {
-    writeSyncSettings(next);
-    setSettings(next);
-    if (!next.enabled) {
-      setStep(null);
-      setPlan(null);
-      return;
-    }
-    if (session) {
-      const rebuilt = buildSyncPlan(session.username);
-      setPlan(syncPlanSize(rebuilt) > 0 ? rebuilt : null);
-    }
-  }
+  useEffect(() => {
+    return subscribeSyncSettings((next) => {
+      setSettings(next);
+      if (!next.enabled) {
+        setStep(null);
+        setPlan(null);
+        return;
+      }
+      if (session) {
+        const rebuilt = buildSyncPlan(session.username);
+        setPlan(syncPlanSize(rebuilt) > 0 ? rebuilt : null);
+      }
+    });
+  }, [session]);
 
   function applyDontAskAgain() {
     if (dontAskAgain && settings.enabled) {
@@ -116,8 +117,6 @@ export function useLocalSync({
   const openSummary = useCallback(() => setStep("summary"), []);
 
   return {
-    settings,
-    updateSettings,
     /** 顶栏「同步本地页面」按钮上的数字；弹窗开着或没开同步时为 0 */
     pending: session && settings.enabled && plan && !step ? syncPlanSize(plan) : 0,
     openSummary,

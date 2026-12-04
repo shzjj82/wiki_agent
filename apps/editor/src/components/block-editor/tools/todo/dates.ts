@@ -65,8 +65,12 @@ export function packGantt(segments: GanttSegment[]): { segment: GanttSegment; la
 export function formatPretty(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   const thisYear = Number(todayIso().slice(0, 4));
-  if (appLocale() === "zh") {
+  const locale = appLocale();
+  if (locale === "zh" || locale === "zh-Hant" || locale === "ja") {
     return year === thisYear ? `${month}月${day}日` : `${year}年${month}月${day}日`;
+  }
+  if (locale === "ko") {
+    return year === thisYear ? `${month}월 ${day}일` : `${year}년 ${month}월 ${day}일`;
   }
   return year === thisYear ? `${month}/${day}` : `${year}/${month}/${day}`;
 }

@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-system-locale"
+description = "读取操作系统界面语言，用来决定默认界面语言。"
+commands.allow = ["system_locale"]
+
+[[permission]]
+identifier = "deny-system-locale"
+description = "禁止读取操作系统界面语言。"
+commands.deny = ["system_locale"]

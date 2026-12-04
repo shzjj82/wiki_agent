@@ -312,8 +312,6 @@ function WorkspaceShell() {
           onReparent={onSidebarReparent}
           onExport={onSidebarExport}
           onShare={session ? onSidebarShare : undefined}
-          syncSettings={sync.settings}
-          onSyncSettings={sync.updateSettings}
           onLogout={logout}
           onChangePassword={() => setPasswordOpen(true)}
           onWriteTodo={writeTodoPage}
