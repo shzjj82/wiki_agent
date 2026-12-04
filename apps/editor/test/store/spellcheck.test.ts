@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { loadSpellchecker, misspelledOffsets, misspelledRanges } from "@/components/block-editor/spellcheck";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bindSpellcheck, loadSpellchecker, misspelledOffsets, misspelledRanges } from "@/components/block-editor/spellcheck";
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";
 
 afterEach(() => {
@@ -103,5 +103,39 @@ describe("单词拼写", () => {
     editable.textContent = "";
     expect(misspelledRanges(holder, spell)).toEqual([]);
     expect(editable.innerHTML).not.toContain("spell");
+  });
+
+  it("WebKit 用覆盖层画波浪线，不写进正文", async () => {
+    writeSpellcheck(true);
+    const originalUa = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15",
+    });
+    document.body.innerHTML = `
+      <div class="notion-editor">
+        <div class="codex-editor__redactor">
+          <div contenteditable="true">heloworld</div>
+        </div>
+      </div>
+    `;
+    const holder = document.querySelector<HTMLElement>(".notion-editor");
+    const editable = holder?.querySelector<HTMLElement>("[contenteditable='true']");
+    if (!holder || !editable) {
+      throw new Error("missing editor");
+    }
+    const box = { x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 40, width: 200, height: 40, toJSON: () => ({}) } as DOMRect;
+    const word = { x: 8, y: 8, left: 8, top: 8, right: 88, bottom: 28, width: 80, height: 20, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(holder, "getBoundingClientRect").mockReturnValue(box);
+    vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([word] as unknown as DOMRectList);
+    const stop = bindSpellcheck(holder);
+    await loadSpellchecker();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const overlay = holder.querySelector(".editor-spell-overlay");
+    expect(overlay).not.toBeNull();
+    expect(editable.innerHTML).toBe("heloworld");
+    expect(editable.querySelector(".editor-spell-overlay")).toBeNull();
+    stop();
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => originalUa });
   });
 });

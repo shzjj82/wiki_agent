@@ -8,6 +8,21 @@
   text-decoration: underline wavy #c4453c;
 }
 
+/* 桌面客户端的 WebKit 不画上面的波浪线，改在编辑器上盖一层，不进入正文。 */
+.notion-editor--spell-overlay {
+  position: relative;
+}
+
+.editor-spell-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
 /* 宽屏开关：用 100% 而不是 none，max-width 才能插值。首次进入不带动画。 */
 .notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
   transition: max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1);

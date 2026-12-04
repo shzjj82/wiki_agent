@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { isOutdatedAppVersion, normalizeAppVersion, readLatestVersion } from "@/lib/webVersion";
 import { loadSession, subscribeSession } from "@/store/remoteStore";
 
 type UpdateHandle = {
@@ -63,25 +62,6 @@ function errorText(err: unknown, fallback: string): string {
   return fallback;
 }
 
-async function lookForWebUpdate(): Promise<UpdateHandle | null> {
-  if (import.meta.env.DEV) {
-    return null;
-  }
-  const current = normalizeAppVersion(import.meta.env.VITE_APP_VERSION);
-  const latest = await readLatestVersion();
-  if (!isOutdatedAppVersion(current, latest)) {
-    return null;
-  }
-  return {
-    version: latest,
-    currentVersion: current,
-    downloadAndInstall: async () => {
-      window.location.reload();
-    },
-    close: async () => undefined,
-  };
-}
-
 /** 大版本交给原生壳的系统对话框，页面不再拦住。 */
 async function enforceRequiredUpdate(): Promise<boolean> {
   const internals = (window as Window & { __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> } }).__TAURI_INTERNALS__;
@@ -106,12 +86,18 @@ const UpdateUiContext = createContext<UpdateUi>({
 });
 
 /**
- * 桌面安装包里的可选更新。小版本只在菜单点「检查更新」时提示。
- * 大版本交给原生壳：系统对话框确认后，窗口换成带进度条的更新页。
+ * 只有桌面安装包需要检查更新。网页始终是当前发布的页面，不提示下载。
+ * 小版本只在菜单点「检查更新」时提示。大版本交给原生壳。
  */
 export function AppUpdateProvider({ children }: { children: ReactNode }) {
+  if (!isDesktopApp()) {
+    return children;
+  }
+  return <DesktopUpdateProvider>{children}</DesktopUpdateProvider>;
+}
+
+function DesktopUpdateProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const desktop = isDesktopApp();
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [update, setUpdate] = useState<UpdateHandle | null>(null);
@@ -160,17 +146,13 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       }
     }
     try {
-      const found = desktop
-        ? opts?.silent
-          ? await lookForUpdateQuiet()
-          : await lookForUpdate()
-        : await lookForWebUpdate();
+      const found = opts?.silent ? await lookForUpdateQuiet() : await lookForUpdate();
       // 探测失败：保持原来的升级标记，也不弹窗。Windows 上 check() 经常因网络/清单失败。
       if (found === undefined) {
         return;
       }
       // 静默检查只决定侧栏箭头，不要走系统强制更新对话框。
-      if (!opts?.silent && desktop && found && isMajorUpgrade(found.currentVersion, found.version)) {
+      if (!opts?.silent && found && isMajorUpgrade(found.currentVersion, found.version)) {
         setOpen(false);
         setPhase("idle");
         setAvailable(false);
@@ -185,12 +167,8 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
           setAvailable(false);
           return;
         }
-        if (desktop) {
-          const { getVersion } = await import("@tauri-apps/api/app");
-          setCurrentVersion(await getVersion().catch(() => ""));
-        } else {
-          setCurrentVersion(normalizeAppVersion(import.meta.env.VITE_APP_VERSION));
-        }
+        const { getVersion } = await import("@tauri-apps/api/app");
+        setCurrentVersion(await getVersion().catch(() => ""));
         setPhase("current");
         setOpen(true);
         return;
@@ -221,7 +199,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
         void checkForUpdate({ silent: true });
       }
     }
-  }, [desktop, remember, t]);
+  }, [remember, t]);
 
   const openAvailable = useCallback(() => {
     if (!updateRef.current) {
@@ -250,9 +228,6 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   }, [checkForUpdate]);
 
   useEffect(() => {
-    if (!desktop) {
-      return;
-    }
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     void import("@tauri-apps/api/event")
@@ -269,16 +244,11 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       unlisten?.();
     };
-  }, [checkForUpdate, desktop]);
+  }, [checkForUpdate]);
 
   const install = async () => {
     const current = updateRef.current;
     if (!current) {
-      return;
-    }
-    if (!desktop) {
-      setPhase("installing");
-      window.location.reload();
       return;
     }
     setPhase("downloading");
@@ -395,7 +365,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** 设置里的「检查更新」；网页和桌面都走同一套检测 */
+/** 桌面客户端菜单里的「检查更新」。网页没有这项。 */
 export function CheckUpdateSlot({ children }: { children: (check: () => void) => ReactNode }) {
   const check = useContext(CheckContext);
   if (!check) {

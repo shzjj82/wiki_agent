@@ -102,10 +102,79 @@ export function misspelledRanges(root: HTMLElement, spell: SpellChecker): Range[
   return ranges;
 }
 
-/** 用这一轮扫出来的范围整份换掉高亮。旧范围不收起、不复用。 */
+/** 网页里的 Chromium 会画 ::highlight()。桌面客户端是系统 WebKit，认这个接口，但波浪线不出现。 */
+function cssHighlightPaints(): boolean {
+  if (typeof CSS === "undefined" || !CSS.highlights || typeof Highlight !== "function") {
+    return false;
+  }
+  const ua = navigator.userAgent;
+  return !(/AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua));
+}
+
+function wavyLine(x: number, y: number, width: number): string {
+  const amplitude = 1.2;
+  const step = 4;
+  let path = `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+  for (let traveled = 0; traveled < width; traveled += step) {
+    const end = Math.min(traveled + step, width);
+    const crest = Math.floor(traveled / step) % 2 === 0 ? -amplitude : amplitude;
+    const controlX = x + traveled + (end - traveled) / 2;
+    path += ` Q ${controlX.toFixed(1)} ${(y + crest).toFixed(1)} ${(x + end).toFixed(1)} ${y.toFixed(1)}`;
+  }
+  return path;
+}
+
+function clearOverlays() {
+  document.querySelectorAll(".editor-spell-overlay").forEach((node) => node.remove());
+  document.querySelectorAll(".notion-editor--spell-overlay").forEach((node) => node.classList.remove("notion-editor--spell-overlay"));
+}
+
+/** WebKit 上按错词的位置盖一层波浪线。层在编辑器外壳上，保存时不会进正文。 */
+function paintOverlay(holder: HTMLElement, ranges: Range[]) {
+  holder.classList.add("notion-editor--spell-overlay");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "editor-spell-overlay");
+  svg.setAttribute("aria-hidden", "true");
+  const origin = holder.getBoundingClientRect();
+  const style = getComputedStyle(holder);
+  const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
+  const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
+  for (const range of ranges) {
+    if (!range.startContainer.isConnected || range.collapsed) {
+      continue;
+    }
+    for (const rect of range.getClientRects()) {
+      if (rect.width < 2) {
+        continue;
+      }
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const x = rect.left - origin.left - borderLeft + holder.scrollLeft;
+      const y = rect.bottom - origin.top - borderTop + holder.scrollTop - 1;
+      path.setAttribute("d", wavyLine(x, y, rect.width));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "#c4453c");
+      path.setAttribute("stroke-width", "1");
+      svg.append(path);
+    }
+  }
+  if (svg.childElementCount === 0) {
+    holder.classList.remove("notion-editor--spell-overlay");
+    return;
+  }
+  holder.append(svg);
+}
+
+/** 用这一轮扫出来的范围整份换掉标记。旧范围不收起、不复用。 */
 function publish() {
-  const api = CSS.highlights;
-  if (!api) {
+  clearOverlays();
+  const api = typeof CSS === "undefined" ? undefined : CSS.highlights;
+  if (!cssHighlightPaints() || !api) {
+    api?.delete(HIGHLIGHT);
+    for (const [holder, ranges] of marked) {
+      if (holder.isConnected && ranges.length > 0) {
+        paintOverlay(holder, ranges);
+      }
+    }
     return;
   }
   const highlight = new Highlight();
@@ -183,22 +252,44 @@ export function bindSpellcheck(holder: HTMLElement): () => void {
     schedule();
   };
 
+  let overlayFrame = 0;
+  const refreshOverlay = () => {
+    if (cssHighlightPaints()) {
+      return;
+    }
+    window.cancelAnimationFrame(overlayFrame);
+    overlayFrame = window.requestAnimationFrame(() => publish());
+  };
+
   paint();
   const stop = subscribeSpellcheck(paint);
-  const observer = new MutationObserver(() => schedule());
+  const observer = new MutationObserver((records) => {
+    const overlayOnly = records.every((record) => {
+      const nodes = [...record.addedNodes, ...record.removedNodes];
+      return nodes.length > 0 && nodes.every((node) => node instanceof Element && node.classList.contains("editor-spell-overlay"));
+    });
+    if (!overlayOnly) {
+      schedule();
+    }
+  });
   observer.observe(holder, { childList: true, subtree: true, characterData: true });
   holder.addEventListener("input", schedule, true);
   holder.addEventListener("cut", schedule);
+  holder.addEventListener("scroll", refreshOverlay, true);
+  window.addEventListener("resize", refreshOverlay);
   holder.addEventListener("compositionstart", onCompositionStart);
   holder.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
     token += 1;
     revision += 1;
+    window.cancelAnimationFrame(overlayFrame);
     stop();
     observer.disconnect();
     holder.removeEventListener("input", schedule, true);
     holder.removeEventListener("cut", schedule);
+    holder.removeEventListener("scroll", refreshOverlay, true);
+    window.removeEventListener("resize", refreshOverlay);
     holder.removeEventListener("compositionstart", onCompositionStart);
     holder.removeEventListener("compositionend", onCompositionEnd);
     holder.classList.remove("notion-editor--spell");

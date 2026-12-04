@@ -5,6 +5,7 @@ import { AppSettings } from "@/components/app-settings";
 import { CheckUpdateSlot } from "@/components/app-update";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverSeparator, PopoverTrigger } from "@/components/ui/popover";
+import { isDesktopApp } from "@/lib/ai/skills";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import { normalizeAppVersion } from "@/lib/webVersion";
 
@@ -29,6 +30,8 @@ export function SettingsMenu({
 }: Props) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const showSettings = !isMobile;
+  const showUpdate = isDesktopApp();
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   return (
@@ -66,37 +69,45 @@ export function SettingsMenu({
         >
           {t("team.joinTeam")}
         </button>
-        <PopoverSeparator />
-        {isMobile ? null : (
-          <button
-            type="button"
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-            onClick={() => {
-              setOpen(false);
-              setSettingsOpen(true);
-            }}
-          >
-            <Settings {...iconProps} size={14} />
-            {t("settingsMenu.settings")}
-          </button>
+        {showSettings || showUpdate ? (
+          <>
+            <PopoverSeparator />
+            {showSettings ? (
+              <button
+                type="button"
+                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+                onClick={() => {
+                  setOpen(false);
+                  setSettingsOpen(true);
+                }}
+              >
+                <Settings {...iconProps} size={14} />
+                {t("settingsMenu.settings")}
+              </button>
+            ) : null}
+            {showUpdate ? (
+              <CheckUpdateSlot>
+                {(check) => (
+                  <button
+                    type="button"
+                    className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+                    onClick={() => {
+                      setOpen(false);
+                      check();
+                    }}
+                  >
+                    <RefreshCw {...iconProps} size={14} />
+                    <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
+                    {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
+                  </button>
+                )}
+              </CheckUpdateSlot>
+            ) : null}
+            <PopoverSeparator />
+          </>
+        ) : (
+          <PopoverSeparator />
         )}
-        <CheckUpdateSlot>
-          {(check) => (
-            <button
-              type="button"
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-              onClick={() => {
-                setOpen(false);
-                check();
-              }}
-            >
-              <RefreshCw {...iconProps} size={14} />
-              <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
-              {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
-            </button>
-          )}
-        </CheckUpdateSlot>
-        <PopoverSeparator />
         <button
           type="button"
           className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
