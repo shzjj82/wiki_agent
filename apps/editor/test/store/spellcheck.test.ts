@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const SCAN_WAIT = 320;
 import { bindSpellcheck, loadSpellchecker, misspelledOffsets, misspelledRanges } from "@/components/block-editor/spellcheck";
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";
 
 afterEach(() => {
   localStorage.clear();
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
 });
 
 describe("单词拼写", () => {
@@ -144,5 +147,83 @@ describe("单词拼写", () => {
     expect(editable.querySelector(".editor-spell-overlay")).toBeNull();
     stop();
     Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => originalUa });
+  });
+
+  it("只重算改过的块，另一块的错词还在", async () => {
+    writeSpellcheck(true);
+    const originalUa = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15",
+    });
+    document.body.innerHTML = `
+      <div class="notion-editor">
+        <div class="codex-editor">
+          <div class="codex-editor__redactor">
+            <div contenteditable="true" id="kept">heloworld</div>
+            <div contenteditable="true" id="edited">heloworld</div>
+          </div>
+        </div>
+      </div>
+    `;
+    const holder = document.querySelector<HTMLElement>(".notion-editor");
+    const edited = document.querySelector<HTMLElement>("#edited");
+    if (!holder || !edited) {
+      throw new Error("missing editor");
+    }
+    const word = { x: 8, y: 8, left: 8, top: 8, right: 88, bottom: 28, width: 80, height: 20, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([word] as unknown as DOMRectList);
+    const stop = bindSpellcheck(holder);
+    await loadSpellchecker();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(holder.querySelectorAll(".editor-spell-overlay path")).toHaveLength(2);
+
+    edited.textContent = "hello";
+    edited.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, SCAN_WAIT));
+    expect(holder.querySelectorAll(".editor-spell-overlay path")).toHaveLength(1);
+    expect(document.querySelector("#kept")?.textContent).toBe("heloworld");
+    expect(edited.innerHTML).toBe("hello");
+    stop();
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => originalUa });
+  });
+
+  it("屏幕外的错词先不量位置", async () => {
+    writeSpellcheck(true);
+    const originalUa = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      get: () => "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15",
+    });
+    document.body.innerHTML = `
+      <div class="notion-editor">
+        <div class="codex-editor">
+          <div class="codex-editor__redactor">
+            <div contenteditable="true" id="seen">heloworld</div>
+            <div contenteditable="true" id="below">heloworld</div>
+          </div>
+        </div>
+      </div>
+    `;
+    const holder = document.querySelector<HTMLElement>(".notion-editor");
+    if (!holder) {
+      throw new Error("missing editor");
+    }
+    const word = { x: 8, y: 8, left: 8, top: 8, right: 88, bottom: 28, width: 80, height: 20, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(this: HTMLElement) {
+      if (this.id === "below") {
+        return { x: 0, y: 100000, left: 0, top: 100000, right: 80, bottom: 100040, width: 80, height: 40, toJSON: () => ({}) } as DOMRect;
+      }
+      return { x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 40, width: 200, height: 40, toJSON: () => ({}) } as DOMRect;
+    });
+    const measure = vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([word] as unknown as DOMRectList);
+    const stop = bindSpellcheck(holder);
+    await loadSpellchecker();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(holder.querySelectorAll(".editor-spell-overlay path")).toHaveLength(1);
+    stop();
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => originalUa });
+    vi.restoreAllMocks();
   });
 });
