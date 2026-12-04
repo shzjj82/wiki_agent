@@ -8,15 +8,12 @@
   text-decoration: underline wavy #c4453c;
 }
 
-/* 桌面客户端的 WebKit 不画上面的波浪线，改在编辑器上盖一层，不进入正文。 */
-.notion-editor--spell-overlay {
-  position: relative;
-}
-
+/* 桌面客户端的 WebKit 不画上面的波浪线，改在正文上盖一层。
+   这一层必须低于划词菜单（z-index: 3）和块菜单，否则红线会盖住它们。 */
 .editor-spell-overlay {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 1;
   width: 100%;
   height: 100%;
   overflow: visible;

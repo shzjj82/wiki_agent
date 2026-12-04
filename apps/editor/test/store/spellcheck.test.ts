@@ -114,8 +114,11 @@ describe("单词拼写", () => {
     });
     document.body.innerHTML = `
       <div class="notion-editor">
-        <div class="codex-editor__redactor">
-          <div contenteditable="true">heloworld</div>
+        <div class="codex-editor">
+          <div class="codex-editor__redactor">
+            <div contenteditable="true">heloworld</div>
+          </div>
+          <div class="ce-inline-toolbar"></div>
         </div>
       </div>
     `;
@@ -124,15 +127,19 @@ describe("单词拼写", () => {
     if (!holder || !editable) {
       throw new Error("missing editor");
     }
+    const host = holder.querySelector<HTMLElement>(".codex-editor");
     const box = { x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 40, width: 200, height: 40, toJSON: () => ({}) } as DOMRect;
     const word = { x: 8, y: 8, left: 8, top: 8, right: 88, bottom: 28, width: 80, height: 20, toJSON: () => ({}) } as DOMRect;
-    vi.spyOn(holder, "getBoundingClientRect").mockReturnValue(box);
+    if (host) {
+      vi.spyOn(host, "getBoundingClientRect").mockReturnValue(box);
+    }
     vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([word] as unknown as DOMRectList);
     const stop = bindSpellcheck(holder);
     await loadSpellchecker();
     await new Promise((resolve) => setTimeout(resolve, 30));
     const overlay = holder.querySelector(".editor-spell-overlay");
     expect(overlay).not.toBeNull();
+    expect(overlay?.parentElement).toBe(holder.querySelector(".codex-editor"));
     expect(editable.innerHTML).toBe("heloworld");
     expect(editable.querySelector(".editor-spell-overlay")).toBeNull();
     stop();

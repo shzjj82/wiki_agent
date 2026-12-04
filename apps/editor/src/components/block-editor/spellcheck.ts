@@ -126,17 +126,20 @@ function wavyLine(x: number, y: number, width: number): string {
 
 function clearOverlays() {
   document.querySelectorAll(".editor-spell-overlay").forEach((node) => node.remove());
-  document.querySelectorAll(".notion-editor--spell-overlay").forEach((node) => node.classList.remove("notion-editor--spell-overlay"));
 }
 
-/** WebKit 上按错词的位置盖一层波浪线。层在编辑器外壳上，保存时不会进正文。 */
+/** 波浪线挂在 .codex-editor 里。它的 z-index 是 1，菜单更高，红线不会盖住菜单。层不在可编辑正文里，保存时不会进去。 */
+function overlayHost(holder: HTMLElement): HTMLElement {
+  return holder.querySelector<HTMLElement>(":scope > .codex-editor") ?? holder;
+}
+
 function paintOverlay(holder: HTMLElement, ranges: Range[]) {
-  holder.classList.add("notion-editor--spell-overlay");
+  const host = overlayHost(holder);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "editor-spell-overlay");
   svg.setAttribute("aria-hidden", "true");
-  const origin = holder.getBoundingClientRect();
-  const style = getComputedStyle(holder);
+  const origin = host.getBoundingClientRect();
+  const style = getComputedStyle(host);
   const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
   const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
   for (const range of ranges) {
@@ -148,8 +151,8 @@ function paintOverlay(holder: HTMLElement, ranges: Range[]) {
         continue;
       }
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      const x = rect.left - origin.left - borderLeft + holder.scrollLeft;
-      const y = rect.bottom - origin.top - borderTop + holder.scrollTop - 1;
+      const x = rect.left - origin.left - borderLeft + host.scrollLeft;
+      const y = rect.bottom - origin.top - borderTop + host.scrollTop - 1;
       path.setAttribute("d", wavyLine(x, y, rect.width));
       path.setAttribute("fill", "none");
       path.setAttribute("stroke", "#c4453c");
@@ -158,10 +161,9 @@ function paintOverlay(holder: HTMLElement, ranges: Range[]) {
     }
   }
   if (svg.childElementCount === 0) {
-    holder.classList.remove("notion-editor--spell-overlay");
     return;
   }
-  holder.append(svg);
+  host.append(svg);
 }
 
 /** 用这一轮扫出来的范围整份换掉标记。旧范围不收起、不复用。 */
