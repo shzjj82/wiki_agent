@@ -26,6 +26,15 @@ describe("单词拼写", () => {
     expect(seen).toEqual([true, false]);
   });
 
+  it("work 不是拼错，没打完的 wor 才是", async () => {
+    const spell = await loadSpellchecker();
+    expect(spell.correct("work")).toBe(true);
+    expect(spell.correct("Work")).toBe(true);
+    expect(misspelledOffsets("work", spell)).toEqual([]);
+    expect(misspelledOffsets("wor", spell)).toEqual([{ start: 0, end: 3 }]);
+    expect(misspelledOffsets("work wor", spell)).toEqual([{ start: 5, end: 8 }]);
+  });
+
   it("heloworld 标成拼错，hello 不标", async () => {
     const spell = await loadSpellchecker();
     expect(spell.correct("heloworld")).toBe(false);

@@ -102,43 +102,7 @@ export function misspelledRanges(root: HTMLElement, spell: SpellChecker): Range[
   return ranges;
 }
 
-let paintGeneration = 0;
-
-function stillWrong(range: AbstractRange): range is Range {
-  return (
-    range instanceof Range &&
-    range.startContainer.isConnected &&
-    !range.collapsed &&
-    range.toString().length >= 2
-  );
-}
-
-/** 波浪线只存在于高亮层。删词时先把这一层卸掉，避免旧范围跟着剩余文字缩在正确的词下面。 */
-function dropPainted(holder: HTMLElement) {
-  const ranges = marked.get(holder);
-  if (ranges) {
-    for (const range of ranges) {
-      try {
-        range.collapse(true);
-      } catch {
-        // 文本节点已经被换掉时收不起来，下面会直接清掉高亮层。
-      }
-    }
-    marked.set(holder, []);
-  }
-  const api = CSS.highlights;
-  const current = api?.get(HIGHLIGHT);
-  if (current) {
-    const stale: AbstractRange[] = [];
-    current.forEach((range) => stale.push(range));
-    for (const range of stale) {
-      current.delete(range);
-    }
-  }
-  api?.delete(HIGHLIGHT);
-  paintGeneration += 1;
-}
-
+/** 用这一轮扫出来的范围整份换掉高亮。旧范围不收起、不复用。 */
 function publish() {
   const api = CSS.highlights;
   if (!api) {
@@ -147,49 +111,32 @@ function publish() {
   const highlight = new Highlight();
   for (const ranges of marked.values()) {
     for (const range of ranges) {
-      if (stillWrong(range)) {
+      if (range.startContainer.isConnected && !range.collapsed) {
         highlight.add(range);
       }
     }
   }
-  api.delete(HIGHLIGHT);
-  const generation = ++paintGeneration;
-  // 同一帧里删掉高亮，浏览器仍会把波浪线留在刚删掉的文字上，等下一帧再画。
-  requestAnimationFrame(() => {
-    if (generation !== paintGeneration) {
-      return;
-    }
+  if (highlight.size === 0) {
     api.delete(HIGHLIGHT);
-    if (highlight.size === 0) {
-      return;
-    }
-    const fresh = new Highlight();
-    highlight.forEach((range) => {
-      if (stillWrong(range)) {
-        fresh.add(range);
-      }
-    });
-    if (fresh.size > 0) {
-      api.set(HIGHLIGHT, fresh);
-    }
-  });
+    return;
+  }
+  api.set(HIGHLIGHT, highlight);
 }
 
-const DELETE_KEYS = new Set(["Backspace", "Delete"]);
-
-function isDeleteInput(event: Event | undefined): boolean {
-  return event instanceof InputEvent && event.inputType.startsWith("delete");
-}
-
-/** 按开关给正文标红色波浪线。只画在页面上，不写进正文，保存时不会交给服务端。代码和行内代码不查。 */
+/** 按开关给正文标红色波浪线。正文一变就整篇重算，只画在页面上，不写进正文。代码和行内代码不查。 */
 export function bindSpellcheck(holder: HTMLElement): () => void {
-  let timer = 0;
   let token = 0;
+  let revision = 0;
   let composing = false;
 
   const paint = () => {
     const enabled = readSpellcheck();
     holder.classList.toggle("notion-editor--spell", enabled);
+    holder.querySelectorAll<HTMLElement>(".codex-editor__redactor [contenteditable='true']").forEach((node) => {
+      if (!node.closest(".cdx-code")) {
+        node.spellcheck = !enabled;
+      }
+    });
     if (!enabled) {
       marked.delete(holder);
       publish();
@@ -207,37 +154,29 @@ export function bindSpellcheck(holder: HTMLElement): () => void {
       .catch(() => undefined);
   };
 
-  let fastUntil = 0;
-
-  const schedule = (event?: Event) => {
+  const schedule = () => {
     if (composing) {
       return;
     }
-    const deleting =
-      event?.type === "cut" ||
-      (event instanceof KeyboardEvent && DELETE_KEYS.has(event.key)) ||
-      isDeleteInput(event);
-    if (deleting) {
-      fastUntil = performance.now() + 80;
-    }
-    const fast = deleting || performance.now() < fastUntil;
-    // 按键和 beforeinput 时正文还没改。等删除落地后再卸波浪线，避免把还没删的词先抹掉。
-    if (fast && event?.type !== "keydown" && event?.type !== "beforeinput") {
-      dropPainted(holder);
-    }
-    window.clearTimeout(timer);
-    // 删除要等浏览器先改完正文再查，否则读到的还是删掉之前的单词。
-    timer = window.setTimeout(() => requestAnimationFrame(paint), fast ? 0 : 200);
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (DELETE_KEYS.has(event.key)) {
-      schedule(event);
-    }
+    const current = ++revision;
+    // 等这次输入写进正文后再整篇重算。只保留最后一轮，避免旧范围被补画回去。
+    queueMicrotask(() => {
+      if (current !== revision || composing) {
+        return;
+      }
+      paint();
+    });
+    requestAnimationFrame(() => {
+      if (current !== revision || composing) {
+        return;
+      }
+      paint();
+    });
   };
 
   const onCompositionStart = () => {
     composing = true;
+    revision += 1;
   };
   const onCompositionEnd = () => {
     composing = false;
@@ -248,23 +187,17 @@ export function bindSpellcheck(holder: HTMLElement): () => void {
   const stop = subscribeSpellcheck(paint);
   const observer = new MutationObserver(() => schedule());
   observer.observe(holder, { childList: true, subtree: true, characterData: true });
-  holder.addEventListener("keydown", onKeyDown, true);
-  holder.addEventListener("beforeinput", schedule, true);
   holder.addEventListener("input", schedule, true);
-  holder.addEventListener("keyup", schedule);
   holder.addEventListener("cut", schedule);
   holder.addEventListener("compositionstart", onCompositionStart);
   holder.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
     token += 1;
-    window.clearTimeout(timer);
+    revision += 1;
     stop();
     observer.disconnect();
-    holder.removeEventListener("keydown", onKeyDown, true);
-    holder.removeEventListener("beforeinput", schedule, true);
     holder.removeEventListener("input", schedule, true);
-    holder.removeEventListener("keyup", schedule);
     holder.removeEventListener("cut", schedule);
     holder.removeEventListener("compositionstart", onCompositionStart);
     holder.removeEventListener("compositionend", onCompositionEnd);
