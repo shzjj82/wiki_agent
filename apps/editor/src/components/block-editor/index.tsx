@@ -396,6 +396,9 @@ export function BlockEditor({
           window.clearTimeout(changeTimerRef.current);
           changeTimerRef.current = 0;
           normalizeColorMarks(holder);
+          if (!alive || typeof api.saver?.save !== "function") {
+            return;
+          }
           void api.saver.save().then((raw) => {
             if (!alive) {
               return;
@@ -417,7 +420,7 @@ export function BlockEditor({
             } else {
               blockCountRef.current = saved.blocks.length;
             }
-          });
+          }).catch(() => undefined);
         };
         // 结构变化或撤销回放：立刻落盘；纯打字节流，少做昂贵的整篇 save
         if (structural || applyingRef.current) {

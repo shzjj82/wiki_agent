@@ -3,21 +3,37 @@ import type { EditorJsBlock, EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { normalizeCodeLanguage } from "./codeLint";
 
+/** 编辑器正在拆掉（退出登录、换页）时，块工具的 save 会变成 undefined。 */
+export async function trySaveEditor(editor: EditorJS | null): Promise<EditorJsDocument | null> {
+  if (!editor || typeof editor.save !== "function") {
+    return null;
+  }
+  try {
+    const data = await editor.save();
+    if (!data || !Array.isArray(data.blocks)) {
+      return null;
+    }
+    return {
+      time: data.time,
+      version: data.version,
+      blocks: data.blocks.map((item) => ({
+        id: item.id,
+        type: item.type,
+        data: item.data as Record<string, unknown>,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** 从 Notion 编辑器取出块文档（存 posts.body） */
 export async function saveEditor(editor: EditorJS | null): Promise<EditorJsDocument> {
-  if (!editor) {
+  const data = await trySaveEditor(editor);
+  if (!data) {
     throw new Error(t("document.editorNotReady"));
   }
-  const data = await editor.save();
-  return {
-    time: data.time,
-    version: data.version,
-    blocks: data.blocks.map((item) => ({
-      id: item.id,
-      type: item.type,
-      data: item.data as Record<string, unknown>,
-    })),
-  };
+  return data;
 }
 
 function scrubFormControls(html: string): string {

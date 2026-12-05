@@ -8,7 +8,7 @@ import { setAppLocale, type AppLocale } from "@/i18n";
 import type { ExportFormat } from "@/lib/document/export";
 import { fileKind, isImageFile } from "@/lib/document/fileKinds";
 import { importSpreadsheet, importVideo, importWord, mergeImported, readInsertable } from "@/lib/document/import";
-import { insertEditorBlocksAt } from "@/lib/document/insertBlocks";
+import { insertEditorBlocksAt, trySaveEditor } from "@/lib/document/insertBlocks";
 import type { ImportChoice } from "@/components/import-dialog";
 import { openLocateUrl, runLocate } from "@/lib/locate/run";
 import { pageTarget, textInPage, type LocateTarget } from "@/lib/locate/target";
@@ -177,11 +177,11 @@ export function usePageActions({
       return;
     }
     let cancel = false;
-    void editor.save().then((raw) => {
-      if (cancel || editorRef.current !== editor || pageRef.current?.id !== pageId || draftDirtyRef.current || focusedBodyRef.current) {
+    void trySaveEditor(editor).then((raw) => {
+      if (!raw || cancel || editorRef.current !== editor || pageRef.current?.id !== pageId || draftDirtyRef.current || focusedBodyRef.current) {
         return;
       }
-      focusedBodyRef.current = raw as EditorJsDocument;
+      focusedBodyRef.current = raw;
       window.clearTimeout(saveTimer.current);
     });
     return () => {
@@ -382,7 +382,7 @@ export function usePageActions({
             }
             baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
             if (pageRef.current?.id === next.id) {
-              const typed = editorRef.current ? ((await editorRef.current.save()) as EditorJsDocument) : next.body;
+              const typed = (await trySaveEditor(editorRef.current)) ?? next.body;
               const shown = mergeDocuments(next.body, typed, latest.body).build();
               const dirty = !sameDocument(shown, latest.body);
               if (dirty) {
@@ -426,7 +426,7 @@ export function usePageActions({
         baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
         if (pageRef.current?.id === next.id && merged) {
           // 存的这段时间里可能又输入了，把这部分叠到合并结果上再放回编辑器
-          const typed = editorRef.current ? ((await editorRef.current.save()) as EditorJsDocument) : next.body;
+          const typed = (await trySaveEditor(editorRef.current)) ?? next.body;
           const shown = mergeDocuments(next.body, typed, saved.body).build();
           const dirty = !sameDocument(shown, saved.body);
           showRemote({ ...saved, body: shown, title: titleFromBody(shown) }, dirty);
@@ -465,7 +465,10 @@ export function usePageActions({
       return "clean";
     }
     window.clearTimeout(saveTimer.current);
-    const body = (await editor.save()) as EditorJsDocument;
+    const body = await trySaveEditor(editor);
+    if (!body) {
+      return "clean";
+    }
     window.clearTimeout(saveTimer.current);
     if (sameAsOpened(body)) {
       draftDirtyRef.current = false;
@@ -745,7 +748,7 @@ export function usePageActions({
           syncedOpen = true;
           continue;
         }
-        const typed = (await editor.save()) as EditorJsDocument;
+        const typed = (await trySaveEditor(editor)) ?? promoted.body;
         const shown = mergeDocuments(promoted.body, typed, saved.body).build();
         const dirty = !sameDocument(shown, saved.body);
         if (dirty) {
@@ -792,7 +795,7 @@ export function usePageActions({
     let body: EditorJsDocument | undefined;
     if (current && editorRef.current) {
       window.clearTimeout(saveTimer.current);
-      body = (await editorRef.current.save()) as EditorJsDocument;
+      body = (await trySaveEditor(editorRef.current)) ?? undefined;
     }
     const block = { type: "pageLink", data: link };
     if (!session) {
@@ -1020,7 +1023,7 @@ export function usePageActions({
         if (!imported.blocks.length) {
           throw new Error(t("document.emptyImport"));
         }
-        const body = editorRef.current ? ((await editorRef.current.save()) as EditorJsDocument) : current.body;
+        const body = (await trySaveEditor(editorRef.current)) ?? current.body;
         onEdit(mergeImported(mode, body, imported));
         setEditorEpoch((value) => value + 1);
       }
@@ -1065,7 +1068,7 @@ export function usePageActions({
     try {
       let body: EditorJsDocument | undefined;
       if (page?.id === id && editorRef.current) {
-        body = (await editorRef.current.save()) as EditorJsDocument;
+        body = (await trySaveEditor(editorRef.current)) ?? undefined;
       } else if (session) {
         body = (await loadRemote(session, id)).body;
       } else {
@@ -1098,8 +1101,8 @@ export function usePageActions({
     const current = pageRef.current;
     if (current && editorRef.current) {
       window.clearTimeout(saveTimer.current);
-      const body = (await editorRef.current.save()) as EditorJsDocument;
-      if (!(await persist({ ...current, body, title: titleFromBody(body) }))) {
+      const body = await trySaveEditor(editorRef.current);
+      if (body && !(await persist({ ...current, body, title: titleFromBody(body) }))) {
         return;
       }
     }
