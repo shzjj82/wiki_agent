@@ -239,7 +239,7 @@ jobs:
           fi
 
       # 安装包直接进对象存储，服务器只发页面和 /version.json，不再存大文件。
-      # 上传脚本复用 apps/editor/scripts/lib/oss.mjs（依赖 apps/server 里的 ali-oss）。
+      # 上传脚本是 apps/editor/scripts/lib/oss.mjs，ali-oss 装在编辑器依赖里。
       - uses: pnpm/action-setup@v4
         if: steps.oss.outputs.enabled == 'true'
 

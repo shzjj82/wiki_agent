@@ -6,17 +6,14 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# Docker 镜像导出包（scripts/docker-pack-upload.sh）
+# 打包产物
 *.tar.gz
 *.tgz
-# 本机 Docker CLI 临时配置/缓存（勿提交）
-.docker-tmp/
 
 # 密钥（保留示例）
 .env
 .env.*
 !.env.example
-!.env.deploy.example
 !.env.signing.example
 
 # 运行时数据

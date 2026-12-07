@@ -1,9 +1,8 @@
 /**
  * 极小的 OSS 辅助层，给发版脚本用。
  *
- * 复用 apps/server 已装的 ali-oss（不新增依赖），配置沿用博客那套 OSS_* 环境变量，
- * 安装包统一放在 `<OSS_DOWNLOAD_PREFIX>/<版本>/<文件名>`，路径里带版本号 →
- * 对象内容不可变，可以放心给长缓存（浏览器 / CDN 都不会拿到过期的包）。
+ * 使用编辑器依赖里的 ali-oss。安装包统一放在 `<OSS_DOWNLOAD_PREFIX>/<版本>/<文件名>`，
+ * 路径里带版本号，对象内容不可变，可以放心给长缓存（浏览器 / CDN 都不会拿到过期的包）。
  *
  * 环境变量（进程环境优先，其次读仓库根目录 .env）：
  *   OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET / OSS_REGION / OSS_BUCKET  必需
@@ -110,8 +109,7 @@ let Ctor = null;
 
 function loadCtor() {
   if (!Ctor) {
-    // ali-oss 装在 apps/server 下（CJS），从那里解析，避免给 editor 加依赖
-    const require = createRequire(path.join(REPO_ROOT, "apps/server/package.json"));
+    const require = createRequire(path.join(REPO_ROOT, "apps/editor/package.json"));
     Ctor = require("ali-oss");
   }
   return Ctor;

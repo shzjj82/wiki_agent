@@ -11,7 +11,7 @@
 - 当前编辑器不再提交 `allowReshare`，也不调用再分享。旧客户端如果还带这个字段，忽略即可。
 - 桌面端本机地址（`127.0.0.1`）不能当作分享链接，客户端用 `VITE_EDITOR_PUBLIC_ORIGIN` 拼出部署网页的地址。vite 本地调试用当前页面地址。
 
-不要在 `apps/editor/server` 里再实现一套分享存储。不要把分享写进 `apps/server`（那是博客转发，业务码是 `blog`）。
+不要在 `apps/editor/server` 里再实现一套分享存储。
 
 ## 接口
 

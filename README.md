@@ -67,7 +67,4 @@ pnpm ed ship            # 安装包传到 OSS，并部署网页
 | 路径 | 作用 |
 |------|------|
 | `apps/editor` | wiki-agent：网页、桌面端、下载页 |
-| `packages/shared` | 编辑器与博客共用的文档类型 |
-| `apps/web`、`apps/server` | 原来的博客前台和 API |
-
-博客仍用 `pnpm dev` 启动，前台 <http://localhost:5173>，工作区在 `/admin`。
+| `packages/shared` | 编辑器文档和 AI 消息的类型 |

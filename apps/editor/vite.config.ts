@@ -10,7 +10,7 @@ import { handleWorkBridge } from "./server/workBridge.ts";
 
 const editorRoot = path.dirname(fileURLToPath(import.meta.url));
 const appVersion = String(JSON.parse(fs.readFileSync(path.join(editorRoot, "package.json"), "utf8")).version || "");
-/** 与 blog server 共用仓库根 `.env`（GATEWAY_BASE_URL 等） */
+/** 编辑器读仓库根 `.env`（GATEWAY_BASE_URL 等） */
 const repoRoot = path.resolve(editorRoot, "../..");
 
 function gatewayProxy(target: string): Record<string, ProxyOptions> {

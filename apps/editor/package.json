@@ -25,6 +25,7 @@
     "@editorjs/quote": "^2.7.6",
     "@editorjs/table": "^2.4.5",
     "@myblog/shared": "workspace:*",
+    "ali-oss": "^6.23.0",
     "@tanstack/react-table": "^8.21.3",
     "@tauri-apps/api": "^2.12.0",
     "@tauri-apps/plugin-process": "^2.4.0",
@@ -51,6 +52,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/ali-oss": "^6.23.3",
     "@tailwindcss/vite": "^4.1.8",
     "@tauri-apps/cli": "^2",
     "@types/react": "^18.3.18",
