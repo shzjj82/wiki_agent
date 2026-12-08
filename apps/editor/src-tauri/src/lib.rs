@@ -310,6 +310,56 @@ fn run_ai_command(command: String) -> Result<String, String> {
     }
 }
 
+/// `start` 会把带引号的 `https://host/...` 拆成命令 `https:` 和路径 `//host/...`，
+/// Windows 因此弹出「无法解析 // 路径」。网址不能加引号；本机路径仍要加引号，才能保住空格。
+#[cfg(any(target_os = "windows", test))]
+fn windows_target_is_url(target: &str) -> bool {
+    let lower = target.to_ascii_lowercase();
+    lower.starts_with("mailto:") || lower.contains("://")
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn windows_start_tail(target: &str) -> String {
+    if windows_target_is_url(target) {
+        format!("start \"\" {}", escape_cmd_unquoted(target))
+    } else {
+        format!("start \"\" \"{}\"", escape_cmd_quoted(target))
+    }
+}
+
+/// 不带引号时，这些字符会被 cmd 当成管道、串联或变量。空格改成 %20，避免把网址拆开。
+#[cfg(any(target_os = "windows", test))]
+fn escape_cmd_unquoted(target: &str) -> String {
+    let mut out = String::with_capacity(target.len());
+    for ch in target.chars() {
+        match ch {
+            ' ' => out.push_str("%20"),
+            '^' | '&' | '<' | '>' | '|' | '(' | ')' => {
+                out.push('^');
+                out.push(ch);
+            }
+            '%' => out.push_str("%%"),
+            '"' | '\r' | '\n' => {}
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// 引号里面 `&` 不再特殊，但 `%` 仍会展开环境变量。
+#[cfg(any(target_os = "windows", test))]
+fn escape_cmd_quoted(target: &str) -> String {
+    let mut out = String::with_capacity(target.len());
+    for ch in target.chars() {
+        match ch {
+            '%' => out.push_str("%%"),
+            '"' | '\r' | '\n' => {}
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 #[tauri::command]
 fn open_ai_target(target: String) -> Result<(), String> {
     let target = target.trim();
@@ -330,17 +380,22 @@ fn open_ai_target(target: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        // start 的第一个引号是窗口标题。地址再包一层，带 & 的链接也不会被 cmd 拆开。
-        // 这样走的是系统默认浏览器，不是应用内置窗口。
-        let script = format!("start \"\" \"{}\"", target.replace('"', ""));
-        Command::new("cmd")
-            .args(["/C", &script])
+        // 整段用 raw_arg 写进命令行。若再让 Command 给 /C 的参数加引号，
+        // cmd 会按自己的规则剥引号，网址又会被拆开。
+        // 第一个 "" 是窗口标题，这样打开的是系统默认程序，不是应用内置窗口。
+        let tail = windows_start_tail(target);
+        let mut command = Command::new("cmd");
+        command
+            .raw_arg(format!("/D /V:OFF /C {tail}"))
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|err| err.to_string())?;
+            .stderr(Stdio::null());
+        let status = command.status().map_err(|err| err.to_string())?;
+        if !status.success() {
+            let code = status.code().map(|n| n.to_string()).unwrap_or_else(|| "?".into());
+            return Err(format!("OPEN_FAILED {code}"));
+        }
         Ok(())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -948,4 +1003,36 @@ pub fn run() {
                 stop_desktop_server(app);
             }
         });
+}
+
+#[cfg(test)]
+mod windows_open_tests {
+    use super::{windows_start_tail, windows_target_is_url};
+
+    #[test]
+    fn quoted_url_would_be_parsed_as_slash_path() {
+        let tail = windows_start_tail("https://example.com/docs?a=1&b=2");
+        assert_eq!(tail, "start \"\" https://example.com/docs?a=1^&b=2");
+        assert!(!tail.contains("\"https://"));
+    }
+
+    #[test]
+    fn mailto_and_file_urls_stay_unquoted() {
+        assert!(windows_target_is_url("mailto:editor@example.com?subject=hi"));
+        assert_eq!(
+            windows_start_tail("mailto:editor@example.com?subject=hi there"),
+            "start \"\" mailto:editor@example.com?subject=hi%20there"
+        );
+        assert_eq!(
+            windows_start_tail("file:///C:/notes/a b.txt"),
+            "start \"\" file:///C:/notes/a%20b.txt"
+        );
+    }
+
+    #[test]
+    fn local_path_keeps_spaces_inside_quotes() {
+        let tail = windows_start_tail(r"C:\Users\A B\note%1.txt");
+        assert_eq!(tail, "start \"\" \"C:\\Users\\A B\\note%%1.txt\"");
+        assert!(!windows_target_is_url(r"C:\Users\A B\note%1.txt"));
+    }
 }
