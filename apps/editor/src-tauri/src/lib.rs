@@ -1,8 +1,14 @@
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{Read, Write};
+#[cfg(not(debug_assertions))]
+use std::io::{BufRead, BufReader};
+#[cfg(any(not(debug_assertions), target_os = "windows"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{mpsc, Mutex, OnceLock};
+#[cfg(not(debug_assertions))]
+use std::sync::mpsc;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 mod browser_cmd;
@@ -381,9 +387,9 @@ fn set_native_menu_locale(app: tauri::AppHandle, labels: NativeMenuLabels) -> Re
 
 struct DesktopServer(Mutex<Option<Child>>);
 
-#[cfg(target_os = "windows")]
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
 const NODE_NAME: &str = "wiki-agent-service.exe";
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(debug_assertions), not(target_os = "windows")))]
 const NODE_NAME: &str = "node";
 
 /// Windows 下 GUI 进程拉起控制台程序会弹黑框
@@ -400,6 +406,7 @@ fn exe_dir() -> Option<PathBuf> {
 /// `.app` 在只读临时路径里，不能把日志写到 exe 旁边。
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
+#[cfg(any(not(debug_assertions), target_os = "windows"))]
 fn dir_is_writable(dir: &Path) -> bool {
     let probe = dir.join(".wiki-agent-write-test");
     match OpenOptions::new().create(true).write(true).truncate(true).open(&probe) {
@@ -411,6 +418,7 @@ fn dir_is_writable(dir: &Path) -> bool {
     }
 }
 
+#[cfg(not(debug_assertions))]
 fn resolve_data_dir(app: &tauri::App) -> PathBuf {
     if let Ok(dir) = app.path().app_log_dir() {
         let _ = std::fs::create_dir_all(&dir);
@@ -429,12 +437,14 @@ fn resolve_data_dir(app: &tauri::App) -> PathBuf {
     tmp
 }
 
+#[cfg(not(debug_assertions))]
 fn data_dir(app: &tauri::App) -> PathBuf {
     DATA_DIR.get_or_init(|| resolve_data_dir(app)).clone()
 }
 
 /// Windows 扩展路径前缀 `\\?\` 传给 Node 会把入口脚本解析坏（报 EISDIR lstat 'D:'）。
 /// 启动子进程前剥掉，改回普通盘符/UNC 路径。
+#[cfg(any(not(debug_assertions), target_os = "windows"))]
 fn for_child_path(path: &std::path::Path) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
@@ -464,6 +474,7 @@ pub(crate) fn append_log(message: &str) {
     eprintln!("{message}");
 }
 
+#[cfg(not(debug_assertions))]
 fn show_startup_error(title: &str, message: &str) {
     append_log(&format!("ERROR {title}: {message}"));
     #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -477,6 +488,7 @@ fn show_startup_error(title: &str, message: &str) {
     }
 }
 
+#[cfg(not(debug_assertions))]
 fn candidate_paths(app: &tauri::App, name: &str) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
@@ -494,12 +506,14 @@ fn candidate_paths(app: &tauri::App, name: &str) -> Vec<PathBuf> {
     candidates
 }
 
+#[cfg(not(debug_assertions))]
 fn bundled_path(app: &tauri::App, name: &str) -> Option<PathBuf> {
     candidate_paths(app, name)
         .into_iter()
         .find(|path| path.exists())
 }
 
+#[cfg(not(debug_assertions))]
 fn bundled_node(app: &tauri::App) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
@@ -518,6 +532,7 @@ fn bundled_node(app: &tauri::App) -> Option<PathBuf> {
     }
 }
 
+#[cfg(not(debug_assertions))]
 fn missing_resource_hint(app: &tauri::App, name: &str) -> String {
     let tried = candidate_paths(app, name)
         .into_iter()
@@ -539,6 +554,7 @@ fn missing_resource_hint(app: &tauri::App, name: &str) -> String {
     )
 }
 
+#[cfg(not(debug_assertions))]
 fn tail_log(path: &PathBuf, max_chars: usize) -> String {
     match std::fs::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => {
@@ -553,11 +569,13 @@ fn tail_log(path: &PathBuf, max_chars: usize) -> String {
     }
 }
 
+#[cfg(not(debug_assertions))]
 fn read_port_marker(path: &PathBuf) -> Option<u16> {
     let text = std::fs::read_to_string(path).ok()?;
     text.trim().parse::<u16>().ok()
 }
 
+#[cfg(not(debug_assertions))]
 fn start_desktop_server(app: &tauri::App) -> Result<u16, String> {
     let data_dir = data_dir(app);
     let node_raw = bundled_node(app).ok_or_else(|| missing_resource_hint(app, NODE_NAME))?;
@@ -690,7 +708,7 @@ pub(crate) fn stop_desktop_server(app: &tauri::AppHandle) {
 }
 
 /// Windows 上子进程不会跟着主程序一起退出。启动前清掉残留的本机服务，把固定端口让出来。
-#[cfg(target_os = "windows")]
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
 fn stop_leftover_service() {
     use std::os::windows::process::CommandExt;
     let _ = Command::new("taskkill")
@@ -831,6 +849,7 @@ fn relaunch_app(app: tauri::AppHandle) {
     relaunch_installed(&app);
 }
 
+#[cfg(not(debug_assertions))]
 fn open_local_app(window: &tauri::WebviewWindow, port: u16) -> Result<(), String> {
     // 端口是固定的。不带这次启动的标记时，WebKit 会复用上一版缓存的页面。
     let stamp = std::time::SystemTime::now()
