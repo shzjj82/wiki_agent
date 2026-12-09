@@ -1,5 +1,3 @@
-import { version } from "react";
-
 export const zh = {
   app: {
     passwordChanged: "密码已修改",
