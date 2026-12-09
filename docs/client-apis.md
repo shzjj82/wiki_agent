@@ -68,7 +68,13 @@
 
 | 方法 | 路径 | 调用处 | 登录 |
 | --- | --- | --- | --- |
-| POST | `/upload` | `fileStore.ts` 附件、图片。`multipart`，字段 `file` 和 `prefix` | 用户 JWT |
+| POST | `/wiki/upload` | `fileStore.ts` 附件、图片。`multipart`，字段 `file` 和 `prefix`。成功后服务端按登录账号记下文件 | 用户 JWT |
+
+### 用量
+
+| 方法 | 路径 | 调用处 | 登录 |
+| --- | --- | --- | --- |
+| GET | `/wiki/usage?period=month\|quarter\|year` | 设置里的用量。`period` 按上海日历统计 token。`storage` 是当前还在的文件，不随时段变化 | 用户 JWT |
 
 ### 智能体
 

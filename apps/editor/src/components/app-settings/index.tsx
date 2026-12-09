@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidth";
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";
 import { readSyncSettings, subscribeSyncSettings, writeSyncSettings } from "@/store/syncSettings";
+import { loadSession, subscribeSession, type RemoteSession } from "@/store/remoteStore";
+import { formatBytes, loadUsage, type UsagePeriod, type UsageSnapshot } from "@/store/usageStore";
 
 type SectionId = "general" | "usage" | "appearance" | "import" | "manage";
 type PreferenceKey =
@@ -116,6 +118,8 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
         </button>
         {section === "general" ? (
           <GeneralSection locale={locale} fontStep={fontStep} onFontStep={setFontStep} />
+        ) : section === "usage" ? (
+          <UsageSection />
         ) : section === "appearance" ? (
           <AppearanceSection wide={wide} />
         ) : section === "manage" ? (
@@ -128,13 +132,11 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-const SECTION_TITLE: Record<Exclude<SectionId, "general" | "appearance" | "manage">, PreferenceKey> = {
-  usage: "preferences.usage",
+const SECTION_TITLE = {
   import: "preferences.dataImport",
-};
+} as const;
 
 const SECTION_HINT = {
-  usage: "preferences.usageHint",
   import: "preferences.importHint",
 } as const;
 
@@ -235,6 +237,125 @@ function FontSizeStep({ value, onChange, label, valueText }: { value: number; on
       </div>
     </div>
   );
+}
+
+const USAGE_PERIODS: UsagePeriod[] = ["month", "quarter", "year"];
+
+const PERIOD_LABEL: Record<UsagePeriod, "preferences.usageMonth" | "preferences.usageQuarter" | "preferences.usageYear"> = {
+  month: "preferences.usageMonth",
+  quarter: "preferences.usageQuarter",
+  year: "preferences.usageYear",
+};
+
+function UsageSection() {
+  const { t, i18n } = useTranslation();
+  const [period, setPeriod] = useState<UsagePeriod>("month");
+  const [session, setSession] = useState<RemoteSession | null>(() => loadSession());
+  const [snapshot, setSnapshot] = useState<UsageSnapshot | null>(null);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error" | "signedOut">("loading");
+  useEffect(() => subscribeSession(setSession), []);
+  useEffect(() => {
+    if (!session?.token && !session?.refreshToken) {
+      setSnapshot(null);
+      setPhase("signedOut");
+      return;
+    }
+    let alive = true;
+    setPhase("loading");
+    loadUsage(session, period)
+      .then((next) => {
+        if (!alive) return;
+        setSnapshot(next);
+        setPhase("ready");
+      })
+      .catch(() => {
+        if (alive) setPhase("error");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session, period]);
+  const tokens = snapshot?.tokens;
+  return (
+    <div>
+      <h2 className="mb-3 px-1 text-sm text-muted-foreground">{t("preferences.usage")}</h2>
+      <p className="mb-4 px-1 text-xs leading-5 text-muted-foreground">{t("preferences.usageHint")}</p>
+      <div className="mb-4 flex gap-2">
+        {USAGE_PERIODS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            className={cn(
+              "h-8 rounded-lg px-3 text-sm",
+              period === item ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:bg-background/70",
+            )}
+            aria-pressed={period === item}
+            onClick={() => setPeriod(item)}
+          >
+            {t(PERIOD_LABEL[item])}
+          </button>
+        ))}
+      </div>
+      {phase === "signedOut" ? <UsageNote text={t("preferences.usageSignedOut")} /> : null}
+      {phase === "loading" ? <UsageNote text={t("preferences.usageLoading")} /> : null}
+      {phase === "error" ? <UsageNote text={t("preferences.usageFailed")} /> : null}
+      {phase === "ready" && tokens ? (
+        <>
+          <div className="rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
+            <div className="text-sm font-medium">{t("preferences.usageTokens")}</div>
+            <div className="mt-3 grid grid-cols-3 gap-3">
+              <UsageFigure label={t("preferences.usagePrompt")} value={tokens.prompt} />
+              <UsageFigure label={t("preferences.usageCompletion")} value={tokens.completion} />
+              <UsageFigure label={t("preferences.usageTotal")} value={tokens.total} />
+            </div>
+            {tokens.total === 0 ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("preferences.usageEmptyTokens")}</p> : null}
+          </div>
+          <div className="mt-4 rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
+            <div className="flex items-baseline justify-between gap-4">
+              <div className="text-sm font-medium">{t("preferences.usageStorage")}</div>
+              <div className="text-sm text-muted-foreground">{formatBytes(snapshot.storage.bytes)}</div>
+            </div>
+            {snapshot.storage.files.length === 0 ? (
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("preferences.usageEmptyFiles")}</p>
+            ) : (
+              <ul className="mt-3 max-h-64 divide-y divide-border/70 overflow-y-auto">
+                {snapshot.storage.files.map((file) => (
+                  <li key={file.key} className="flex items-baseline justify-between gap-4 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{file.name}</div>
+                      <div className="text-xs text-muted-foreground">{formatUsageDate(file.createdAt, i18n.language)}</div>
+                    </div>
+                    <div className="shrink-0 text-xs text-muted-foreground">{formatBytes(file.size)}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function UsageFigure({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 text-lg font-medium tabular-nums">{value.toLocaleString()}</div>
+    </div>
+  );
+}
+
+function UsageNote({ text }: { text: string }) {
+  return (
+    <div className="rounded-xl bg-background px-5 py-4 text-sm text-muted-foreground shadow-sm ring-1 ring-border/60">{text}</div>
+  );
+}
+
+function formatUsageDate(value: string, language: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function LaterSection({ title, hint }: { title: string; hint: string }) {
