@@ -7,6 +7,7 @@ export type UsageFile = {
   name: string;
   size: number;
   contentType: string;
+  url: string;
   createdAt: string;
 };
 
@@ -15,11 +16,32 @@ export type UsageSnapshot = {
   from: string;
   to: string;
   tokens: { prompt: number; completion: number; total: number };
-  storage: { bytes: number; count: number; files: UsageFile[] };
+  storage: { bytes: number; count: number; page?: number; pageSize?: number; pages?: number; files?: UsageFile[] };
 };
 
+export type UsageFilePage = {
+  page: number;
+  pageSize: number;
+  pages: number;
+  count: number;
+  files: UsageFile[];
+};
+
+const FILE_PAGE_SIZE = 20;
+
 export async function loadUsage(session: RemoteSession, period: UsagePeriod): Promise<UsageSnapshot> {
-  return request<UsageSnapshot>(session, "GET", `/wiki/usage?period=${period}`);
+  return request<UsageSnapshot>(session, "GET", `/wiki/usage?period=${period}&files=0`);
+}
+
+export async function loadUsageFiles(session: RemoteSession, page: number): Promise<UsageFilePage> {
+  const data = await request<UsageSnapshot>(session, "GET", `/wiki/usage?period=month&page=${page}&pageSize=${FILE_PAGE_SIZE}`);
+  return {
+    page: data.storage.page ?? page,
+    pageSize: data.storage.pageSize ?? FILE_PAGE_SIZE,
+    pages: data.storage.pages ?? 1,
+    count: data.storage.count,
+    files: data.storage.files ?? [],
+  };
 }
 
 /** 字节数收成 B / KB / MB / GB。不足 1KB 时不带小数。 */

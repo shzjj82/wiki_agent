@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Database, Download, Gauge, Palette, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -13,7 +14,9 @@ import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidt
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";
 import { readSyncSettings, subscribeSyncSettings, writeSyncSettings } from "@/store/syncSettings";
 import { loadSession, subscribeSession, type RemoteSession } from "@/store/remoteStore";
-import { formatBytes, loadUsage, type UsagePeriod, type UsageSnapshot } from "@/store/usageStore";
+import { FileViewer } from "@/components/file-viewer";
+import { formatBytes, loadUsage, loadUsageFiles, type UsageFile, type UsageFilePage, type UsagePeriod, type UsageSnapshot } from "@/store/usageStore";
+import type { AttachmentData } from "@/store/fileStore";
 
 type SectionId = "general" | "usage" | "appearance" | "import" | "manage";
 type PreferenceKey =
@@ -64,6 +67,9 @@ export function AppSettings({ open, onOpenChange }: { open: boolean; onOpenChang
 function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [section, setSection] = useState<SectionId>("general");
+  const [session, setSession] = useState<RemoteSession | null>(() => loadSession());
+  const [preview, setPreview] = useState<AttachmentData | null>(null);
+  useEffect(() => subscribeSession(setSession), []);
   const [query, setQuery] = useState("");
   const [fontStep, setFontStep] = useState(2);
   const [wide, setWide] = useState(readWidePage);
@@ -80,7 +86,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     };
   }).filter((group) => group.items.length > 0);
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       <nav className="flex w-60 shrink-0 flex-col border-r border-border bg-sidebar px-3 py-4" aria-label={t("preferences.open")}>
         <div className="relative mb-4">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" />
@@ -119,7 +125,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
         {section === "general" ? (
           <GeneralSection locale={locale} fontStep={fontStep} onFontStep={setFontStep} />
         ) : section === "usage" ? (
-          <UsageSection />
+          <UsageSection onOpenFile={setPreview} />
         ) : section === "appearance" ? (
           <AppearanceSection wide={wide} />
         ) : section === "manage" ? (
@@ -128,6 +134,21 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           <LaterSection title={t(SECTION_TITLE[section])} hint={t(SECTION_HINT[section])} />
         )}
       </section>
+      <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+        <DialogContent
+          className="z-[60] flex h-[min(40rem,calc(100vh-4rem))] w-[min(64rem,calc(100%-3rem))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+          overlayClassName="z-[60]"
+          onEscapeKeyDown={(event) => event.stopPropagation()}
+        >
+          {preview ? (
+            <>
+              <DialogTitle className="sr-only">{preview.name}</DialogTitle>
+              <DialogDescription className="sr-only">{preview.name}</DialogDescription>
+              <FileViewer key={preview.fileId} file={preview} session={session} fill onClose={() => setPreview(null)} className="min-h-0 flex-1" />
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -247,25 +268,129 @@ const PERIOD_LABEL: Record<UsagePeriod, "preferences.usageMonth" | "preferences.
   year: "preferences.usageYear",
 };
 
-function UsageSection() {
-  const { t, i18n } = useTranslation();
+const LINE_TAB = "h-full flex-none rounded-none px-0.5 group-data-horizontal/tabs:after:bottom-0";
+
+function UsageSection({ onOpenFile }: { onOpenFile: (file: AttachmentData) => void }) {
+  const { t } = useTranslation();
   const [period, setPeriod] = useState<UsagePeriod>("month");
   const [session, setSession] = useState<RemoteSession | null>(() => loadSession());
-  const [snapshot, setSnapshot] = useState<UsageSnapshot | null>(null);
+  const [tokens, setTokens] = useState<UsageSnapshot["tokens"] | null>(null);
+  const [storage, setStorage] = useState<UsageSnapshot["storage"] | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error" | "signedOut">("loading");
+  const [tokenPhase, setTokenPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [detail, setDetail] = useState(false);
   useEffect(() => subscribeSession(setSession), []);
   useEffect(() => {
     if (!session?.token && !session?.refreshToken) {
-      setSnapshot(null);
+      setTokens(null);
+      setStorage(null);
       setPhase("signedOut");
       return;
     }
     let alive = true;
-    setPhase("loading");
+    setTokenPhase("loading");
     loadUsage(session, period)
       .then((next) => {
         if (!alive) return;
-        setSnapshot(next);
+        setTokens(next.tokens);
+        setStorage(next.storage);
+        setTokenPhase("ready");
+        setPhase("ready");
+      })
+      .catch(() => {
+        if (!alive) return;
+        setTokenPhase("error");
+        setPhase((current) => (current === "ready" ? current : "error"));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session, period]);
+  const showBody = phase === "ready" && storage;
+  if (showBody && detail && session) {
+    return <StorageDetail session={session} count={storage.count} bytes={storage.bytes} onBack={() => setDetail(false)} onOpenFile={onOpenFile} />;
+  }
+  return (
+    <div>
+      <h2 className="mb-3 px-1 text-sm text-muted-foreground">{t("preferences.usage")}</h2>
+      <p className="mb-4 px-1 text-xs leading-5 text-muted-foreground">{t("preferences.usageHint")}</p>
+      {phase === "signedOut" ? <UsageNote text={t("preferences.usageSignedOut")} /> : null}
+      {phase === "loading" ? <UsageNote text={t("preferences.usageLoading")} /> : null}
+      {phase === "error" ? <UsageNote text={t("preferences.usageFailed")} /> : null}
+      {showBody ? (
+        <>
+          <div className="rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
+            <div className="text-sm font-medium">{t("preferences.usageTokens")}</div>
+            <Tabs value={period} onValueChange={(value) => setPeriod(value as UsagePeriod)} className="mt-3 gap-0">
+              <TabsList variant="line" className="h-9 w-full justify-start gap-5 border-b border-border p-0 group-data-horizontal/tabs:h-auto">
+                {USAGE_PERIODS.map((item) => (
+                  <TabsTrigger key={item} value={item} className={LINE_TAB}>
+                    {t(PERIOD_LABEL[item])}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            {tokenPhase === "error" ? (
+              <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageFailed")}</p>
+            ) : tokens ? (
+              <>
+                <div className={cn("mt-3 grid grid-cols-3 gap-3", tokenPhase === "loading" ? "opacity-60" : undefined)}>
+                  <UsageFigure label={t("preferences.usagePrompt")} value={tokens.prompt} />
+                  <UsageFigure label={t("preferences.usageCompletion")} value={tokens.completion} />
+                  <UsageFigure label={t("preferences.usageTotal")} value={tokens.total} />
+                </div>
+                {tokens.total === 0 ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("preferences.usageEmptyTokens")}</p> : null}
+              </>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageLoading")}</p>
+            )}
+          </div>
+          <div className="mt-4 rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
+            <div className="flex items-baseline justify-between gap-4">
+              <div className="text-sm font-medium">{t("preferences.usageStorage")}</div>
+              <div className="text-sm text-muted-foreground">{formatBytes(storage.bytes)}</div>
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-4">
+              <p className="text-xs leading-5 text-muted-foreground">
+                {storage.count === 0 ? t("preferences.usageEmptyFiles") : t("preferences.usageFileCount", { count: storage.count })}
+              </p>
+              {storage.count > 0 ? (
+                <button type="button" className="text-sm text-foreground hover:underline" onClick={() => setDetail(true)}>
+                  {t("preferences.usageDetail")}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function StorageDetail({
+  session,
+  count,
+  bytes,
+  onBack,
+  onOpenFile,
+}: {
+  session: RemoteSession;
+  count: number;
+  bytes: number;
+  onBack: () => void;
+  onOpenFile: (file: AttachmentData) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<UsageFilePage | null>(null);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  useEffect(() => {
+    let alive = true;
+    setPhase("loading");
+    loadUsageFiles(session, page)
+      .then((next) => {
+        if (!alive) return;
+        setData(next);
         setPhase("ready");
       })
       .catch(() => {
@@ -274,65 +399,54 @@ function UsageSection() {
     return () => {
       alive = false;
     };
-  }, [session, period]);
-  const tokens = snapshot?.tokens;
+  }, [session, page]);
+  const pages = data?.pages ?? 1;
   return (
     <div>
-      <h2 className="mb-3 px-1 text-sm text-muted-foreground">{t("preferences.usage")}</h2>
-      <p className="mb-4 px-1 text-xs leading-5 text-muted-foreground">{t("preferences.usageHint")}</p>
-      <div className="mb-4 flex gap-2">
-        {USAGE_PERIODS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={cn(
-              "h-8 rounded-lg px-3 text-sm",
-              period === item ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:bg-background/70",
-            )}
-            aria-pressed={period === item}
-            onClick={() => setPeriod(item)}
-          >
-            {t(PERIOD_LABEL[item])}
-          </button>
-        ))}
-      </div>
-      {phase === "signedOut" ? <UsageNote text={t("preferences.usageSignedOut")} /> : null}
-      {phase === "loading" ? <UsageNote text={t("preferences.usageLoading")} /> : null}
-      {phase === "error" ? <UsageNote text={t("preferences.usageFailed")} /> : null}
-      {phase === "ready" && tokens ? (
-        <>
-          <div className="rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
-            <div className="text-sm font-medium">{t("preferences.usageTokens")}</div>
-            <div className="mt-3 grid grid-cols-3 gap-3">
-              <UsageFigure label={t("preferences.usagePrompt")} value={tokens.prompt} />
-              <UsageFigure label={t("preferences.usageCompletion")} value={tokens.completion} />
-              <UsageFigure label={t("preferences.usageTotal")} value={tokens.total} />
-            </div>
-            {tokens.total === 0 ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("preferences.usageEmptyTokens")}</p> : null}
-          </div>
-          <div className="mt-4 rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
-            <div className="flex items-baseline justify-between gap-4">
-              <div className="text-sm font-medium">{t("preferences.usageStorage")}</div>
-              <div className="text-sm text-muted-foreground">{formatBytes(snapshot.storage.bytes)}</div>
-            </div>
-            {snapshot.storage.files.length === 0 ? (
+      <button type="button" className="mb-3 px-1 text-sm text-muted-foreground hover:text-foreground" onClick={onBack}>
+        {t("preferences.usageBack")}
+      </button>
+      <div className="rounded-xl bg-background px-5 py-4 shadow-sm ring-1 ring-border/60">
+        <div className="flex items-baseline justify-between gap-4">
+          <div className="text-sm font-medium">{t("preferences.usageStorage")}</div>
+          <div className="text-sm text-muted-foreground">{formatBytes(bytes)}</div>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{t("preferences.usageFileCount", { count })}</p>
+        {phase === "loading" && !data ? <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageLoading")}</p> : null}
+        {phase === "error" && !data ? <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageFailed")}</p> : null}
+        {data ? (
+          <>
+            {data.files.length === 0 ? (
               <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("preferences.usageEmptyFiles")}</p>
             ) : (
-              <ul className="mt-3 max-h-64 divide-y divide-border/70 overflow-y-auto">
-                {snapshot.storage.files.map((file) => (
-                  <li key={file.key} className="flex items-baseline justify-between gap-4 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm">{file.name}</div>
-                      <div className="text-xs text-muted-foreground">{formatUsageDate(file.createdAt, i18n.language)}</div>
-                    </div>
-                    <div className="shrink-0 text-xs text-muted-foreground">{formatBytes(file.size)}</div>
+              <ul className={cn("mt-3 divide-y divide-border/70", phase === "loading" ? "opacity-60" : undefined)}>
+                {data.files.map((file) => (
+                  <li key={file.key}>
+                    <button type="button" className="flex w-full items-baseline justify-between gap-4 py-2 text-left hover:bg-muted/70" onClick={() => onOpenFile(usageAttachment(file))}>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm">{file.name}</div>
+                        <div className="text-xs text-muted-foreground">{formatUsageDate(file.createdAt, i18n.language)}</div>
+                      </div>
+                      <div className="shrink-0 text-xs text-muted-foreground">{formatBytes(file.size)}</div>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
-        </>
-      ) : null}
+            {pages > 1 ? (
+              <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                <button type="button" className="text-muted-foreground enabled:hover:text-foreground disabled:opacity-40" disabled={page <= 1 || phase === "loading"} onClick={() => setPage((current) => Math.max(1, current - 1))}>
+                  {t("preferences.usagePrev")}
+                </button>
+                <span className="text-xs text-muted-foreground">{t("preferences.usagePage", { page: data.page, pages })}</span>
+                <button type="button" className="text-muted-foreground enabled:hover:text-foreground disabled:opacity-40" disabled={page >= pages || phase === "loading"} onClick={() => setPage((current) => current + 1)}>
+                  {t("preferences.usageNext")}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -350,6 +464,17 @@ function UsageNote({ text }: { text: string }) {
   return (
     <div className="rounded-xl bg-background px-5 py-4 text-sm text-muted-foreground shadow-sm ring-1 ring-border/60">{text}</div>
   );
+}
+
+function usageAttachment(file: UsageFile): AttachmentData {
+  return {
+    fileId: file.key,
+    name: file.name,
+    size: file.size,
+    mime: file.contentType || "application/octet-stream",
+    source: "remote",
+    url: file.url || undefined,
+  };
 }
 
 function formatUsageDate(value: string, language: string): string {

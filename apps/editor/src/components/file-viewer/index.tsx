@@ -34,13 +34,15 @@ type Props = {
   file: AttachmentData;
   session: RemoteSession | null;
   className?: string;
+  /** 铺满所在容器，不再按侧栏宽度收窄。弹窗里的预览用这个。 */
+  fill?: boolean;
   onClose: () => void;
   onLoaded?: (blob: Blob) => void;
 };
 
 type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; blob: Blob };
 
-export function FileViewer({ file, session, className, onClose, onLoaded }: Props) {
+export function FileViewer({ file, session, className, fill = false, onClose, onLoaded }: Props) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -117,9 +119,9 @@ export function FileViewer({ file, session, className, onClose, onLoaded }: Prop
 
   return (
     <aside
-      className={cn("flex h-full min-h-0 min-w-0 flex-col border-l border-border bg-background", className)}
+      className={cn("flex h-full min-h-0 min-w-0 flex-col bg-background", fill ? undefined : "border-l border-border", className)}
       style={{
-        width: isMobile ? "100%" : width,
+        width: isMobile || fill ? "100%" : width,
         // 铺满屏时避开刘海 / House 指示条（非刘海设备 env() 为 0，无副作用）
         ...(isMobile
           ? {
@@ -138,7 +140,7 @@ export function FileViewer({ file, session, className, onClose, onLoaded }: Prop
         className={cn(
           "absolute top-0 -left-1 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-foreground/15",
           resizing && "bg-foreground/15",
-          isMobile && "hidden",
+          (isMobile || fill) && "hidden",
         )}
         onPointerDown={startResize}
       />
@@ -176,6 +178,9 @@ function Notice({ children, tone }: { children: ReactNode; tone?: "error" }) {
 
 function Preview({ blob, name }: { blob: Blob; name: string }) {
   const { t } = useTranslation();
+  if (isImageName(name)) {
+    return <ImagePreview blob={blob} name={name} />;
+  }
   switch (fileKind(name)) {
     case "pdf":
       return <PdfPreview blob={blob} name={name} />;
@@ -197,6 +202,22 @@ function useFailure() {
   const [failed, setFailed] = useState("");
   const fail = (error: unknown) => setFailed(error instanceof Error && error.message ? error.message : t("attachment.previewFailed"));
   return [failed, fail] as const;
+}
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
+
+function isImageName(name: string): boolean {
+  return IMAGE_EXTENSIONS.has(fileExtension(name));
+}
+
+function ImagePreview({ blob, name }: { blob: Blob; name: string }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return url ? <img src={url} alt={name} className="absolute inset-0 h-full w-full object-contain" /> : null;
 }
 
 function VideoPreview({ blob, name }: { blob: Blob; name: string }) {

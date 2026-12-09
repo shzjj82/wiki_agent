@@ -74,7 +74,7 @@
 
 | 方法 | 路径 | 调用处 | 登录 |
 | --- | --- | --- | --- |
-| GET | `/wiki/usage?period=month\|quarter\|year` | 设置里的用量。`period` 按上海日历统计 token。`storage` 是当前还在的文件，不随时段变化 | 用户 JWT |
+| GET | `/wiki/usage?period=month\|quarter\|year` | 设置里的用量。`period` 只统计 token。`storage` 是当前累计。`files=0` 不带文件列表；`page` 与 `pageSize` 分页返回文件，每条带 `url` | 用户 JWT |
 
 ### 智能体
 
