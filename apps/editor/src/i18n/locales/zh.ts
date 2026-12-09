@@ -1,3 +1,5 @@
+import { version } from "react";
+
 export const zh = {
   app: {
     passwordChanged: "密码已修改",
@@ -593,6 +595,7 @@ export const zh = {
     upToDate: "已是最新版本",
     upToDateHint: "当前安装的就是已发布的最新版本。",
     currentVersion: "当前版本 {{version}}。",
+    version: "当前版本",
     available: "发现新版本 {{version}}",
     availableShort: "有可用升级",
     notes: "下载并安装后会重启应用。",

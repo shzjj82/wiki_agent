@@ -595,6 +595,7 @@ export const ko: Messages = {
     "upToDate": "이미 최신 버전입니다",
     "upToDateHint": "지금 설치된 것이 공개된 최신 버전입니다.",
     "currentVersion": "현재 버전 {{version}}.",
+    "version": "현재 버전",
     "available": "새 버전 {{version}}이 있습니다",
     "availableShort": "업그레이드할 수 있습니다",
     "notes": "다운로드해 설치하면 앱이 다시 시작됩니다.",

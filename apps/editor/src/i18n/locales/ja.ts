@@ -595,6 +595,7 @@ export const ja: Messages = {
     "upToDate": "最新バージョンです",
     "upToDateHint": "今入っているものが公開済みの最新版です。",
     "currentVersion": "現在のバージョン {{version}}。",
+    "version": "現在のバージョン",
     "available": "新しいバージョン {{version}} があります",
     "availableShort": "アップグレードできます",
     "notes": "ダウンロードしてインストールするとアプリが再起動します。",

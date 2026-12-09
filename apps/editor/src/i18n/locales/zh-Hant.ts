@@ -595,6 +595,7 @@ export const zhHant: Messages = {
     upToDate: "已是最新版本",
     upToDateHint: "當前安裝的就是已釋出的最新版本。",
     currentVersion: "當前版本 {{version}}。",
+    version: "當前版本",
     available: "發現新版本 {{version}}",
     availableShort: "有可用升級",
     notes: "下載並安裝後會重啟應用。",

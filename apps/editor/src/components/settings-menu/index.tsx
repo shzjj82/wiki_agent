@@ -36,103 +36,107 @@ export function SettingsMenu({
   const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <div className="relative">
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-full min-w-0 shrink justify-start px-2 text-left text-xs font-normal text-muted-foreground"
-          title={label}
-        >
-          <span className="min-w-0 truncate">{label}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-56">
-        <button
-          type="button"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-          onClick={() => {
-            setOpen(false);
-            onCreateTeam();
-          }}
-        >
-          {t("team.createTeam")}
-        </button>
-        <button
-          type="button"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-          onClick={() => {
-            setOpen(false);
-            onJoinTeam();
-          }}
-        >
-          {t("team.joinTeam")}
-        </button>
-        {showSettings || showUpdate ? (
-          <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 w-full min-w-0 shrink justify-start px-2 text-left text-xs font-normal text-muted-foreground"
+            title={label}
+          >
+            <span className="min-w-0 truncate">{label}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="w-56">
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              onCreateTeam();
+            }}
+          >
+            {t("team.createTeam")}
+          </button>
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              onJoinTeam();
+            }}
+          >
+            {t("team.joinTeam")}
+          </button>
+          {showSettings || showUpdate ? (
+            <>
+              <PopoverSeparator />
+              {showSettings ? (
+                <button
+                  type="button"
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+                  onClick={() => {
+                    setOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                >
+                  <Settings {...iconProps} size={14} />
+                  {t("settingsMenu.settings")}
+                </button>
+              ) : null}
+              {showUpdate ? (
+                <CheckUpdateSlot>
+                  {(check) => (
+                    <button
+                      type="button"
+                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+                      onClick={() => {
+                        setOpen(false);
+                        check();
+                      }}
+                    >
+                      <RefreshCw {...iconProps} size={14} />
+                      <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
+                      {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
+                    </button>
+                  )}
+                </CheckUpdateSlot>
+              ) : <div className="flex justify-between h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted">
+                
+                <span className="flex items-center gap-2"><RefreshCw {...iconProps} size={14} />{t("appUpdate.version")}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span>
+              </div>}
+              <PopoverSeparator />
+            </>
+          ) : (
             <PopoverSeparator />
-            {showSettings ? (
-              <button
-                type="button"
-                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-                onClick={() => {
-                  setOpen(false);
-                  setSettingsOpen(true);
-                }}
-              >
-                <Settings {...iconProps} size={14} />
-                {t("settingsMenu.settings")}
-              </button>
-            ) : null}
-            {showUpdate ? (
-              <CheckUpdateSlot>
-                {(check) => (
-                  <button
-                    type="button"
-                    className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-                    onClick={() => {
-                      setOpen(false);
-                      check();
-                    }}
-                  >
-                    <RefreshCw {...iconProps} size={14} />
-                    <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
-                    {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
-                  </button>
-                )}
-              </CheckUpdateSlot>
-            ) : null}
-            <PopoverSeparator />
-          </>
-        ) : (
-          <PopoverSeparator />
-        )}
-        <button
-          type="button"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-          onClick={() => {
-            setOpen(false);
-            onChangePassword();
-          }}
-        >
-          <Lock {...iconProps} size={14} />
-          {t("common.changePassword")}
-        </button>
-        <button
-          type="button"
-          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-destructive hover:bg-muted"
-          onClick={() => {
-            setOpen(false);
-            onLogout();
-          }}
-        >
-          <LogOut {...iconProps} size={14} />
-          {t("settingsMenu.logOut")}
-        </button>
-      </PopoverContent>
-    </Popover>
-    <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
+          )}
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              onChangePassword();
+            }}
+          >
+            <Lock {...iconProps} size={14} />
+            {t("common.changePassword")}
+          </button>
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-destructive hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              onLogout();
+            }}
+          >
+            <LogOut {...iconProps} size={14} />
+            {t("settingsMenu.logOut")}
+          </button>
+        </PopoverContent>
+      </Popover>
+      <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 }
