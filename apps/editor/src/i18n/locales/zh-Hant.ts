@@ -164,6 +164,9 @@ export const zhHant: Messages = {
     emptySheet: "這個工作表是空的",
     sheetTruncated: "只顯示前 {{rows}} 行、{{cols}} 列",
     codeTruncated: "檔案較大，只顯示前 1,000,000 個字元",
+    htmlViewMode: "HTML 檢視模式",
+    htmlPreview: "瀏覽",
+    htmlCode: "程式碼",
   },
   image: {
     pick: "選擇要插入的圖片",

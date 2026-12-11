@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Download, X } from "lucide-react";
+import { Code2, Download, Eye, X } from "lucide-react";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ type Props = {
 };
 
 type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; blob: Blob };
+type HtmlViewMode = "preview" | "code";
 
 export function FileViewer({ file, session, className, fill = false, onClose, onLoaded }: Props) {
   const { t } = useTranslation();
@@ -48,7 +49,13 @@ export function FileViewer({ file, session, className, fill = false, onClose, on
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [width, setWidth] = useState(readWidth);
   const [resizing, setResizing] = useState(false);
+  const [htmlMode, setHtmlMode] = useState<HtmlViewMode>("preview");
   const kind = fileKind(file.name);
+  const isHtml = isHtmlName(file.name);
+
+  useEffect(() => {
+    setHtmlMode("preview");
+  }, [file.fileId, file.name]);
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -152,6 +159,34 @@ export function FileViewer({ file, session, className, fill = false, onClose, on
           </span>
           <span className="block text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
         </span>
+        {isHtml ? (
+          <div role="group" aria-label={t("attachment.htmlViewMode")} className="flex shrink-0 items-center rounded-md bg-muted p-0.5">
+            <button
+              type="button"
+              aria-pressed={htmlMode === "preview"}
+              className={cn(
+                "flex h-7 items-center gap-1 rounded-sm px-2 text-xs font-medium transition-colors",
+                htmlMode === "preview" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => setHtmlMode("preview")}
+            >
+              <Eye size={14} />
+              <span>{t("attachment.htmlPreview")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={htmlMode === "code"}
+              className={cn(
+                "flex h-7 items-center gap-1 rounded-sm px-2 text-xs font-medium transition-colors",
+                htmlMode === "code" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => setHtmlMode("code")}
+            >
+              <Code2 size={14} />
+              <span>{t("attachment.htmlCode")}</span>
+            </button>
+          </div>
+        ) : null}
         <Button type="button" variant="ghost" size="icon" aria-label={t("attachment.download")} disabled={state.status !== "ready"} onClick={download}>
           <Download {...iconProps} />
         </Button>
@@ -162,7 +197,7 @@ export function FileViewer({ file, session, className, fill = false, onClose, on
       <div className={cn("relative min-h-0 flex-1", resizing && "pointer-events-none select-none")}>
         {state.status === "loading" ? <Notice>{t("attachment.loading")}</Notice> : null}
         {state.status === "error" ? <Notice tone="error">{state.message}</Notice> : null}
-        {state.status === "ready" ? <Preview blob={state.blob} name={file.name} /> : null}
+        {state.status === "ready" ? <Preview blob={state.blob} name={file.name} htmlMode={htmlMode} /> : null}
       </div>
     </aside>
   );
@@ -176,10 +211,13 @@ function Notice({ children, tone }: { children: ReactNode; tone?: "error" }) {
   );
 }
 
-function Preview({ blob, name }: { blob: Blob; name: string }) {
+function Preview({ blob, name, htmlMode }: { blob: Blob; name: string; htmlMode: HtmlViewMode }) {
   const { t } = useTranslation();
   if (isImageName(name)) {
     return <ImagePreview blob={blob} name={name} />;
+  }
+  if (isHtmlName(name)) {
+    return htmlMode === "preview" ? <HtmlPreview blob={blob} name={name} /> : <CodePreview blob={blob} name={name} />;
   }
   switch (fileKind(name)) {
     case "pdf":
@@ -205,9 +243,47 @@ function useFailure() {
 }
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"]);
+const HTML_EXTENSIONS = new Set(["html", "htm"]);
 
 function isImageName(name: string): boolean {
   return IMAGE_EXTENSIONS.has(fileExtension(name));
+}
+
+function isHtmlName(name: string): boolean {
+  return HTML_EXTENSIONS.has(fileExtension(name));
+}
+
+function HtmlPreview({ blob, name }: { blob: Blob; name: string }) {
+  const { t } = useTranslation();
+  const [html, setHtml] = useState<string | null>(null);
+  const [failed, fail] = useFailure();
+
+  useEffect(() => {
+    let alive = true;
+    setHtml(null);
+    blob
+      .text()
+      .then((text) => alive && setHtml(text))
+      .catch((error: unknown) => alive && fail(error));
+    return () => {
+      alive = false;
+    };
+  }, [blob]);
+
+  if (failed) {
+    return <Notice tone="error">{failed}</Notice>;
+  }
+  if (html === null) {
+    return <Notice>{t("attachment.rendering")}</Notice>;
+  }
+  return (
+    <iframe
+      srcDoc={html}
+      title={name}
+      sandbox="allow-scripts allow-forms allow-popups allow-modals"
+      className="absolute inset-0 h-full w-full border-0 bg-white"
+    />
+  );
 }
 
 function ImagePreview({ blob, name }: { blob: Blob; name: string }) {

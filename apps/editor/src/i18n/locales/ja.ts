@@ -163,7 +163,10 @@ export const ja: Messages = {
     "noPreview": "この種類のファイルはプレビューできません",
     "emptySheet": "このシートは空です",
     "sheetTruncated": "先頭 {{rows}} 行、{{cols}} 列だけ表示しています",
-    "codeTruncated": "ファイルが大きいため、先頭 1,000,000 文字だけ表示しています"
+    "codeTruncated": "ファイルが大きいため、先頭 1,000,000 文字だけ表示しています",
+    "htmlViewMode": "HTML 表示モード",
+    "htmlPreview": "プレビュー",
+    "htmlCode": "コード"
   },
   "image": {
     "pick": "挿入する画像を選択",

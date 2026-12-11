@@ -162,6 +162,9 @@ export const zh = {
     emptySheet: "这个工作表是空的",
     sheetTruncated: "只显示前 {{rows}} 行、{{cols}} 列",
     codeTruncated: "文件较大，只显示前 1,000,000 个字符",
+    htmlViewMode: "HTML 查看模式",
+    htmlPreview: "浏览",
+    htmlCode: "代码",
   },
   image: {
     pick: "选择要插入的图片",

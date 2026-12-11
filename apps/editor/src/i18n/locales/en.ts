@@ -164,6 +164,9 @@ export const en: Messages = {
     emptySheet: "This sheet is empty",
     sheetTruncated: "Showing the first {{rows}} rows and {{cols}} columns",
     codeTruncated: "Large file: showing the first 1,000,000 characters",
+    htmlViewMode: "HTML view mode",
+    htmlPreview: "Preview",
+    htmlCode: "Code",
   },
   image: {
     pick: "Choose an image to insert",

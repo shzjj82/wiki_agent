@@ -163,7 +163,10 @@ export const ko: Messages = {
     "noPreview": "이 파일은 미리볼 수 없습니다",
     "emptySheet": "이 시트는 비어 있습니다",
     "sheetTruncated": "앞 {{rows}}행, {{cols}}열만 표시합니다",
-    "codeTruncated": "파일이 커서 앞 1,000,000자만 표시합니다"
+    "codeTruncated": "파일이 커서 앞 1,000,000자만 표시합니다",
+    "htmlViewMode": "HTML 보기 모드",
+    "htmlPreview": "미리보기",
+    "htmlCode": "코드"
   },
   "image": {
     "pick": "넣을 이미지 선택",
