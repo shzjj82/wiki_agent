@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Code2, Download, Eye, X } from "lucide-react";
 import { FileTypeIcon } from "@/components/file-type-icon";
@@ -238,7 +238,10 @@ function Preview({ blob, name, htmlMode }: { blob: Blob; name: string; htmlMode:
 function useFailure() {
   const { t } = useTranslation();
   const [failed, setFailed] = useState("");
-  const fail = (error: unknown) => setFailed(error instanceof Error && error.message ? error.message : t("attachment.previewFailed"));
+  const fail = useCallback(
+    (error: unknown) => setFailed(error instanceof Error && error.message ? error.message : t("attachment.previewFailed")),
+    [t],
+  );
   return [failed, fail] as const;
 }
 
@@ -268,7 +271,7 @@ function HtmlPreview({ blob, name }: { blob: Blob; name: string }) {
     return () => {
       alive = false;
     };
-  }, [blob]);
+  }, [blob, fail]);
 
   if (failed) {
     return <Notice tone="error">{failed}</Notice>;
