@@ -8,7 +8,8 @@ const repoRoot = path.resolve(root, "../..");
 const outfile = path.join(root, "src-tauri/resources/desktop-server.mjs");
 const DEFAULT_GATEWAY = "https://api.championsea.online";
 
-function readGatewayFromEnvFile(file) {
+/** 只读指定 key，避免误用 GATEWAY_BASE_URL（本地 Vite 代理）烤进安装包 / web server。 */
+function readEnvKey(file, key) {
   try {
     const text = fs.readFileSync(file, "utf8");
     for (const line of text.split("\n")) {
@@ -20,8 +21,7 @@ function readGatewayFromEnvFile(file) {
       if (eq <= 0) {
         continue;
       }
-      const key = trimmed.slice(0, eq).trim();
-      if (key !== "GATEWAY_BASE_URL" && key !== "NEST_BASE_URL" && key !== "DESKTOP_GATEWAY_BASE") {
+      if (trimmed.slice(0, eq).trim() !== key) {
         continue;
       }
       let value = trimmed.slice(eq + 1).trim();
@@ -56,11 +56,11 @@ function isLocalGateway(url) {
 }
 
 const allowLocal = process.env.DESKTOP_ALLOW_LOCAL_GATEWAY === "1";
+const envFile = path.join(repoRoot, ".env");
+// 发版 / 网页部署只认 DESKTOP_GATEWAY_BASE；GATEWAY_BASE_URL 留给本地 Vite 代理。
 const rawGateway = (
   process.env.DESKTOP_GATEWAY_BASE ||
-  process.env.GATEWAY_BASE_URL ||
-  process.env.NEST_BASE_URL ||
-  readGatewayFromEnvFile(path.join(repoRoot, ".env")) ||
+  readEnvKey(envFile, "DESKTOP_GATEWAY_BASE") ||
   DEFAULT_GATEWAY
 ).replace(/\/$/, "");
 

@@ -23,7 +23,9 @@ SSH_KEY="${DEPLOY_SSH_KEY:-}"
 REMOTE_DIR="${EDITOR_REMOTE_DIR:-/opt/apps/editor}"
 EDITOR_PORT="${EDITOR_LOCAL_PORT:-5174}"
 REMOTE_PORT="${EDITOR_REMOTE_PORT:-8082}"
-GATEWAY="${GATEWAY_BASE_URL:-https://api.championsea.online}"
+# 网页部署 / 烤进 server.mjs 的网关：只用 DESKTOP_GATEWAY_BASE，默认 API。
+# 不要用 GATEWAY_BASE_URL（那是本地 Vite 代理，容易和 VITE_EDITOR_PUBLIC_ORIGIN 搞混）。
+GATEWAY="${DESKTOP_GATEWAY_BASE:-https://api.championsea.online}"
 # 安装包不落在这台机器上：/version.json 里的下载链接直接指向 OSS。
 # 绑了自定义域名/CDN 就改成那个域名（结尾不带斜杠）。
 DOWNLOAD_BASE="${EDITOR_DOWNLOAD_BASE:-https://championsea.oss-cn-shanghai.aliyuncs.com/wiki-agent}"
@@ -38,7 +40,7 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10)
 
 if [[ "$BUILD" == "1" ]]; then
   echo "▶ 构建 editor web 产物（gateway → ${GATEWAY}）"
-  (cd "$REPO_ROOT" && GATEWAY_BASE_URL="$GATEWAY" VITE_EDITOR_PUBLIC_ORIGIN="${VITE_EDITOR_PUBLIC_ORIGIN:-https://wiki.championsea.online}" pnpm pack:web)
+  (cd "$REPO_ROOT" && DESKTOP_GATEWAY_BASE="$GATEWAY" GATEWAY_BASE_URL="$GATEWAY" VITE_EDITOR_PUBLIC_ORIGIN="${VITE_EDITOR_PUBLIC_ORIGIN:-https://wiki.championsea.online}" pnpm pack:web)
 fi
 
 if [[ ! -f "$BUNDLE/server.mjs" || ! -d "$BUNDLE/dist" ]]; then

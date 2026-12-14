@@ -76,10 +76,13 @@ const HASHED_ASSET = /\/assets\/.+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|ttf|png|j
 
 const PROXY_ROOTS = ["/auth", "/wiki"] as const;
 
+const DEFAULT_GATEWAY = "https://api.championsea.online";
+
 function resolveGatewayBase(): string {
-  const fromBake = (process.env.DESKTOP_GATEWAY_BASE || "").trim();
-  const fromEnv = (process.env.GATEWAY_BASE_URL || process.env.NEST_BASE_URL || "").trim();
-  const base = (fromBake || fromEnv || "https://api.championsea.online").replace(/\/$/, "");
+  // 优先用打包时烤进的 DESKTOP_GATEWAY_BASE；运行时 GATEWAY_BASE_URL 仅作覆盖（部署脚本写入 pm2）。
+  const fromBake = (process.env.DESKTOP_GATEWAY_BASE || "").trim().replace(/\/$/, "");
+  const fromEnv = (process.env.GATEWAY_BASE_URL || process.env.NEST_BASE_URL || "").trim().replace(/\/$/, "");
+  const base = fromBake || fromEnv || DEFAULT_GATEWAY;
   // 误烤本机地址时只告警：真正拦截在 bundle-server / pack-windows（避免本地联调被强制改公网）
   try {
     const host = new URL(base).hostname.toLowerCase();
