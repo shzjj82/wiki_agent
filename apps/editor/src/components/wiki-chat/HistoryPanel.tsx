@@ -66,7 +66,7 @@ export function HistoryPanel({ threads, activeId, onNew, onOpen, onDelete, class
 
   return (
     <aside
-      className={cn("flex h-full shrink-0 flex-col border-r border-border/40 bg-muted/30", className)}
+      className={cn("flex h-full min-w-0 shrink-0 flex-col overflow-hidden border-r border-border/40 bg-muted/30", className)}
       style={{ width }}
     >
       <div className="flex shrink-0 items-center gap-1 px-2.5 pt-2.5">
@@ -94,7 +94,7 @@ export function HistoryPanel({ threads, activeId, onNew, onOpen, onDelete, class
           </p>
         </div>
       ) : (
-        <SoftScrollbar className="min-h-0 flex-1" contentClassName="px-2.5 pb-3">
+        <SoftScrollbar className="min-h-0 min-w-0 flex-1" contentClassName="min-w-0 max-w-full px-2.5 pb-3">
           {groups.map((group) => (
             <section key={group.id} className="mt-3">
               <h2 className="text-muted-foreground px-1 pb-1.5 text-[10px] font-medium tracking-wide">{t(GROUP_KEY[group.id])}</h2>
@@ -104,16 +104,22 @@ export function HistoryPanel({ threads, activeId, onNew, onOpen, onDelete, class
                   const current = thread.id === activeId;
                   const when = formatChatTime(thread.updatedAt, i18n.language, group.id, t("wikiAsk.historyYesterday"));
                   return (
-                    <li key={thread.id}>
+                    <li key={thread.id} className="min-w-0">
                       <div
                         className={cn(
-                          "group relative rounded-xl border bg-background shadow-sm",
+                          "group relative min-w-0 overflow-hidden rounded-xl border bg-background shadow-sm",
                           current ? "border-foreground/25 shadow-md" : "border-border/60 hover:border-border",
                         )}
                       >
-                        <button type="button" className="flex min-h-16 w-full flex-col justify-between px-3 pt-2 pb-2.5 pr-7 text-left" onClick={() => onOpen(thread.id)}>
+                        <button
+                          type="button"
+                          className="flex min-h-16 w-full min-w-0 flex-col justify-between overflow-hidden px-3 pt-2 pb-2.5 pr-7 text-left"
+                          onClick={() => onOpen(thread.id)}
+                        >
                           {when ? <span className="text-muted-foreground text-[10px] leading-none tabular-nums">{when}</span> : <span />}
-                          <span className="block truncate pt-3 text-[13px] leading-5 font-medium">{title}</span>
+                          <span className="block w-full min-w-0 truncate pt-3 text-[13px] leading-5 font-medium" title={title}>
+                            {title}
+                          </span>
                         </button>
                         <Button
                           type="button"
