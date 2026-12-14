@@ -220,6 +220,8 @@
 }
 
 .ws-scrollbar__view {
+  min-width: 0;
+  max-width: 100%;
   min-height: min-content;
 }
 

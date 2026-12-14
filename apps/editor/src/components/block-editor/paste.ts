@@ -3,10 +3,10 @@ import type { AttachmentData } from "@/store/fileStore";
 import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 import { isImageFile } from "@/lib/document/fileKinds";
 import {
-  copiedNeedsSanitize,
-  htmlFromSelection,
   sanitizeCopiedHtml,
   sanitizeCopiedText,
+  sanitizeSelectionClipboard,
+  selectionNeedsSanitize,
 } from "./clipboardSanitize";
 import { ocrBlocks, type OcrFormat, type PastePlace } from "./imagePaste";
 import { imageBlockData } from "./tools/ImageBlockTool";
@@ -105,17 +105,15 @@ function writeSanitizedClipboard(event: ClipboardEvent, holder: HTMLElement) {
   if (target?.closest("input, textarea")) {
     return;
   }
-  const text = selection.toString();
-  const html = htmlFromSelection(selection);
-  if (!copiedNeedsSanitize(text, html)) {
+  if (!selectionNeedsSanitize(selection)) {
     return;
   }
   event.preventDefault();
   event.stopPropagation();
-  data.setData("text/plain", sanitizeCopiedText(text));
-  const cleanHtml = sanitizeCopiedHtml(html);
-  if (cleanHtml) {
-    data.setData("text/html", cleanHtml);
+  const { text, html } = sanitizeSelectionClipboard(selection);
+  data.setData("text/plain", text);
+  if (html) {
+    data.setData("text/html", html);
   }
 }
 
@@ -146,8 +144,10 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
     }
     const html = data.getData("text/html");
     const text = data.getData("text/plain");
-    if (html) {
-      const blocks = htmlToBlocks(html);
+    const cleanHtml = html ? sanitizeCopiedHtml(html) : "";
+    const cleanText = sanitizeCopiedText(text);
+    if (cleanHtml) {
+      const blocks = htmlToBlocks(cleanHtml);
       if (blocks.length > 0 && !(blocks.length === 1 && blocks[0].type === "paragraph")) {
         event.preventDefault();
         event.stopPropagation();
@@ -166,8 +166,6 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
     if (options.isReadOnly()) {
       return;
     }
-    const cleanHtml = html ? sanitizeCopiedHtml(html) : "";
-    const cleanText = sanitizeCopiedText(text);
     if (html && cleanHtml !== html) {
       event.preventDefault();
       event.stopPropagation();

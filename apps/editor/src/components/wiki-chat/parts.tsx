@@ -93,8 +93,10 @@ function AssistantText({
 
 function AssistantBubble({ children }: { children: ReactNode }) {
   return (
-    <div className="flex justify-start">
-      <div className="bg-muted/70 max-w-[85%] rounded-2xl rounded-bl-md px-3 py-2 text-sm select-text">{children}</div>
+    <div className="flex min-w-0 justify-start">
+      <div className="bg-muted/70 min-w-0 max-w-[85%] overflow-hidden rounded-2xl rounded-bl-md px-3 py-2 text-sm break-words select-text">
+        {children}
+      </div>
     </div>
   );
 }
@@ -136,7 +138,7 @@ export function ChatMessages({
 }) {
   const { t: tr } = useTranslation();
   return (
-    <SoftScrollbar className="min-h-0 flex-1" contentClassName="space-y-3 px-3 py-4" stickToBottom jumpToBottomLabel={tr("common.scrollToBottom")}>
+    <SoftScrollbar className="min-h-0 min-w-0 flex-1" contentClassName="min-w-0 max-w-full space-y-3 px-3 py-4" stickToBottom jumpToBottomLabel={tr("common.scrollToBottom")}>
       {bubbles.length === 0 ? (
         <AssistantBubble>
           <p className="leading-5">{tr("wikiAsk.emptyHint")}</p>
@@ -144,7 +146,10 @@ export function ChatMessages({
       ) : (
         bubbles.map((item) =>
           item.notice ? (
-            <p key={item.id} className="text-muted-foreground mx-auto max-w-[90%] rounded-xl bg-muted/70 px-3 py-2 text-center font-mono text-[11px] whitespace-pre-wrap">
+            <p
+              key={item.id}
+              className="text-muted-foreground mx-auto max-w-[90%] min-w-0 overflow-hidden rounded-xl bg-muted/70 px-3 py-2 text-center font-mono text-[11px] break-words whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
               {item.content}
             </p>
           ) : item.role === "assistant" ? (
@@ -167,9 +172,9 @@ export function ChatMessages({
               ) : null}
             </AssistantBubble>
           ) : (
-            <div key={item.id} className="flex justify-end">
-              <div className="bg-foreground/14 text-foreground max-w-[85%] rounded-2xl rounded-br-md px-3 py-2 text-sm">
-                {item.content ? <p className="leading-5 whitespace-pre-wrap">{item.content}</p> : null}
+            <div key={item.id} className="flex min-w-0 justify-end">
+              <div className="bg-foreground/14 text-foreground min-w-0 max-w-[85%] overflow-hidden rounded-2xl rounded-br-md px-3 py-2 text-sm break-words">
+                {item.content ? <p className="leading-5 break-words whitespace-pre-wrap [overflow-wrap:anywhere]">{item.content}</p> : null}
                 {item.attachments?.length ? (
                   <div className={item.content ? "mt-2" : undefined}>
                     <PendingAttachments items={item.attachments} />

@@ -39,6 +39,7 @@ import { useFloatingFrame, windowBox } from "./frame";
 import { locateInPage, type LocateTarget } from "@/lib/locate/target";
 import { capImages, readUpload, skillErrorMessage, userContent } from "./prompt";
 import { ChatComposer, ChatMessages, PendingSkills, ResizeHandle, skillLabel } from "./parts";
+import "@/components/editor-spotlight/spotlight.css";
 
 type Props = {
   open: boolean;
