@@ -6,7 +6,6 @@ import {
   sanitizeCopiedHtml,
   sanitizeCopiedText,
   sanitizeSelectionClipboard,
-  selectionNeedsSanitize,
 } from "./clipboardSanitize";
 import { ocrBlocks, type OcrFormat, type PastePlace } from "./imagePaste";
 import { imageBlockData } from "./tools/ImageBlockTool";
@@ -105,12 +104,12 @@ function writeSanitizedClipboard(event: ClipboardEvent, holder: HTMLElement) {
   if (target?.closest("input, textarea")) {
     return;
   }
-  if (!selectionNeedsSanitize(selection)) {
+  const { text, html, changed } = sanitizeSelectionClipboard(selection);
+  if (!changed) {
     return;
   }
   event.preventDefault();
   event.stopPropagation();
-  const { text, html } = sanitizeSelectionClipboard(selection);
   data.setData("text/plain", text);
   if (html) {
     data.setData("text/html", html);

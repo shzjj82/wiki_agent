@@ -38,11 +38,8 @@ if (!fs.existsSync(distSrc) || !fs.existsSync(path.join(distSrc, "index.html")))
 }
 
 const baked = fs.readFileSync(serverSrc, "utf8");
-if (
-  baked.includes("DESKTOP_GATEWAY_BASE") &&
-  (baked.includes("://127.0.0.1") || baked.includes("://localhost"))
-) {
-  console.error("desktop-server.mjs 烤进了本机网关，请用生产 GATEWAY 重新 bundle-server 后再打包");
+if (baked.includes("://127.0.0.1") || baked.includes("://localhost")) {
+  console.error("desktop-server.mjs 烤进了本机网关，请用 DESKTOP_GATEWAY_BASE=生产地址 重新 bundle-server 后再打包");
   process.exit(1);
 }
 

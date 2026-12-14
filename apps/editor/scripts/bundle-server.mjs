@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { DEFAULT_GATEWAY, resolvePackGateway, stripSlash } from "./lib/gateway.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(root, "../..");
 const outfile = path.join(root, "src-tauri/resources/desktop-server.mjs");
-const DEFAULT_GATEWAY = "https://api.championsea.online";
 
 /** 只读指定 key，避免误用 GATEWAY_BASE_URL（本地 Vite 代理）烤进安装包 / web server。 */
 function readEnvKey(file, key) {
@@ -31,7 +31,7 @@ function readEnvKey(file, key) {
       ) {
         value = value.slice(1, -1);
       }
-      return value.replace(/\/$/, "");
+      return stripSlash(value);
     }
   } catch {
     // ignore
@@ -39,38 +39,31 @@ function readEnvKey(file, key) {
   return "";
 }
 
-function isLocalGateway(url) {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "0.0.0.0" ||
-      host === "::1" ||
-      host.endsWith(".local")
-    );
-  } catch {
-    return false;
-  }
-}
-
-const allowLocal = process.env.DESKTOP_ALLOW_LOCAL_GATEWAY === "1";
 const envFile = path.join(repoRoot, ".env");
-// 发版 / 网页部署只认 DESKTOP_GATEWAY_BASE；GATEWAY_BASE_URL 留给本地 Vite 代理。
-const rawGateway = (
-  process.env.DESKTOP_GATEWAY_BASE ||
-  readEnvKey(envFile, "DESKTOP_GATEWAY_BASE") ||
-  DEFAULT_GATEWAY
-).replace(/\/$/, "");
+const allowLocal = process.env.DESKTOP_ALLOW_LOCAL_GATEWAY === "1";
+const desktopGateway =
+  process.env.DESKTOP_GATEWAY_BASE || readEnvKey(envFile, "DESKTOP_GATEWAY_BASE") || "";
+const publicOrigin =
+  process.env.VITE_EDITOR_PUBLIC_ORIGIN || readEnvKey(envFile, "VITE_EDITOR_PUBLIC_ORIGIN") || "";
 
-let gatewayBase = rawGateway;
-if (isLocalGateway(gatewayBase) && !allowLocal) {
+const { gateway: gatewayBase, reason } = resolvePackGateway({
+  desktopGateway,
+  publicOrigin,
+  allowLocal,
+  defaultGateway: DEFAULT_GATEWAY,
+});
+
+if (reason === "local") {
   console.warn(
-    `[bundle-server] 拒绝把本机网关烤进桌面包：${gatewayBase}\n` +
+    `[bundle-server] 拒绝把本机网关烤进桌面包：${stripSlash(desktopGateway)}\n` +
       `  将改用 ${DEFAULT_GATEWAY}（本地调试可设 DESKTOP_ALLOW_LOCAL_GATEWAY=1）`,
   );
-  gatewayBase = DEFAULT_GATEWAY;
+}
+if (reason === "same-as-public-origin") {
+  console.warn(
+    `[bundle-server] DESKTOP_GATEWAY_BASE 与 VITE_EDITOR_PUBLIC_ORIGIN 相同（${stripSlash(desktopGateway) || gatewayBase}），` +
+      `会把 /wiki 代理回站点自己。将改用 ${DEFAULT_GATEWAY}`,
+  );
 }
 
 await build({
@@ -80,8 +73,9 @@ await build({
   format: "esm",
   outfile,
   logLevel: "info",
+  // 烤到独立常量，不要 define 掉 process.env.*，否则运行时 GATEWAY_BASE_URL 无法覆盖。
   define: {
-    "process.env.DESKTOP_GATEWAY_BASE": JSON.stringify(gatewayBase),
+    __BAKED_GATEWAY_BASE__: JSON.stringify(gatewayBase),
   },
 });
 

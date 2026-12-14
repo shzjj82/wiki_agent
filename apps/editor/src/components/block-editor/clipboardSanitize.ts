@@ -1,18 +1,18 @@
 const GHOST = /[\u200b\ufeff]/g;
 const LEADING_NBSP = /^[\u00a0]+/;
-const LEADING_SPACE = /^[\u00a0 \t]+/;
 
 /** Editor.js / 色块光标锚点、空段占位。Windows 剪贴板会把它们收成普通空格。 */
 export function sanitizeCopiedText(text: string): string {
   return text
     .replace(GHOST, "")
-    .replace(/(^|\n|\r)[\u00a0 \t]+/g, "$1")
+    .replace(/(^|\n|\r)[\u00a0]+/g, "$1")
     .replace(/\u00a0/g, " ");
 }
 
 const BLOCK_PARENT = new Set(["P", "DIV", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "TD", "TH"]);
 const BLOCK_BREAK = new Set(["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "TR", "BR"]);
-const BLOCK_CLASS = /(^|\s)(ce-paragraph|ce-header|cdx-block|cdx-list__item|cdx-quote|ce-block)(\s|$)/;
+/** 只认内容块，避免 ce-block 外包一层再插一次换行 */
+const BLOCK_CLASS = /(^|\s)(ce-paragraph|ce-header|cdx-list__item|cdx-quote)(\s|$)/;
 
 function isBlockElement(el: Element): boolean {
   if (el.tagName === "BR" || BLOCK_BREAK.has(el.tagName)) {
@@ -51,8 +51,8 @@ function sanitizeNode(node: Node) {
   if (node.nodeType === Node.TEXT_NODE) {
     let text = (node.textContent ?? "").replace(GHOST, "");
     if (firstTextInBlock(node as Text)) {
-      // 段首占位会被 Windows 收成普通空格，连同 nbsp 一起清掉
-      text = text.replace(LEADING_SPACE, "");
+      // 只清段首 nbsp 占位，保留用户自己打的空格缩进
+      text = text.replace(LEADING_NBSP, "");
     }
     node.textContent = text.replace(/\u00a0/g, " ");
     return;
@@ -60,22 +60,20 @@ function sanitizeNode(node: Node) {
   if (!(node instanceof Element)) {
     return;
   }
-  // 先处理子节点，再清掉只剩空壳的色块锚点
   [...node.childNodes].forEach((child) => sanitizeNode(child));
   if (node.matches("span.cdx-color, font") && !(node.textContent ?? "").replace(GHOST, "").trim()) {
     node.remove();
   }
 }
 
-/** 去掉 HTML 片段里的零宽字符和段首占位空格，保留用户自己打的空格。 */
+/** 去掉 HTML 片段里的零宽字符和段首 nbsp，保留用户自己打的空格。 */
 export function sanitizeCopiedHtml(html: string): string {
   if (!html) {
     return html;
   }
   const fragment = html.match(/<!--StartFragment-->([\s\S]*?)<!--EndFragment-->/);
   const source = fragment?.[1] ?? html;
-  // Windows 可能已把零宽字符收成普通空格，所以段首空白也要再扫一遍
-  if (!/[\u200b\ufeff\u00a0]/.test(source) && !/&nbsp;/i.test(source) && !/(^|>)[ \t]+/.test(source)) {
+  if (!/[\u200b\ufeff\u00a0]/.test(source) && !/&nbsp;/i.test(source)) {
     return html;
   }
   const doc = new DOMParser().parseFromString(`<div id="clipboard-sanitize-root">${source}</div>`, "text/html");
@@ -130,21 +128,18 @@ function cloneSelectionRoot(selection: Selection): HTMLDivElement {
 }
 
 /** 复制时用选区 DOM 清理，不要依赖 selection.toString()（Windows 会先把零宽字符变成空格）。 */
-export function sanitizeSelectionClipboard(selection: Selection): { text: string; html: string } {
+export function sanitizeSelectionClipboard(selection: Selection): { text: string; html: string; changed: boolean } {
   const container = cloneSelectionRoot(selection);
   const rawHtml = container.innerHTML;
-  sanitizeNode(container);
-  return {
-    text: sanitizeCopiedText(plainTextFromNode(container)),
-    html: container.innerHTML || rawHtml,
-  };
-}
-
-export function selectionNeedsSanitize(selection: Selection): boolean {
-  const rawHtml = htmlFromSelection(selection);
   const rawText = selection.toString();
-  const cleaned = sanitizeSelectionClipboard(selection);
-  return cleaned.text !== rawText || cleaned.html !== rawHtml;
+  sanitizeNode(container);
+  const text = sanitizeCopiedText(plainTextFromNode(container));
+  const html = container.innerHTML || rawHtml;
+  return {
+    text,
+    html,
+    changed: text !== rawText || html !== rawHtml,
+  };
 }
 
 export function copiedNeedsSanitize(text: string, html: string): boolean {

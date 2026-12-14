@@ -78,12 +78,44 @@ const PROXY_ROOTS = ["/auth", "/wiki"] as const;
 
 const DEFAULT_GATEWAY = "https://api.championsea.online";
 
+/** 由 bundle-server 注入；未打包进桌面/网页服务时可能不存在。 */
+declare const __BAKED_GATEWAY_BASE__: string | undefined;
+
+function stripSlash(url: string): string {
+  return url.trim().replace(/\/$/, "");
+}
+
+function sameSite(a: string, b: string): boolean {
+  const left = stripSlash(a);
+  const right = stripSlash(b);
+  if (!left || !right) {
+    return false;
+  }
+  if (left === right) {
+    return true;
+  }
+  try {
+    return new URL(left).origin === new URL(right).origin;
+  } catch {
+    return false;
+  }
+}
+
 function resolveGatewayBase(): string {
-  // 优先用打包时烤进的 DESKTOP_GATEWAY_BASE；运行时 GATEWAY_BASE_URL 仅作覆盖（部署脚本写入 pm2）。
-  const fromBake = (process.env.DESKTOP_GATEWAY_BASE || "").trim().replace(/\/$/, "");
-  const fromEnv = (process.env.GATEWAY_BASE_URL || process.env.NEST_BASE_URL || "").trim().replace(/\/$/, "");
-  const base = fromBake || fromEnv || DEFAULT_GATEWAY;
-  // 误烤本机地址时只告警：真正拦截在 bundle-server / pack-windows（避免本地联调被强制改公网）
+  // 运行时 GATEWAY_BASE_URL（pm2 / 环境变量）优先，便于不重打包也能救急。
+  // 烤进值来自 __BAKED_GATEWAY_BASE__，不会挡住 process.env。
+  const fromEnv = stripSlash(process.env.GATEWAY_BASE_URL || process.env.NEST_BASE_URL || process.env.DESKTOP_GATEWAY_BASE || "");
+  const fromBake = stripSlash(typeof __BAKED_GATEWAY_BASE__ === "string" ? __BAKED_GATEWAY_BASE__ : "");
+  const publicOrigin = stripSlash(process.env.VITE_EDITOR_PUBLIC_ORIGIN || process.env.EDITOR_PUBLIC_ORIGIN || "");
+  let base = fromEnv || fromBake || DEFAULT_GATEWAY;
+  if (publicOrigin && sameSite(base, publicOrigin)) {
+    const fallback = fromBake && !sameSite(fromBake, publicOrigin) ? fromBake : DEFAULT_GATEWAY;
+    console.error(
+      `[desktop-server] 网关 ${base} 与站点对外地址相同，/wiki 会代理成环。已改用 ${fallback}。`,
+    );
+    base = fallback;
+  }
+  // 误用本机地址时只告警：真正拦截在 bundle-server / pack-windows
   try {
     const host = new URL(base).hostname.toLowerCase();
     if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1") {
