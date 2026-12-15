@@ -2,6 +2,8 @@ export type EditorJsBlock = {
   id?: string;
   type: string;
   data: Record<string, unknown>;
+  /** Editor.js Block Tunes（对齐等）；撤销差分会读写 */
+  tunes?: Record<string, unknown>;
 };
 
 export type EditorJsDocument = {
