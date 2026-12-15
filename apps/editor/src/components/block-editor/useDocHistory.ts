@@ -3,54 +3,90 @@ import type { EditorJsDocument } from "@myblog/shared";
 
 /** 连续输入停下手 700ms 就落一个撤销点；结构变化（增删块 / 换块类型）立刻落点 */
 const COMMIT_GAP = 700;
-/** 最多保留多少个撤销点，超出从头丢 */
-const LIMIT = 60;
+/** 最多保留多少个撤销点 */
+const LIMIT = 40;
 
 export type HistoryCaret = {
   /** 优先用块 id 定位，render 后 index 可能对不上 */
   blockId?: string;
   index: number;
+  /** 块内第几个 contenteditable（待办等） */
+  inputIndex?: number;
+  /** 该可编辑区内的文本偏移；缺省时落到块尾附近 */
+  offset?: number;
 };
+
+type Block = NonNullable<EditorJsDocument["blocks"]>[number];
 
 type Snapshot = {
   doc: EditorJsDocument;
   caret: HistoryCaret | null;
+  /** 与 blocks 对齐的内容指纹，commit 时算好，后续用数组比对代替反复 JSON.stringify */
+  marks: string[];
+  /** id:type 序列，结构变化一眼能看出来 */
+  shape: string;
 };
 
-function signature(doc: EditorJsDocument | null | undefined): string {
+function contentMark(block: Block): string {
+  return `${JSON.stringify(block.data ?? null)}\u0001${JSON.stringify(block.tunes ?? null)}`;
+}
+
+function shapeOf(doc: EditorJsDocument | null | undefined): string {
   if (!doc) {
     return "";
   }
-  return (doc.blocks ?? [])
-    .map((block) => `${block.id ?? ""}:${block.type}`)
-    .join("|");
+  return (doc.blocks ?? []).map((block) => `${block.id ?? ""}:${block.type}`).join("|");
 }
 
-function same(a: EditorJsDocument | null, b: EditorJsDocument | null): boolean {
-  if (a === b) {
-    return true;
+function marksOf(doc: EditorJsDocument, dirtyIds?: ReadonlySet<string> | null, prev?: Snapshot | null): string[] {
+  const blocks = doc.blocks ?? [];
+  if (!prev || !dirtyIds?.size || prev.shape !== shapeOf(doc) || prev.marks.length !== blocks.length) {
+    return blocks.map(contentMark);
   }
-  if (!a || !b) {
+  // 结构没变时只重算脏块，打字热路径从 O(全部块) 降到 O(脏块)
+  const next = prev.marks.slice();
+  for (let i = 0; i < blocks.length; i += 1) {
+    const id = blocks[i]?.id;
+    if (id && dirtyIds.has(id)) {
+      next[i] = contentMark(blocks[i]!);
+    }
+  }
+  return next;
+}
+
+function marksEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) {
     return false;
   }
-  const left = a.blocks ?? [];
-  const right = b.blocks ?? [];
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let index = 0; index < left.length; index += 1) {
-    const x = left[index];
-    const y = right[index];
-    if (x === y) continue;
-    if (x.type !== y.type || x.id !== y.id) return false;
-    if (JSON.stringify(x) !== JSON.stringify(y)) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
   }
   return true;
+}
+
+/** 哪些下标内容变了（shape 已相同前提） */
+export function changedIndexes(fromMarks: string[], toMarks: string[]): number[] {
+  const out: number[] = [];
+  const n = Math.min(fromMarks.length, toMarks.length);
+  for (let i = 0; i < n; i += 1) {
+    if (fromMarks[i] !== toMarks[i]) {
+      out.push(i);
+    }
+  }
+  return out;
 }
 
 export type HistoryApply = {
   doc: EditorJsDocument;
   caret: HistoryCaret | null;
+  /** 应用前编辑器里的文档，用来做按块差分，避免整页重绘闪一下 */
+  from: EditorJsDocument;
+  fromMarks: string[];
+  toMarks: string[];
+  fromShape: string;
+  toShape: string;
 };
 
 export type DocHistoryState = {
@@ -58,30 +94,66 @@ export type DocHistoryState = {
   canRedo: boolean;
   /** 打开页面 / 切换页面时清掉历史：撤销不该跨页 */
   reset: (doc: EditorJsDocument) => void;
-  /** 收到编辑器最新内容：决定是并入当前撤销点，还是新开一个 */
-  commit: (doc: EditorJsDocument, caret?: HistoryCaret | null) => void;
-  /** 返回要渲染回去的内容；没有可撤销的步骤时返回 null */
+  /**
+   * 收到编辑器最新内容。
+   * dirtyIds：本次 onChange 涉及的块；有的话只重算这些块的指纹。
+   */
+  commit: (
+    doc: EditorJsDocument,
+    caret?: HistoryCaret | null,
+    caretBeforeEdit?: HistoryCaret | null,
+    dirtyIds?: ReadonlySet<string> | null,
+  ) => void;
   undo: () => HistoryApply | null;
   redo: () => HistoryApply | null;
 };
 
 /**
- * 文档级撤销栈。Editor.js 自己没有 undo，DOM 层的原生 undo 又不会通知 onChange，
- * 删掉一个块之后浏览器撤不回来（就算撤回来存的还是旧数据）。
- * 所以自己按「保存出来的整份文档」做快照：
- *   - 打字：700ms 内的连续输入并成一个点，不会一个字一个撤销点
- *   - 增删块 / 换块类型：立刻落点，误删一个块按一次撤销就能回来
- * 每个快照带上当时光标所在块，撤回后才能回到原位置而不是跳到页首。
+ * 文档级撤销栈。
+ * 指纹在 commit 时算好；打字只重算脏块。历史用环形缓冲，避免 shift 搬迁。
  */
 export function useDocHistory(): DocHistoryState {
   const pastRef = useRef<Snapshot[]>([]);
+  const pastStartRef = useRef(0);
   const futureRef = useRef<Snapshot[]>([]);
   const currentRef = useRef<Snapshot | null>(null);
   const lastAtRef = useRef(0);
   const [state, setState] = useState({ canUndo: false, canRedo: false });
 
+  const pastLength = () => pastRef.current.length - pastStartRef.current;
+
+  const trimPast = () => {
+    const overflow = pastLength() - LIMIT;
+    if (overflow > 0) {
+      pastStartRef.current += overflow;
+    }
+    // 偶尔收紧底层数组，避免 start 一直涨
+    if (pastStartRef.current > 32) {
+      pastRef.current = pastRef.current.slice(pastStartRef.current);
+      pastStartRef.current = 0;
+    }
+  };
+
+  const pushPast = (snap: Snapshot) => {
+    pastRef.current.push(snap);
+    trimPast();
+  };
+
+  const popPast = (): Snapshot | null => {
+    if (pastLength() <= 0) {
+      return null;
+    }
+    const snap = pastRef.current[pastRef.current.length - 1];
+    pastRef.current.pop();
+    if (pastRef.current.length <= pastStartRef.current) {
+      pastRef.current = [];
+      pastStartRef.current = 0;
+    }
+    return snap ?? null;
+  };
+
   const sync = useCallback(() => {
-    const canUndo = pastRef.current.length > 0;
+    const canUndo = pastLength() > 0;
     const canRedo = futureRef.current.length > 0;
     setState((prev) => (prev.canUndo === canUndo && prev.canRedo === canRedo ? prev : { canUndo, canRedo }));
   }, []);
@@ -89,8 +161,14 @@ export function useDocHistory(): DocHistoryState {
   const reset = useCallback(
     (doc: EditorJsDocument) => {
       pastRef.current = [];
+      pastStartRef.current = 0;
       futureRef.current = [];
-      currentRef.current = { doc, caret: null };
+      currentRef.current = {
+        doc,
+        caret: null,
+        marks: marksOf(doc),
+        shape: shapeOf(doc),
+      };
       lastAtRef.current = 0;
       sync();
     },
@@ -98,30 +176,42 @@ export function useDocHistory(): DocHistoryState {
   );
 
   const commit = useCallback(
-    (doc: EditorJsDocument, caret: HistoryCaret | null = null) => {
+    (
+      doc: EditorJsDocument,
+      caret: HistoryCaret | null = null,
+      caretBeforeEdit: HistoryCaret | null = null,
+      dirtyIds: ReadonlySet<string> | null = null,
+    ) => {
       const current = currentRef.current;
+      const shape = shapeOf(doc);
+      const marks = marksOf(doc, dirtyIds, current);
+
       if (!current) {
-        currentRef.current = { doc, caret };
+        currentRef.current = { doc, caret, marks, shape };
         sync();
         return;
       }
-      if (same(current.doc, doc)) {
-        currentRef.current = { doc, caret: caret ?? current.caret };
+
+      const structural = current.shape !== shape;
+      const unchanged = !structural && marksEqual(current.marks, marks);
+      if (unchanged) {
+        currentRef.current = { doc, caret: caret ?? current.caret, marks, shape };
         return;
       }
-      const structural = signature(current.doc) !== signature(doc);
+
       const now = Date.now();
-      // 结构变了必须立刻落点（删块 / 插块 / 转换块类型）；
-      // 只是打字就等静默 700ms 再落点，避免一个字一个点
+      // 结构变了必须立刻落点；打字等静默 700ms 再落点
       if (structural || now - lastAtRef.current > COMMIT_GAP) {
-        pastRef.current.push(current);
-        if (pastRef.current.length > LIMIT) {
-          pastRef.current.shift();
-        }
+        pushPast({
+          doc: current.doc,
+          caret: caretBeforeEdit ?? current.caret,
+          marks: current.marks,
+          shape: current.shape,
+        });
         futureRef.current = [];
         lastAtRef.current = now;
       }
-      currentRef.current = { doc, caret };
+      currentRef.current = { doc, caret, marks, shape };
       sync();
     },
     [sync],
@@ -129,7 +219,7 @@ export function useDocHistory(): DocHistoryState {
 
   const undo = useCallback((): HistoryApply | null => {
     const current = currentRef.current;
-    const prev = pastRef.current.pop();
+    const prev = popPast();
     if (!current || !prev) {
       return null;
     }
@@ -137,7 +227,15 @@ export function useDocHistory(): DocHistoryState {
     currentRef.current = prev;
     lastAtRef.current = 0;
     sync();
-    return { doc: prev.doc, caret: prev.caret };
+    return {
+      doc: prev.doc,
+      caret: prev.caret,
+      from: current.doc,
+      fromMarks: current.marks,
+      toMarks: prev.marks,
+      fromShape: current.shape,
+      toShape: prev.shape,
+    };
   }, [sync]);
 
   const redo = useCallback((): HistoryApply | null => {
@@ -146,11 +244,19 @@ export function useDocHistory(): DocHistoryState {
     if (!current || !next) {
       return null;
     }
-    pastRef.current.push(current);
+    pushPast(current);
     currentRef.current = next;
     lastAtRef.current = 0;
     sync();
-    return { doc: next.doc, caret: next.caret };
+    return {
+      doc: next.doc,
+      caret: next.caret,
+      from: current.doc,
+      fromMarks: current.marks,
+      toMarks: next.marks,
+      fromShape: current.shape,
+      toShape: next.shape,
+    };
   }, [sync]);
 
   return { ...state, reset, commit, undo, redo };

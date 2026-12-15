@@ -1,40 +1,15 @@
 import type EditorJS from "@editorjs/editorjs";
+import { readTextOffset, writeTextOffset } from "./historyCaret";
 
 const ENTER_GRACE_MS = 50;
 
-function caretOffset(root: HTMLElement): number | null {
-  const selection = window.getSelection();
-  if (!selection?.rangeCount || !selection.isCollapsed) {
-    return null;
-  }
-  const range = selection.getRangeAt(0);
-  if (!root.contains(range.startContainer)) {
-    return null;
-  }
-  const probe = range.cloneRange();
-  probe.selectNodeContents(root);
-  probe.setEnd(range.startContainer, range.startOffset);
-  return probe.toString().length;
+/** 当前选区在 contenteditable 内的文本偏移（折叠选区） */
+export function caretOffset(root: HTMLElement): number | null {
+  return readTextOffset(root);
 }
 
 function restoreOffset(root: HTMLElement, offset: number) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let left = offset;
-  let node = walker.nextNode();
-  while (node) {
-    const length = node.textContent?.length ?? 0;
-    if (left <= length) {
-      const range = document.createRange();
-      range.setStart(node, left);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      return;
-    }
-    left -= length;
-    node = walker.nextNode();
-  }
+  writeTextOffset(root, offset);
 }
 
 /** 拼音组字有时会把文字包进 div，或在段首塞一个 br，看起来就像突然换行 */

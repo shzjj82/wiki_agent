@@ -28,6 +28,8 @@ import { VideoBlockTool } from "./tools/VideoBlockTool";
 import { CodeBlockTool } from "./tools/CodeBlockTool";
 import type { AttachmentData } from "@/store/fileStore";
 import { bindEditingGuards } from "./editingGuards";
+import { tryPatchHistoryDoc } from "./applyHistoryDoc";
+import { applyHistoryCaret, snapshotHistoryCaret } from "./historyCaret";
 import { bindSpellcheck } from "./spellcheck";
 import { menuIcons } from "./menuIcons";
 import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
@@ -95,6 +97,20 @@ type Props = {
   /** 待办块「添加 / 编辑」打开详情对话框 */
   onTodoDetail?: (request: TodoBlockDetailRequest) => void;
 };
+
+/** 从 Editor.js onChange 事件里抽出变更块 id，供历史指纹增量更新 */
+function collectDirtyBlockIds(event: unknown): string[] {
+  const list = Array.isArray(event) ? event : event ? [event] : [];
+  const ids: string[] = [];
+  for (const item of list) {
+    const target = (item as { detail?: { target?: { id?: string } } } | null)?.detail?.target;
+    const id = target?.id;
+    if (id) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
 
 export function BlockEditor({
   doc,
@@ -197,6 +213,8 @@ export function BlockEditor({
   readColorStyleRef.current = readColorStyle;
   /** 撤销 / 重做期间由我们自己渲染，别把这一次变更又记进历史栈 */
   const applyingRef = useRef(false);
+  /** 动手改文档前的光标；开新撤销点时写进 past，撤回才能回到改之前那一处 */
+  const caretBeforeEditRef = useRef<HistoryCaret | null>(null);
   const onHistoryRef = useRef(onHistory);
   onHistoryRef.current = onHistory;
   const undoRef = useRef<() => void>(() => {});
@@ -208,6 +226,8 @@ export function BlockEditor({
   /** 打字时节流全量 save；增删块立刻 save */
   const changeTimerRef = useRef(0);
   const CHANGE_SAVE_MS = 160;
+  /** 节流窗口内累计脏块，避免只按最后一次 onChange 重算指纹 */
+  const dirtyIdsRef = useRef<Set<string>>(new Set());
 
   const [widthMotion, setWidthMotion] = useState(false);
   useEffect(
@@ -386,12 +406,16 @@ export function BlockEditor({
           window.setTimeout(() => revealText(holder, pending.text), 60);
         }
       },
-      onChange(api) {
+      onChange(api, event) {
         if (!alive) {
           return;
         }
         const count = api.blocks.getBlocksCount();
         const structural = count !== blockCountRef.current;
+        // Editor.js 会告诉哪些块变了：指纹只重算这些，避免每次 stringify 全文
+        for (const id of collectDirtyBlockIds(event)) {
+          dirtyIdsRef.current.add(id);
+        }
         const flush = () => {
           window.clearTimeout(changeTimerRef.current);
           changeTimerRef.current = 0;
@@ -399,15 +423,24 @@ export function BlockEditor({
           if (!alive || typeof api.saver?.save !== "function") {
             return;
           }
+          const dirtyIds = dirtyIdsRef.current;
+          dirtyIdsRef.current = new Set();
           void api.saver.save().then((raw) => {
             if (!alive) {
               return;
             }
             const saved = raw as EditorJsDocument;
             onChangeRef.current(saved);
-            // 撤销 / 重做是我们自己 render 回去的，不能又记一笔
+            // 撤销 / 重做是我们自己写回去的，不能又记一笔
             if (!applyingRef.current) {
-              history.commit(saved, readHistoryCaret(editor));
+              history.commit(
+                saved,
+                snapshotHistoryCaret(editor, holderRef.current),
+                caretBeforeEditRef.current,
+                // 结构变了时全量重算指纹，避免漏块
+                structural ? null : dirtyIds,
+              );
+              caretBeforeEditRef.current = null;
               const before = blockCountRef.current;
               const after = saved.blocks.length;
               blockCountRef.current = after;
@@ -433,6 +466,48 @@ export function BlockEditor({
     });
 
     const unbindGuards = bindEditingGuards(holder, editor);
+    const rememberCaretBeforeEdit = () => {
+      if (applyingRef.current || readOnlyRef.current) {
+        return;
+      }
+      // 只记这一轮编辑开始前的位置；已经记过就别被后续按键覆盖
+      if (caretBeforeEditRef.current) {
+        return;
+      }
+      caretBeforeEditRef.current = snapshotHistoryCaret(editor, holder);
+    };
+    const onBeforeEditInput = (event: Event) => {
+      if (!(event.target instanceof Node) || !holder.contains(event.target)) {
+        return;
+      }
+      rememberCaretBeforeEdit();
+    };
+    const onBeforeEditKey = (event: KeyboardEvent) => {
+      if (!(event.target instanceof Node) || !holder.contains(event.target)) {
+        return;
+      }
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      const changing =
+        event.key.length === 1 ||
+        event.key === "Backspace" ||
+        event.key === "Delete" ||
+        event.key === "Enter" ||
+        ((event.metaKey || event.ctrlKey) && ["x", "v"].includes(event.key.toLowerCase()));
+      if (changing) {
+        rememberCaretBeforeEdit();
+      }
+    };
+    const onCompositionStart = (event: Event) => {
+      if (!(event.target instanceof Node) || !holder.contains(event.target)) {
+        return;
+      }
+      rememberCaretBeforeEdit();
+    };
+    holder.addEventListener("beforeinput", onBeforeEditInput, true);
+    holder.addEventListener("keydown", onBeforeEditKey, true);
+    holder.addEventListener("compositionstart", onCompositionStart, true);
     const unbindToolbar = bindToolbarAnchor(holder);
     const unbindInlineLayout = bindInlineToolbarLayout(holder, () => editor.inlineToolbar.close());
     const unbindClearFormat = bindClearFormattingShortcut(holder);
@@ -489,6 +564,9 @@ export function BlockEditor({
       unbindClearFormat();
       unbindComments();
       unbindSpellcheck();
+      holder.removeEventListener("beforeinput", onBeforeEditInput, true);
+      holder.removeEventListener("keydown", onBeforeEditKey, true);
+      holder.removeEventListener("compositionstart", onCompositionStart, true);
       holder.removeEventListener("click", onLinkClick);
       unbindPaste();
       window.clearTimeout(toastTimerRef.current);
@@ -614,91 +692,88 @@ export function BlockEditor({
     editor.toolbar.toggleBlockSettings(true);
   }
 
-  function readHistoryCaret(editor: EditorJS): HistoryCaret | null {
-    try {
-      const index = editor.blocks.getCurrentBlockIndex();
-      if (index < 0) {
-        return null;
-      }
-      const block = editor.blocks.getBlockByIndex(index);
-      return { index, blockId: block?.id };
-    } catch {
-      return null;
-    }
-  }
-
   function restoreHistoryView(
     editor: EditorJS,
     holder: HTMLDivElement | null,
     scroller: HTMLElement | null,
     scrollTop: number,
     caret: HistoryCaret | null,
+    /** 差分更新时滚动本来就不会被清掉，不必强行钉回 */
+    pinScroll: boolean,
   ) {
-    const last = editor.blocks.getBlocksCount() - 1;
-    if (last < 0) {
+    if (pinScroll && scroller) {
+      scroller.scrollTop = scrollTop;
+    }
+    const target = applyHistoryCaret(editor, holder, caret);
+    if (target < 0 || !scroller || !holder) {
       return;
     }
-    let target = caret?.index ?? 0;
-    if (caret?.blockId) {
-      try {
-        const byId = editor.blocks.getBlockIndex(caret.blockId);
-        if (byId >= 0) {
-          target = byId;
-        }
-      } catch {
-        /* 用 index 兜底 */
-      }
+    const blockEl = holder.querySelectorAll<HTMLElement>(".ce-block")[target];
+    if (!blockEl) {
+      return;
     }
-    target = Math.min(Math.max(target, 0), last);
-    try {
-      editor.caret.setToBlock(target, "end");
-    } catch {
-      /* 光标放不回去就算了 */
+    const area = scroller.getBoundingClientRect();
+    const box = blockEl.getBoundingClientRect();
+    if (box.bottom < area.top + 48 || box.top > area.bottom - 48) {
+      blockEl.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-    const applyScroll = () => {
-      if (scroller) {
-        scroller.scrollTop = scrollTop;
-      }
-      const blockEl = holder?.querySelectorAll<HTMLElement>(".ce-block")[target];
-      if (!blockEl || !scroller) {
-        return;
-      }
-      const area = scroller.getBoundingClientRect();
-      const box = blockEl.getBoundingClientRect();
-      // 内容高度变化后，原 scrollTop 可能让目标块跑出视口，再轻推一次
-      if (box.bottom < area.top + 48 || box.top > area.bottom - 48) {
-        blockEl.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
-    };
-    applyScroll();
-    requestAnimationFrame(applyScroll);
   }
 
-  /** 把历史里的整份文档渲染回去（撤销 / 重做共用） */
+  /** 撤销 / 重做：优先按块差分，只有复杂重排才整页 render（那才会闪） */
   function applyHistory(entry: HistoryApply | null) {
     const editor = editorInstanceRef.current;
     const holder = holderRef.current;
     if (!editor || !entry) {
       return;
     }
-    const { doc: body, caret } = entry;
+    const { doc: body, caret, from } = entry;
+    const root = holder?.closest(".notion-editor") as HTMLElement | null;
     const scroller = (holder?.closest(".ws-scrollbar") as HTMLElement | null) ?? null;
     const scrollTop = scroller?.scrollTop ?? 0;
     applyingRef.current = true;
-    void editor.isReady
-      .then(() => editor.render(body))
-      .catch(() => undefined)
-      .then(() => {
-        applyingRef.current = false;
-        if (holder) {
-          normalizeColorMarks(holder);
-        }
-        // render 是程序化写入，Editor.js 不一定触发 onChange，这里主动通知外层落盘
-        onChangeRef.current(body);
-        blockCountRef.current = body.blocks.length;
-        // 整页 render 会把滚动打回顶部；按快照里的块把光标和视口放回去
-        restoreHistoryView(editor, holder, scroller, scrollTop, caret);
+
+    const finish = (didFullRender: boolean) => {
+      applyingRef.current = false;
+      root?.classList.remove("notion-editor--history-applying");
+      // 差分撤回不必全页扫色标；整页 render 后 DOM 是新的，再归一化一次
+      if (didFullRender && holder) {
+        normalizeColorMarks(holder);
+      }
+      onChangeRef.current(body);
+      blockCountRef.current = body.blocks.length;
+      // update/replace 后要等一帧 DOM 挂稳，再按记录的偏移写选区
+      requestAnimationFrame(() => {
+        restoreHistoryView(editor, holder, scroller, scrollTop, caret, didFullRender);
         refreshBlockKind();
+      });
+    };
+
+    void editor.isReady
+      .then(async () => {
+        const patched = await tryPatchHistoryDoc(editor, from, body, {
+          fromMarks: entry.fromMarks,
+          toMarks: entry.toMarks,
+          fromShape: entry.fromShape,
+          toShape: entry.toShape,
+        });
+        if (patched) {
+          finish(false);
+          return;
+        }
+        // 整页重绘会先清空再挂载：藏一下红区，避免闪到页顶
+        root?.classList.add("notion-editor--history-applying");
+        if (scroller) {
+          scroller.scrollTop = scrollTop;
+        }
+        await editor.render(body);
+        if (scroller) {
+          scroller.scrollTop = scrollTop;
+        }
+        finish(true);
+      })
+      .catch(() => {
+        applyingRef.current = false;
+        root?.classList.remove("notion-editor--history-applying");
       });
   }
 

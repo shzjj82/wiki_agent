@@ -3,6 +3,11 @@
   padding-bottom: 40px !important;
 }
 
+/* 整页历史回放时藏红区：clear 会先把内容抽空，不藏会闪到页顶 */
+.notion-editor--history-applying .codex-editor__redactor {
+  opacity: 0;
+}
+
 /* 单词拼写：错词用红色波浪线。关掉开关时不会再登记这段高亮。 */
 ::highlight(spell-error) {
   text-decoration: underline wavy #c4453c;
