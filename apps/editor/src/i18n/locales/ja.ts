@@ -66,6 +66,7 @@ export const ja: Messages = {
     "cancel": "キャンセル",
     "exportWord": "Word で書き出し",
     "exportPdf": "PDF で書き出し",
+    "exportMarkdown": "Markdown で書き出し",
     "import": "読み込み",
     "syncLocalPages": "ローカルの内容を同期",
     "newPage": "新しいページ",

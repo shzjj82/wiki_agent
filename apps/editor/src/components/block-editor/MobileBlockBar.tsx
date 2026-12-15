@@ -1,7 +1,7 @@
 import { type Ref } from "react";
 import { ChevronDown, Ellipsis, Plus, Redo2, RefreshCw, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { FileTypeIcon } from "@/components/file-type-icon";
+import { AttachFileIcon, FileTypeIcon } from "@/components/file-type-icon";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { ExportFormat } from "@/lib/document/export";
 import { cn } from "@/lib/utils";
@@ -184,6 +184,10 @@ export function MobileIoSheet({ mode, onClose, onExport }: IoSheetProps) {
           <button type="button" className={rowClass} onClick={() => { onClose(); onExport("word"); }}>
             <FileTypeIcon type="word" />
             {t("common.exportWord")}
+          </button>
+          <button type="button" className={rowClass} onClick={() => { onClose(); onExport("markdown"); }}>
+            <AttachFileIcon name="x.md" size={16} />
+            {t("common.exportMarkdown")}
           </button>
         </div>
       </SheetContent>

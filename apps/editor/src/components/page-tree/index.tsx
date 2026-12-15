@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from "react";
 import { ArrowUpToLine, ChevronDown, ChevronRight, Ellipsis, FileText, Plus, Share2, Trash2 } from "lucide-react";
-import { FileTypeIcon } from "@/components/file-type-icon";
+import { AttachFileIcon, FileTypeIcon } from "@/components/file-type-icon";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -158,6 +158,10 @@ const RowMenu = memo(function RowMenu({
         <FileTypeIcon type="word" />
         {t("common.exportWord")}
       </button>
+      <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm" onClick={() => { onExport(nodeId, "markdown"); onOpenChange(false); }}>
+        <AttachFileIcon name="x.md" size={16} />
+        {t("common.exportMarkdown")}
+      </button>
       <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm text-destructive" onClick={() => { onDelete(nodeId); onOpenChange(false); }}>
         <Trash2 {...iconProps} size={14} />
         {t("common.delete")}
@@ -206,6 +210,10 @@ const RowMenu = memo(function RowMenu({
         <DropdownMenuItem onSelect={() => onExport(nodeId, "word")}>
           <FileTypeIcon type="word" />
           {t("common.exportWord")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onExport(nodeId, "markdown")}>
+          <AttachFileIcon name="x.md" size={16} />
+          {t("common.exportMarkdown")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(nodeId)}>

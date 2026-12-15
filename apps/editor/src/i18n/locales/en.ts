@@ -66,6 +66,7 @@ export const en: Messages = {
     cancel: "Cancel",
     exportWord: "Export Word",
     exportPdf: "Export PDF",
+    exportMarkdown: "Export Markdown",
     import: "Import",
     syncLocalPages: "Sync local pages",
     newPage: "New page",

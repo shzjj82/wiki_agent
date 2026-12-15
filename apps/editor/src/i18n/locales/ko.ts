@@ -66,6 +66,7 @@ export const ko: Messages = {
     "cancel": "취소",
     "exportWord": "Word로 내보내기",
     "exportPdf": "PDF로 내보내기",
+    "exportMarkdown": "Markdown으로 내보내기",
     "import": "가져오기",
     "syncLocalPages": "로컬 내용 동기화",
     "newPage": "새 페이지",

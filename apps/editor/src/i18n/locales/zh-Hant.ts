@@ -66,6 +66,7 @@ export const zhHant: Messages = {
     cancel: "取消",
     exportWord: "匯出 Word",
     exportPdf: "匯出 PDF",
+    exportMarkdown: "匯出 Markdown",
     import: "匯入",
     syncLocalPages: "同步本地內容",
     newPage: "新建頁面",

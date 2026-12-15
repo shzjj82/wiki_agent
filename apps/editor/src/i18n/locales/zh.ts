@@ -64,6 +64,7 @@ export const zh = {
     cancel: "取消",
     exportWord: "导出 Word",
     exportPdf: "导出 PDF",
+    exportMarkdown: "导出 Markdown",
     import: "导入",
     syncLocalPages: "同步本地内容",
     newPage: "新建页面",

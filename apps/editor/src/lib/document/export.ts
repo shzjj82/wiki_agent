@@ -23,8 +23,9 @@ import type { EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
 import { renderPdf } from "./pdf";
+import { documentToMarkdown } from "./toMarkdown";
 
-export type ExportFormat = "pdf" | "word";
+export type ExportFormat = "pdf" | "word" | "markdown";
 
 /** 与编辑器同一套黑灰：正文 #191919，次要文字 #787774，底 #F7F7F5，线 #E6E6E6 */
 const INK = "191919";
@@ -464,10 +465,24 @@ async function exportPdf(title: string, doc: EditorJsDocument): Promise<void> {
   download(new Blob([bytes], { type: "application/pdf" }), name);
 }
 
+async function exportMarkdown(title: string, doc: EditorJsDocument): Promise<void> {
+  const source = documentToMarkdown(doc);
+  const bytes = new TextEncoder().encode(source);
+  const name = fileName(title, "md");
+  if (await saveDesktopFile(name, "md", bytes)) {
+    return;
+  }
+  download(new Blob([bytes], { type: "text/markdown;charset=utf-8" }), name);
+}
+
 export async function exportDocument(format: ExportFormat, title: string, doc: EditorJsDocument): Promise<void> {
   if (format === "word") {
     await exportWord(title, doc);
-  } else {
-    await exportPdf(title, doc);
+    return;
   }
+  if (format === "markdown") {
+    await exportMarkdown(title, doc);
+    return;
+  }
+  await exportPdf(title, doc);
 }

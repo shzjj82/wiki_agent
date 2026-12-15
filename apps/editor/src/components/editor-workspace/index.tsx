@@ -10,7 +10,7 @@ import type { PageLinkData } from "@/components/block-editor/tools/PageLinkTool"
 import type { TodoBlockDetailRequest } from "@/components/block-editor/tools/TodoBlockTool";
 import { EmptyState } from "@/components/empty-state";
 import { FileDropZone } from "@/components/file-drop";
-import { FileTypeIcon } from "@/components/file-type-icon";
+import { AttachFileIcon, FileTypeIcon } from "@/components/file-type-icon";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -297,7 +297,7 @@ export function EditorWorkspace(props: Props) {
                 </Button>
               </PopoverTrigger>
               <PopoverContent>
-                {(["pdf", "word"] as const).map((format) => (
+                {(["pdf", "word", "markdown"] as const).map((format) => (
                   <button
                     key={format}
                     type="button"
@@ -307,8 +307,8 @@ export function EditorWorkspace(props: Props) {
                       if (page) onExport(format);
                     }}
                   >
-                    <FileTypeIcon type={format} />
-                    {format === "pdf" ? t("common.exportPdf") : t("common.exportWord")}
+                    {format === "markdown" ? <AttachFileIcon name="x.md" size={16} /> : <FileTypeIcon type={format} />}
+                    {format === "pdf" ? t("common.exportPdf") : format === "word" ? t("common.exportWord") : t("common.exportMarkdown")}
                   </button>
                 ))}
               </PopoverContent>
