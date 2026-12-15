@@ -6,6 +6,17 @@ const COMMIT_GAP = 700;
 /** 最多保留多少个撤销点，超出从头丢 */
 const LIMIT = 60;
 
+export type HistoryCaret = {
+  /** 优先用块 id 定位，render 后 index 可能对不上 */
+  blockId?: string;
+  index: number;
+};
+
+type Snapshot = {
+  doc: EditorJsDocument;
+  caret: HistoryCaret | null;
+};
+
 function signature(doc: EditorJsDocument | null | undefined): string {
   if (!doc) {
     return "";
@@ -37,16 +48,21 @@ function same(a: EditorJsDocument | null, b: EditorJsDocument | null): boolean {
   return true;
 }
 
+export type HistoryApply = {
+  doc: EditorJsDocument;
+  caret: HistoryCaret | null;
+};
+
 export type DocHistoryState = {
   canUndo: boolean;
   canRedo: boolean;
   /** 打开页面 / 切换页面时清掉历史：撤销不该跨页 */
   reset: (doc: EditorJsDocument) => void;
   /** 收到编辑器最新内容：决定是并入当前撤销点，还是新开一个 */
-  commit: (doc: EditorJsDocument) => void;
+  commit: (doc: EditorJsDocument, caret?: HistoryCaret | null) => void;
   /** 返回要渲染回去的内容；没有可撤销的步骤时返回 null */
-  undo: () => EditorJsDocument | null;
-  redo: () => EditorJsDocument | null;
+  undo: () => HistoryApply | null;
+  redo: () => HistoryApply | null;
 };
 
 /**
@@ -55,11 +71,12 @@ export type DocHistoryState = {
  * 所以自己按「保存出来的整份文档」做快照：
  *   - 打字：700ms 内的连续输入并成一个点，不会一个字一个撤销点
  *   - 增删块 / 换块类型：立刻落点，误删一个块按一次撤销就能回来
+ * 每个快照带上当时光标所在块，撤回后才能回到原位置而不是跳到页首。
  */
 export function useDocHistory(): DocHistoryState {
-  const pastRef = useRef<EditorJsDocument[]>([]);
-  const futureRef = useRef<EditorJsDocument[]>([]);
-  const currentRef = useRef<EditorJsDocument | null>(null);
+  const pastRef = useRef<Snapshot[]>([]);
+  const futureRef = useRef<Snapshot[]>([]);
+  const currentRef = useRef<Snapshot | null>(null);
   const lastAtRef = useRef(0);
   const [state, setState] = useState({ canUndo: false, canRedo: false });
 
@@ -73,7 +90,7 @@ export function useDocHistory(): DocHistoryState {
     (doc: EditorJsDocument) => {
       pastRef.current = [];
       futureRef.current = [];
-      currentRef.current = doc;
+      currentRef.current = { doc, caret: null };
       lastAtRef.current = 0;
       sync();
     },
@@ -81,17 +98,18 @@ export function useDocHistory(): DocHistoryState {
   );
 
   const commit = useCallback(
-    (doc: EditorJsDocument) => {
+    (doc: EditorJsDocument, caret: HistoryCaret | null = null) => {
       const current = currentRef.current;
       if (!current) {
-        currentRef.current = doc;
+        currentRef.current = { doc, caret };
         sync();
         return;
       }
-      if (same(current, doc)) {
+      if (same(current.doc, doc)) {
+        currentRef.current = { doc, caret: caret ?? current.caret };
         return;
       }
-      const structural = signature(current) !== signature(doc);
+      const structural = signature(current.doc) !== signature(doc);
       const now = Date.now();
       // 结构变了必须立刻落点（删块 / 插块 / 转换块类型）；
       // 只是打字就等静默 700ms 再落点，避免一个字一个点
@@ -103,13 +121,13 @@ export function useDocHistory(): DocHistoryState {
         futureRef.current = [];
         lastAtRef.current = now;
       }
-      currentRef.current = doc;
+      currentRef.current = { doc, caret };
       sync();
     },
     [sync],
   );
 
-  const undo = useCallback(() => {
+  const undo = useCallback((): HistoryApply | null => {
     const current = currentRef.current;
     const prev = pastRef.current.pop();
     if (!current || !prev) {
@@ -119,10 +137,10 @@ export function useDocHistory(): DocHistoryState {
     currentRef.current = prev;
     lastAtRef.current = 0;
     sync();
-    return prev;
+    return { doc: prev.doc, caret: prev.caret };
   }, [sync]);
 
-  const redo = useCallback(() => {
+  const redo = useCallback((): HistoryApply | null => {
     const current = currentRef.current;
     const next = futureRef.current.pop();
     if (!current || !next) {
@@ -132,7 +150,7 @@ export function useDocHistory(): DocHistoryState {
     currentRef.current = next;
     lastAtRef.current = 0;
     sync();
-    return next;
+    return { doc: next.doc, caret: next.caret };
   }, [sync]);
 
   return { ...state, reset, commit, undo, redo };

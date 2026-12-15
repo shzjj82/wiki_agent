@@ -32,7 +32,7 @@ import { bindSpellcheck } from "./spellcheck";
 import { menuIcons } from "./menuIcons";
 import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
-import { useDocHistory } from "./useDocHistory";
+import { useDocHistory, type HistoryApply, type HistoryCaret } from "./useDocHistory";
 import { useColorStyle } from "./useColorStyle";
 import { bindPaste, insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste";
 import { ocrPlainText } from "./imagePaste";
@@ -407,7 +407,7 @@ export function BlockEditor({
             onChangeRef.current(saved);
             // 撤销 / 重做是我们自己 render 回去的，不能又记一笔
             if (!applyingRef.current) {
-              history.commit(saved);
+              history.commit(saved, readHistoryCaret(editor));
               const before = blockCountRef.current;
               const after = saved.blocks.length;
               blockCountRef.current = after;
@@ -614,20 +614,76 @@ export function BlockEditor({
     editor.toolbar.toggleBlockSettings(true);
   }
 
-  /** 把历史里的整份文档渲染回去（撤销 / 重做共用） */
-  function applyHistory(body: EditorJsDocument | null) {
-    const editor = editorInstanceRef.current;
-    const holder = holderRef.current;
-    if (!editor || !body) {
+  function readHistoryCaret(editor: EditorJS): HistoryCaret | null {
+    try {
+      const index = editor.blocks.getCurrentBlockIndex();
+      if (index < 0) {
+        return null;
+      }
+      const block = editor.blocks.getBlockByIndex(index);
+      return { index, blockId: block?.id };
+    } catch {
+      return null;
+    }
+  }
+
+  function restoreHistoryView(
+    editor: EditorJS,
+    holder: HTMLDivElement | null,
+    scroller: HTMLElement | null,
+    scrollTop: number,
+    caret: HistoryCaret | null,
+  ) {
+    const last = editor.blocks.getBlocksCount() - 1;
+    if (last < 0) {
       return;
     }
-    const hadFocus = Boolean(holder && document.activeElement && holder.contains(document.activeElement));
-    let at = -1;
-    try {
-      at = editor.blocks.getCurrentBlockIndex();
-    } catch {
-      at = -1;
+    let target = caret?.index ?? 0;
+    if (caret?.blockId) {
+      try {
+        const byId = editor.blocks.getBlockIndex(caret.blockId);
+        if (byId >= 0) {
+          target = byId;
+        }
+      } catch {
+        /* 用 index 兜底 */
+      }
     }
+    target = Math.min(Math.max(target, 0), last);
+    try {
+      editor.caret.setToBlock(target, "end");
+    } catch {
+      /* 光标放不回去就算了 */
+    }
+    const applyScroll = () => {
+      if (scroller) {
+        scroller.scrollTop = scrollTop;
+      }
+      const blockEl = holder?.querySelectorAll<HTMLElement>(".ce-block")[target];
+      if (!blockEl || !scroller) {
+        return;
+      }
+      const area = scroller.getBoundingClientRect();
+      const box = blockEl.getBoundingClientRect();
+      // 内容高度变化后，原 scrollTop 可能让目标块跑出视口，再轻推一次
+      if (box.bottom < area.top + 48 || box.top > area.bottom - 48) {
+        blockEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    };
+    applyScroll();
+    requestAnimationFrame(applyScroll);
+  }
+
+  /** 把历史里的整份文档渲染回去（撤销 / 重做共用） */
+  function applyHistory(entry: HistoryApply | null) {
+    const editor = editorInstanceRef.current;
+    const holder = holderRef.current;
+    if (!editor || !entry) {
+      return;
+    }
+    const { doc: body, caret } = entry;
+    const scroller = (holder?.closest(".ws-scrollbar") as HTMLElement | null) ?? null;
+    const scrollTop = scroller?.scrollTop ?? 0;
     applyingRef.current = true;
     void editor.isReady
       .then(() => editor.render(body))
@@ -640,17 +696,8 @@ export function BlockEditor({
         // render 是程序化写入，Editor.js 不一定触发 onChange，这里主动通知外层落盘
         onChangeRef.current(body);
         blockCountRef.current = body.blocks.length;
-        if (hadFocus) {
-          // 尽量回到撤销前所在的那一块，超出范围就落到最后一块
-          try {
-            const last = editor.blocks.getBlocksCount() - 1;
-            if (last >= 0) {
-              editor.caret.setToBlock(Math.min(Math.max(at, 0), last), "end");
-            }
-          } catch {
-            /* 光标放不回去就算了 */
-          }
-        }
+        // 整页 render 会把滚动打回顶部；按快照里的块把光标和视口放回去
+        restoreHistoryView(editor, holder, scroller, scrollTop, caret);
         refreshBlockKind();
       });
   }
