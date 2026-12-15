@@ -32,7 +32,7 @@ import { tryPatchHistoryDoc } from "./applyHistoryDoc";
 import { applyHistoryCaret, snapshotHistoryCaret } from "./historyCaret";
 import { bindSpellcheck } from "./spellcheck";
 import { menuIcons } from "./menuIcons";
-import { bindInlineToolbarLayout, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
+import { bindInlineToolbarLayout, bindSettingsDragGuard, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
 import { useDocHistory, type HistoryApply, type HistoryCaret } from "./useDocHistory";
 import { useColorStyle } from "./useColorStyle";
@@ -509,6 +509,7 @@ export function BlockEditor({
     holder.addEventListener("keydown", onBeforeEditKey, true);
     holder.addEventListener("compositionstart", onCompositionStart, true);
     const unbindToolbar = bindToolbarAnchor(holder);
+    const unbindSettingsDrag = bindSettingsDragGuard(holder, editor);
     const unbindInlineLayout = bindInlineToolbarLayout(holder, () => editor.inlineToolbar.close());
     const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
@@ -560,6 +561,7 @@ export function BlockEditor({
       alive = false;
       unbindGuards();
       unbindToolbar();
+      unbindSettingsDrag();
       unbindInlineLayout();
       unbindClearFormat();
       unbindComments();

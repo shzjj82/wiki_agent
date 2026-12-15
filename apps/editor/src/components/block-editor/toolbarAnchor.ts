@@ -1,3 +1,4 @@
+import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
 import { menuIcons } from "./menuIcons";
@@ -228,6 +229,126 @@ function placeToolbar(holder: HTMLElement, block: HTMLElement) {
   const current = Number.parseFloat(toolbar.style.top);
   const base = Number.isFinite(current) ? current : toolbar.getBoundingClientRect().top - root.getBoundingClientRect().top;
   toolbar.style.top = `${Math.round(base + delta)}px`;
+}
+
+/** 工具栏当前对齐的块：按手柄垂直位置找，找不到再退回光标所在块。 */
+function toolbarTargetBlock(holder: HTMLElement): HTMLElement | null {
+  const toolbar = holder.querySelector<HTMLElement>(".ce-toolbar");
+  const actions = toolbar?.querySelector<HTMLElement>(".ce-toolbar__actions");
+  if (toolbar?.classList.contains("ce-toolbar--opened") && actions) {
+    const handle = actions.getBoundingClientRect();
+    const mid = handle.top + handle.height / 2;
+    const blocks = holder.querySelectorAll<HTMLElement>(".ce-block");
+    for (const block of blocks) {
+      const box = block.getBoundingClientRect();
+      if (mid >= box.top && mid <= box.bottom) {
+        return block;
+      }
+    }
+  }
+  return caretBlock(holder);
+}
+
+/** 打开调整前把 currentBlock 同步到工具栏对准的那一块（对齐 Editor.js 的 hoveredBlock）。 */
+function syncCurrentBlock(editor: EditorJS, holder: HTMLElement) {
+  const block = toolbarTargetBlock(holder);
+  if (!block) {
+    return;
+  }
+  try {
+    const api = (editor.blocks as { getBlockByElement?: (node: HTMLElement) => { id?: string } | undefined }).getBlockByElement?.(block);
+    if (api?.id) {
+      editor.caret.setToBlock(api.id, "end");
+    }
+  } catch {
+    /* 同步失败时仍尝试打开菜单，交给 toggleBlockSettings 自己判断 */
+  }
+}
+
+/**
+ * ⋮「点击调整 / 或拖拽移动」：Editor.js 在 mousedown 就打开调整菜单，
+ * 按住准备拖时菜单会先弹出来抢走手势。这里改成——移动超过阈值则只拖；
+ * 原地按下再松开才开/关调整菜单。
+ */
+export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): () => void {
+  const THRESHOLD = 5;
+  let origin: { x: number; y: number } | null = null;
+  let moved = false;
+  let dragging = false;
+
+  const settingsButton = (target: EventTarget | null): HTMLElement | null => {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    const button = target.closest<HTMLElement>(".ce-toolbar__settings-btn");
+    return button && holder.contains(button) ? button : null;
+  };
+
+  const onMouseDownCapture = (event: MouseEvent) => {
+    if (event.button !== 0 || !settingsButton(event.target)) {
+      return;
+    }
+    // 父级 capture 早于 Editor.js 绑在按钮上的 mousedown；拦住下传即可。
+    // 不 preventDefault，否则部分浏览器不会启动 HTML5 拖拽。
+    event.stopPropagation();
+    origin = { x: event.clientX, y: event.clientY };
+    moved = false;
+    dragging = false;
+  };
+
+  const onMouseMove = (event: MouseEvent) => {
+    if (!origin || moved) {
+      return;
+    }
+    if (Math.abs(event.clientX - origin.x) > THRESHOLD || Math.abs(event.clientY - origin.y) > THRESHOLD) {
+      moved = true;
+    }
+  };
+
+  const finishPress = (target: EventTarget | null) => {
+    if (!origin) {
+      return;
+    }
+    const open = Boolean(settingsButton(target)) && !moved && !dragging;
+    origin = null;
+    if (open) {
+      window.requestAnimationFrame(() => {
+        syncCurrentBlock(editor, holder);
+        editor.toolbar.toggleBlockSettings();
+      });
+    }
+  };
+
+  const onMouseUp = (event: MouseEvent) => {
+    finishPress(event.target);
+  };
+
+  const onDragStartCapture = (event: DragEvent) => {
+    if (!settingsButton(event.target)) {
+      return;
+    }
+    dragging = true;
+    moved = true;
+  };
+
+  const onDragEnd = () => {
+    dragging = false;
+    origin = null;
+  };
+
+  holder.addEventListener("mousedown", onMouseDownCapture, true);
+  window.addEventListener("mousemove", onMouseMove, true);
+  window.addEventListener("mouseup", onMouseUp, true);
+  holder.addEventListener("dragstart", onDragStartCapture, true);
+  holder.addEventListener("dragend", onDragEnd, true);
+
+  return () => {
+    holder.removeEventListener("mousedown", onMouseDownCapture, true);
+    window.removeEventListener("mousemove", onMouseMove, true);
+    window.removeEventListener("mouseup", onMouseUp, true);
+    holder.removeEventListener("dragstart", onDragStartCapture, true);
+    holder.removeEventListener("dragend", onDragEnd, true);
+  };
 }
 
 export function bindToolbarAnchor(holder: HTMLElement): () => void {
