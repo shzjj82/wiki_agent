@@ -6,7 +6,6 @@ import Header from "@editorjs/header";
 import List from "@editorjs/list";
 import Quote from "@editorjs/quote";
 import Table from "@editorjs/table";
-import DragDrop from "editorjs-drag-drop";
 import type { EditorJsDocument } from "@myblog/shared";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { ColorBackgroundSlashTool, ColorTextSlashTool } from "./tools/ColorSlashTool";
@@ -392,7 +391,6 @@ export function BlockEditor({
         },
       },
       onReady() {
-        new DragDrop(editor, "2px solid #191919");
         readyRef.current = true;
         editorInstanceRef.current = editor;
         // 打开时的内容就是历史起点：撤销不会撤到上一页去

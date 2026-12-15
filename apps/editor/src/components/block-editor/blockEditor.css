@@ -166,6 +166,24 @@
   border-radius: 6px;
 }
 
+/* 块拖拽落点：只改目标块的一条线，避免拖动时扫全表 */
+.notion-editor .ce-block--drop-before > .ce-block__content {
+  box-shadow: inset 0 2px 0 #191919;
+}
+
+.notion-editor .ce-block--drop-after > .ce-block__content {
+  box-shadow: inset 0 -2px 0 #191919;
+}
+
+body.is-block-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.is-block-dragging .ce-toolbar__settings-btn {
+  cursor: grabbing;
+}
+
 .notion-editor .ce-toolbar__plus svg,
 .notion-editor .ce-toolbar__settings-btn svg {
   display: block;

@@ -231,6 +231,13 @@ function placeToolbar(holder: HTMLElement, block: HTMLElement) {
   toolbar.style.top = `${Math.round(base + delta)}px`;
 }
 
+/** 顶层块列表（不含嵌套）。 */
+function topBlocks(holder: HTMLElement): HTMLElement[] {
+  const redactor = holder.querySelector(":scope > .codex-editor > .codex-editor__redactor");
+  const root = redactor ?? holder;
+  return Array.from(root.querySelectorAll<HTMLElement>(":scope > .ce-block"));
+}
+
 /** 工具栏当前对齐的块：按手柄垂直位置找，找不到再退回光标所在块。 */
 function toolbarTargetBlock(holder: HTMLElement): HTMLElement | null {
   const toolbar = holder.querySelector<HTMLElement>(".ce-toolbar");
@@ -238,8 +245,7 @@ function toolbarTargetBlock(holder: HTMLElement): HTMLElement | null {
   if (toolbar?.classList.contains("ce-toolbar--opened") && actions) {
     const handle = actions.getBoundingClientRect();
     const mid = handle.top + handle.height / 2;
-    const blocks = holder.querySelectorAll<HTMLElement>(".ce-block");
-    for (const block of blocks) {
+    for (const block of topBlocks(holder)) {
       const box = block.getBoundingClientRect();
       if (mid >= box.top && mid <= box.bottom) {
         return block;
@@ -249,32 +255,50 @@ function toolbarTargetBlock(holder: HTMLElement): HTMLElement | null {
   return caretBlock(holder);
 }
 
-/** 打开调整前把 currentBlock 同步到工具栏对准的那一块（对齐 Editor.js 的 hoveredBlock）。 */
+function blockApi(editor: EditorJS, block: HTMLElement): { id?: string } | undefined {
+  try {
+    return (editor.blocks as { getBlockByElement?: (node: HTMLElement) => { id?: string } | undefined }).getBlockByElement?.(block);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 打开调整前把 currentBlock 同步到工具栏对准的那一块。 */
 function syncCurrentBlock(editor: EditorJS, holder: HTMLElement) {
   const block = toolbarTargetBlock(holder);
   if (!block) {
     return;
   }
+  const api = blockApi(editor, block);
+  if (!api?.id) {
+    return;
+  }
   try {
-    const api = (editor.blocks as { getBlockByElement?: (node: HTMLElement) => { id?: string } | undefined }).getBlockByElement?.(block);
-    if (api?.id) {
-      editor.caret.setToBlock(api.id, "end");
-    }
+    editor.caret.setToBlock(api.id, "end");
   } catch {
-    /* 同步失败时仍尝试打开菜单，交给 toggleBlockSettings 自己判断 */
+    /* 同步失败时仍尝试打开菜单 */
   }
 }
 
+function clearDropMark(holder: HTMLElement) {
+  holder.querySelectorAll(".ce-block--drop-before, .ce-block--drop-after").forEach((node) => {
+    node.classList.remove("ce-block--drop-before", "ce-block--drop-after");
+  });
+}
+
 /**
- * ⋮「点击调整 / 或拖拽移动」：Editor.js 在 mousedown 就打开调整菜单，
- * 按住准备拖时菜单会先弹出来抢走手势。这里改成——移动超过阈值则只拖；
- * 原地按下再松开才开/关调整菜单。
+ * ⋮：点击开/关调整；按住拖动改用指针重排（不再走 HTML5 drag + editorjs-drag-drop）。
+ * 旧插件每次 drag 事件都会扫全部块改边框，拖起来会明显卡。
  */
 export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): () => void {
   const THRESHOLD = 5;
+  let pointerId: number | null = null;
   let origin: { x: number; y: number } | null = null;
-  let moved = false;
+  let fromIndex = -1;
+  let insertAt = -1;
   let dragging = false;
+  let frame = 0;
+  let lastY = 0;
 
   const settingsButton = (target: EventTarget | null): HTMLElement | null => {
     if (!(target instanceof Element)) {
@@ -284,34 +308,129 @@ export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): ()
     return button && holder.contains(button) ? button : null;
   };
 
-  const onMouseDownCapture = (event: MouseEvent) => {
-    if (event.button !== 0 || !settingsButton(event.target)) {
+  const paintDrop = () => {
+    frame = 0;
+    const blocks = topBlocks(holder);
+    if (!blocks.length || fromIndex < 0) {
       return;
     }
-    // 父级 capture 早于 Editor.js 绑在按钮上的 mousedown；拦住下传即可。
-    // 不 preventDefault，否则部分浏览器不会启动 HTML5 拖拽。
-    event.stopPropagation();
-    origin = { x: event.clientX, y: event.clientY };
-    moved = false;
-    dragging = false;
+    let next = blocks.length;
+    for (let index = 0; index < blocks.length; index += 1) {
+      const box = blocks[index]!.getBoundingClientRect();
+      if (lastY < box.top + box.height / 2) {
+        next = index;
+        break;
+      }
+    }
+    insertAt = next;
+    clearDropMark(holder);
+    if (next < blocks.length) {
+      blocks[next]!.classList.add("ce-block--drop-before");
+    } else if (blocks.length) {
+      blocks[blocks.length - 1]!.classList.add("ce-block--drop-after");
+    }
   };
 
-  const onMouseMove = (event: MouseEvent) => {
-    if (!origin || moved) {
-      return;
-    }
-    if (Math.abs(event.clientX - origin.x) > THRESHOLD || Math.abs(event.clientY - origin.y) > THRESHOLD) {
-      moved = true;
-    }
-  };
-
-  const finishPress = (target: EventTarget | null) => {
-    if (!origin) {
-      return;
-    }
-    const open = Boolean(settingsButton(target)) && !moved && !dragging;
+  const endDrag = (commit: boolean) => {
+    const from = fromIndex;
+    const toRaw = insertAt;
+    pointerId = null;
     origin = null;
-    if (open) {
+    fromIndex = -1;
+    insertAt = -1;
+    if (frame) {
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    clearDropMark(holder);
+    holder.dataset.blockDragging = "";
+    document.body.classList.remove("is-block-dragging");
+    if (!dragging) {
+      return;
+    }
+    dragging = false;
+    if (!commit || from < 0 || toRaw < 0) {
+      return;
+    }
+    let to = toRaw;
+    if (from < to) {
+      to -= 1;
+    }
+    if (to === from || to < 0) {
+      return;
+    }
+    try {
+      editor.blocks.move(to, from);
+    } catch {
+      /* 移动失败就保持原位 */
+    }
+  };
+
+  const onPointerDownCapture = (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const button = settingsButton(event.target);
+    if (!button) {
+      return;
+    }
+    // 拦住 Editor.js 的 mousedown 开菜单；不用 HTML5 drag，可放心 preventDefault。
+    event.preventDefault();
+    event.stopPropagation();
+    button.setAttribute("draggable", "false");
+    try {
+      button.setPointerCapture(event.pointerId);
+    } catch {
+      /* 部分环境不支持 capture */
+    }
+    const block = toolbarTargetBlock(holder);
+    const blocks = topBlocks(holder);
+    fromIndex = block ? blocks.indexOf(block) : -1;
+    if (fromIndex < 0) {
+      const current = editor.blocks.getCurrentBlockIndex();
+      fromIndex = current >= 0 ? current : -1;
+    }
+    pointerId = event.pointerId;
+    origin = { x: event.clientX, y: event.clientY };
+    lastY = event.clientY;
+    dragging = false;
+    insertAt = fromIndex;
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (pointerId === null || event.pointerId !== pointerId || !origin) {
+      return;
+    }
+    lastY = event.clientY;
+    if (!dragging) {
+      if (Math.abs(event.clientX - origin.x) <= THRESHOLD && Math.abs(event.clientY - origin.y) <= THRESHOLD) {
+        return;
+      }
+      if (fromIndex < 0) {
+        return;
+      }
+      dragging = true;
+      holder.dataset.blockDragging = "1";
+      document.body.classList.add("is-block-dragging");
+      try {
+        editor.toolbar.close();
+      } catch {
+        /* */
+      }
+    }
+    if (!frame) {
+      frame = window.requestAnimationFrame(paintDrop);
+    }
+  };
+
+  const onPointerUp = (event: PointerEvent) => {
+    if (pointerId === null || event.pointerId !== pointerId) {
+      return;
+    }
+    const wasDragging = dragging;
+    const button = settingsButton(event.target);
+    endDrag(wasDragging);
+    if (!wasDragging && button) {
       window.requestAnimationFrame(() => {
         syncCurrentBlock(editor, holder);
         editor.toolbar.toggleBlockSettings();
@@ -319,35 +438,35 @@ export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): ()
     }
   };
 
-  const onMouseUp = (event: MouseEvent) => {
-    finishPress(event.target);
-  };
-
-  const onDragStartCapture = (event: DragEvent) => {
-    if (!settingsButton(event.target)) {
+  const onPointerCancel = (event: PointerEvent) => {
+    if (pointerId === null || event.pointerId !== pointerId) {
       return;
     }
-    dragging = true;
-    moved = true;
+    endDrag(false);
   };
 
-  const onDragEnd = () => {
-    dragging = false;
-    origin = null;
+  // 仍挡住 Editor.js 绑在按钮上的 mousedown（部分环境 pointer 之外还会触发）
+  const onMouseDownCapture = (event: MouseEvent) => {
+    if (event.button !== 0 || !settingsButton(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   };
 
+  holder.addEventListener("pointerdown", onPointerDownCapture, true);
+  holder.addEventListener("pointermove", onPointerMove);
+  holder.addEventListener("pointerup", onPointerUp);
+  holder.addEventListener("pointercancel", onPointerCancel);
   holder.addEventListener("mousedown", onMouseDownCapture, true);
-  window.addEventListener("mousemove", onMouseMove, true);
-  window.addEventListener("mouseup", onMouseUp, true);
-  holder.addEventListener("dragstart", onDragStartCapture, true);
-  holder.addEventListener("dragend", onDragEnd, true);
 
   return () => {
+    endDrag(false);
+    holder.removeEventListener("pointerdown", onPointerDownCapture, true);
+    holder.removeEventListener("pointermove", onPointerMove);
+    holder.removeEventListener("pointerup", onPointerUp);
+    holder.removeEventListener("pointercancel", onPointerCancel);
     holder.removeEventListener("mousedown", onMouseDownCapture, true);
-    window.removeEventListener("mousemove", onMouseMove, true);
-    window.removeEventListener("mouseup", onMouseUp, true);
-    holder.removeEventListener("dragstart", onDragStartCapture, true);
-    holder.removeEventListener("dragend", onDragEnd, true);
   };
 }
 
@@ -371,6 +490,9 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
   };
 
   const onMove = (event: MouseEvent) => {
+    if (holder.dataset.blockDragging === "1") {
+      return;
+    }
     const target = event.target instanceof Element ? event.target : null;
     const block = target?.closest<HTMLElement>(".ce-block");
     if (block && holder.contains(block)) {
