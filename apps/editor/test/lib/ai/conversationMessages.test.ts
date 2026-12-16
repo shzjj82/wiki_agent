@@ -36,4 +36,20 @@ describe("mapConversationMessages", () => {
       expect.objectContaining({ kind: "image", url: "https://cdn.example/a.png" }),
     );
   });
+
+  it("keeps uploaded text files from conversation history", () => {
+    const messages = mapConversationMessages({
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          content: "上传的文件\n《月报.xlsx》\n表格\n\n问题\n看一下",
+          attachments: [{ kind: "text", name: "月报.xlsx", text: "表格" }],
+        },
+      ],
+    });
+    expect(messages[0]?.attachments).toEqual([
+      expect.objectContaining({ kind: "text", name: "月报.xlsx", text: "表格" }),
+    ]);
+  });
 });

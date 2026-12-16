@@ -1,5 +1,6 @@
-import { storedChatAttachments, uid, type ChatBubble } from "@/lib/ai/chat";
+import { storedChatAttachments, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 import type { AgentConversationDetail, AgentConversationSummary } from "@/lib/ai/client";
+import { historyFileTitle, unpackStoredFileAsk } from "@/components/wiki-chat/prompt";
 
 export type WikiThread = {
   id: string;
@@ -23,32 +24,55 @@ export function saveActiveThreadId(id: string | null) {
   }
 }
 
+function restoreUserBubble(message: AgentConversationDetail["messages"][number]): ChatBubble {
+  const stored = storedChatAttachments(message.attachments);
+  const unpacked = unpackStoredFileAsk(message.content);
+  const images = stored.filter((file) => file.kind === "image");
+  const texts = stored.filter((file) => file.kind === "text");
+  const files: LocalAttachment[] = [
+    ...images,
+    ...(texts.length
+      ? texts
+      : (unpacked?.files.map((file) => ({ id: uid(), kind: "text" as const, name: file.name, text: file.text })) ?? [])),
+  ];
+  return {
+    id: message.id || uid(),
+    role: "user",
+    content: unpacked ? unpacked.ask : message.content,
+    ...(files.length ? { attachments: files } : {}),
+    ...(message.sources?.length ? { sources: message.sources } : {}),
+  };
+}
+
 export function summaryToThread(item: AgentConversationSummary): WikiThread {
   return {
     id: item.id,
     updatedAt: item.updatedAt,
-    title: item.title,
+    title: historyFileTitle(item.title) || item.title,
     preview: item.preview,
     bubbles: [],
   };
 }
 
 export function detailToThread(item: AgentConversationDetail): WikiThread {
+  const bubbles = item.messages.map((message) => {
+    if (message.role === "user") {
+      return restoreUserBubble(message);
+    }
+    return {
+      id: message.id || uid(),
+      role: message.role,
+      content: message.content,
+      ...(message.sources?.length ? { sources: message.sources } : {}),
+    };
+  });
+  const fileNames = bubbles.flatMap((bubble) => bubble.attachments?.map((file) => file.name) ?? []);
   return {
     id: item.id,
     updatedAt: item.updatedAt,
-    title: item.title,
+    title: historyFileTitle(item.title) || fileNames.join("、") || item.title,
     preview: item.preview,
-    bubbles: item.messages.map((message) => {
-      const attachments = storedChatAttachments(message.attachments).filter((file) => file.kind === "image");
-      return {
-        id: message.id || uid(),
-        role: message.role,
-        content: message.content,
-        ...(attachments.length ? { attachments } : {}),
-        ...(message.sources?.length ? { sources: message.sources } : {}),
-      };
-    }),
+    bubbles,
   };
 }
 
