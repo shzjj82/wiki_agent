@@ -7,6 +7,7 @@ import { ChatMarkdown } from "@/components/editor-spotlight/ChatMarkdown";
 import { PendingAttachments } from "@/components/editor-spotlight/ChatAttachments";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
 import { AI_FILE_ACCEPT, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { filesFromClipboard } from "@/lib/ai/publishAttachments";
 import { renderCitedMarkdown, withCiteMarks } from "@/lib/ai/cite-marks";
 import { sourceTypeKey, type WikiSource } from "@/lib/ai/sources";
 import { locateFromSource, parseLocate, type LocateTarget } from "@/lib/locate/target";
@@ -289,6 +290,14 @@ export function ChatComposer({
           aria-label={tr("wikiAsk.placeholder")}
           className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 sm:text-sm"
           onChange={(event) => onPromptChange(event.target.value)}
+          onPaste={(event) => {
+            const files = filesFromClipboard(event.clipboardData);
+            if (!files.length || !loggedIn || sending || uploading) {
+              return;
+            }
+            event.preventDefault();
+            onFiles(files);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();

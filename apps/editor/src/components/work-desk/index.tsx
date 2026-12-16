@@ -3,8 +3,8 @@ import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
 import { ChatMarkdown } from "@/components/editor-spotlight/ChatMarkdown";
-import type { AiAttachment } from "@myblog/shared";
 import { aiChat } from "@/lib/ai/client";
+import { fileFromDataUrl, publishChatAttachments } from "@/lib/ai/publishAttachments";
 import { aiErrorMessage, uid, type ChatBubble } from "@/lib/ai/chat";
 import { extractSkills, skillPreview } from "@/lib/ai/skills";
 import { captureLook, observeSkill, skillKey } from "@/lib/work/observe";
@@ -168,7 +168,17 @@ export function WorkDesk({ open, focusToken, loggedIn, onClose, onLogin, onDeliv
                   : transcript,
               },
             ],
-            attachments: shot ? [{ kind: "image", name: "screen.jpg", url: shot.url } satisfies AiAttachment] : undefined,
+            attachments: shot
+              ? await publishChatAttachments([
+                  {
+                    id: uid(),
+                    kind: "image",
+                    name: "screen.jpg",
+                    url: shot.url,
+                    file: fileFromDataUrl(shot.url, "screen.jpg") ?? undefined,
+                  },
+                ])
+              : undefined,
             system: WORK_SYSTEM,
             rag: false,
           },

@@ -201,6 +201,11 @@ export async function aiChat(
 ): Promise<AiChatResult & { sources?: WikiSource[] }> {
   const token = await requireToken();
   const messages = withDocumentContext(input.messages, input.document);
+  for (const item of input.attachments ?? []) {
+    if (item.kind === "image" && !/^https?:\/\//i.test(item.url.trim())) {
+      throw new Error(t("ai.imageUploadFailed", { name: item.name }));
+    }
+  }
 
   let response: Response;
   try {

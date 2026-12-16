@@ -4,7 +4,7 @@ import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
 
 export type LocalAttachment =
-  | { id: string; kind: "image"; name: string; url: string }
+  | { id: string; kind: "image"; name: string; url: string; file?: File }
   | { id: string; kind: "text"; name: string; text: string };
 
 export type ChatBubble = {
@@ -112,12 +112,29 @@ export function toApiMessages(list: ChatBubble[]): AiChatMessage[] {
   return list.map((item) => ({ role: item.role, content: item.content }));
 }
 
+export function isRemoteFileUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
 export function toApiAttachments(list: LocalAttachment[]): AiAttachment[] {
-  return list.map((item) =>
-    item.kind === "image"
-      ? { kind: "image", name: item.name, url: item.url }
-      : { kind: "text", name: item.name, text: item.text },
-  );
+  const out: AiAttachment[] = [];
+  for (const item of list) {
+    if (item.kind === "text") {
+      out.push({ kind: "text", name: item.name, text: item.text });
+      continue;
+    }
+    if (isRemoteFileUrl(item.url)) {
+      out.push({ kind: "image", name: item.name, url: item.url.trim() });
+    }
+  }
+  return out;
+}
+
+export function isImageFile(file: File): boolean {
+  if (file.type.startsWith("image/")) {
+    return true;
+  }
+  return /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(file.name);
 }
 
 export function buildUserChatContent(input: {
@@ -142,11 +159,11 @@ function readDataUrl(file: File): Promise<string> {
   });
 }
 
-/** 解析本地文件为附件；图片转成 data URL，文本读入内存 */
+/** 评论附件会写进页面数据，图片继续用 data URL 预览。 */
 export async function parseLocalFiles(files: File[]): Promise<LocalAttachment[]> {
   const out: LocalAttachment[] = [];
   for (const file of files) {
-    if (file.type.startsWith("image/")) {
+    if (isImageFile(file)) {
       if (file.size > 4_000_000) {
         throw new Error(t("ai.imageTooLarge", { name: file.name }));
       }
@@ -165,4 +182,40 @@ export async function parseLocalFiles(files: File[]): Promise<LocalAttachment[]>
     throw new Error(t("ai.unsupportedFile", { name: file.name }));
   }
   return out;
+}
+
+/** 聊天附件保留原始 File；预览用 blob 地址，发送前再上传。 */
+export async function parseChatFiles(files: File[]): Promise<LocalAttachment[]> {
+  const out: LocalAttachment[] = [];
+  for (const file of files) {
+    if (isImageFile(file)) {
+      if (file.size > 4_000_000) {
+        throw new Error(t("ai.imageTooLarge", { name: file.name }));
+      }
+      out.push({
+        id: `${Date.now()}-${file.name}`,
+        kind: "image",
+        name: file.name || "image.png",
+        url: URL.createObjectURL(file),
+        file,
+      });
+      continue;
+    }
+    if (isTextFile(file)) {
+      if (file.size > 200_000) {
+        throw new Error(t("ai.textAttachmentTooLarge", { name: file.name }));
+      }
+      const text = await file.text();
+      out.push({ id: `${Date.now()}-${file.name}`, kind: "text", name: file.name, text });
+      continue;
+    }
+    throw new Error(t("ai.unsupportedFile", { name: file.name }));
+  }
+  return out;
+}
+
+export function revokeChatPreview(item: LocalAttachment) {
+  if (item.kind === "image" && item.url.startsWith("blob:")) {
+    URL.revokeObjectURL(item.url);
+  }
 }

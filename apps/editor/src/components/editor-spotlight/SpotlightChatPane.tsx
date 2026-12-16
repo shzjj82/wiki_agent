@@ -8,7 +8,8 @@ import type { DraftInsert } from "./useSpotlightChat";
 import { Button } from "@/components/ui/button";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { AI_FILE_ACCEPT, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { AI_FILE_ACCEPT, revokeChatPreview, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { filesFromClipboard } from "@/lib/ai/publishAttachments";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
@@ -255,7 +256,15 @@ export function SpotlightChatPane({
           {attachments.length ? (
             <PendingAttachments
               items={attachments}
-              onRemove={(id) => setAttachments((prev) => prev.filter((item) => item.id !== id))}
+              onRemove={(id) =>
+                setAttachments((prev) => {
+                  const drop = prev.find((item) => item.id === id);
+                  if (drop) {
+                    revokeChatPreview(drop);
+                  }
+                  return prev.filter((item) => item.id !== id);
+                })
+              }
               className="pb-2"
             />
           ) : null}
@@ -270,7 +279,7 @@ export function SpotlightChatPane({
             className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 sm:text-sm"
             onChange={(event) => onPromptChange(event.target.value)}
             onPaste={(event) => {
-              const files = Array.from(event.clipboardData?.files ?? []);
+              const files = filesFromClipboard(event.clipboardData);
               if (!files.length) {
                 return;
               }

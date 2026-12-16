@@ -634,6 +634,7 @@ export const ko: Messages = {
     "unsupportedFile": "아직 지원하지 않습니다: {{name}}",
     "textAttachmentTooLarge": "텍스트 첨부가 너무 큽니다: {{name}}",
     "imageTooLarge": "이미지가 너무 큽니다: {{name}}",
+    "imageUploadFailed": "이미지를 올리지 못했습니다: {{name}}",
     "attachmentsPrompt": "올린 첨부를 보고 어떻게 쓸지 같이 이야기해 주세요.",
     "selectionPrompt": "위에서 고른 내용에 대해 다시 쓰거나 보충할 안을 주세요.",
     "myQuestion": "【내 질문】",

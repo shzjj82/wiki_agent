@@ -9,7 +9,8 @@ import {
   listAgentConversations,
 } from "@/lib/ai/client";
 import { citePlain } from "@/lib/ai/cite-marks";
-import { aiErrorMessage, toApiAttachments, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { aiErrorMessage, revokeChatPreview, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { publishChatAttachments } from "@/lib/ai/publishAttachments";
 import {
   SKILL_SYSTEM,
   extractSkills,
@@ -300,8 +301,8 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const uploadedFiles = toApiAttachments(attach).filter((item) =>
-        item.kind === "image" ? Boolean(item.url) : Boolean(item.text.trim()),
+      const uploadedFiles = await publishChatAttachments(
+        attach.filter((item) => (item.kind === "image" ? Boolean(item.file || item.url) : Boolean(item.text.trim()))),
       );
       const messages: AiChatMessage[] = history
         .map((item) => ({
@@ -546,7 +547,15 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
         showHint={!isMobile}
         safeBottom={isMobile && !viewport.keyboardOpen}
         onPromptChange={setPrompt}
-        onRemoveAttachment={(id) => setAttachments((prev) => prev.filter((item) => item.id !== id))}
+        onRemoveAttachment={(id) =>
+          setAttachments((prev) => {
+            const drop = prev.find((item) => item.id === id);
+            if (drop) {
+              revokeChatPreview(drop);
+            }
+            return prev.filter((item) => item.id !== id);
+          })
+        }
         onFiles={(files) => void addFiles(files)}
         onSend={() => void send()}
         onLogin={onLogin}

@@ -634,6 +634,7 @@ export const ja: Messages = {
     "unsupportedFile": "まだ対応していません：{{name}}",
     "textAttachmentTooLarge": "テキスト添付が大きすぎます：{{name}}",
     "imageTooLarge": "画像が大きすぎます：{{name}}",
+    "imageUploadFailed": "画像をアップロードできませんでした：{{name}}",
     "attachmentsPrompt": "アップロードした添付を踏まえて、書き方を一緒に考えてください。",
     "selectionPrompt": "上で選んだ内容について、書き直しや補足の案を出してください。",
     "myQuestion": "【質問】",

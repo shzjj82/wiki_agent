@@ -7,8 +7,7 @@ import {
   aiErrorMessage,
   buildUserChatContent,
   currentBlockIndex,
-  parseLocalFiles,
-  toApiAttachments,
+  parseChatFiles,
   toApiMessages,
   uid,
   type ChatBubble,
@@ -16,6 +15,7 @@ import {
 } from "@/lib/ai/chat";
 import { blocksToPreviewMarkdown, markdownToEditorBlocks } from "@/lib/ai/markdown";
 import { loadWritingPage, saveWritingPage, writingTitle, type WritingThread } from "@/lib/ai/writingThread";
+import { publishChatAttachments } from "@/lib/ai/publishAttachments";
 import { t } from "@/i18n";
 import { loadSession } from "@/store/remoteStore";
 
@@ -226,7 +226,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     setError("");
     setUploading(true);
     try {
-      const next = await parseLocalFiles(files);
+      const next = await parseChatFiles(files);
       setAttachments((prev) => [...prev, ...next]);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("spotlight.attachmentFailed"));
@@ -283,7 +283,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
       const result = await aiChat(
         {
           messages,
-          attachments: toApiAttachments(attach),
+          attachments: await publishChatAttachments(attach),
           document: editorDocument,
         },
         signal,

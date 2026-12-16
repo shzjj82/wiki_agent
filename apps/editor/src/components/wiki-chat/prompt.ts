@@ -1,5 +1,5 @@
 import type { AiAttachment } from "@myblog/shared";
-import { parseLocalFiles, uid, type LocalAttachment } from "@/lib/ai/chat";
+import { parseChatFiles, uid, type LocalAttachment } from "@/lib/ai/chat";
 import { readFileText } from "@/lib/document/fileText";
 import { fileExtension } from "@/lib/document/fileKinds";
 import { t } from "@/i18n";
@@ -33,7 +33,7 @@ export async function readUpload(files: File[]): Promise<LocalAttachment[]> {
     plain.push(file);
   }
   if (plain.length) {
-    out.push(...(await parseLocalFiles(plain)));
+    out.push(...(await parseChatFiles(plain)));
   }
   return out;
 }

@@ -128,6 +128,16 @@ async function uploadRemote(session: RemoteSession, file: File): Promise<Uploade
   return json.data as Uploaded;
 }
 
+/** 聊天图片只走云端上传，失败不落本机附件库。 */
+export async function uploadChatImage(session: RemoteSession, file: File): Promise<string | null> {
+  if (file.size > MAX_REMOTE_BYTES) {
+    return null;
+  }
+  const uploaded = await uploadRemote(session, file);
+  const url = uploaded?.url?.trim() ?? "";
+  return /^https?:\/\//i.test(url) ? url : null;
+}
+
 export async function saveAttachment(session: RemoteSession | null, file: File): Promise<{ data: AttachmentData; localOnly: boolean }> {
   if (file.size > MAX_ATTACHMENT_BYTES) {
     throw new Error(t("attachment.tooLarge", { name: file.name }));
