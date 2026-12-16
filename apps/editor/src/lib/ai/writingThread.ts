@@ -37,7 +37,7 @@ function keepAttachment(item: LocalAttachment): LocalAttachment | null {
     return { ...item, text: item.text.slice(0, 8000) };
   }
   if (/^https?:\/\//i.test(item.url)) {
-    return item;
+    return { id: item.id, kind: "image", name: item.name, url: item.url.trim() };
   }
   return null;
 }

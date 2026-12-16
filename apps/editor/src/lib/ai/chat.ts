@@ -116,6 +116,70 @@ export function isRemoteFileUrl(url: string): boolean {
   return /^https?:\/\//i.test(url.trim());
 }
 
+/** 历史会话和本地写作记录里只回收可再次打开的文件地址。 */
+export function storedChatAttachments(raw: unknown): LocalAttachment[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: LocalAttachment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const rec = item as Record<string, unknown>;
+    if (rec.kind === "image") {
+      const name = String(rec.name ?? "").trim();
+      const url = String(rec.url ?? "").trim();
+      if (!name || !isRemoteFileUrl(url)) {
+        continue;
+      }
+      out.push({
+        id: String(rec.id ?? "").trim() || uid(),
+        kind: "image",
+        name,
+        url,
+      });
+      continue;
+    }
+    if (rec.kind === "text") {
+      const name = String(rec.name ?? "").trim();
+      const text = String(rec.text ?? "");
+      if (!name || !text) {
+        continue;
+      }
+      out.push({
+        id: String(rec.id ?? "").trim() || uid(),
+        kind: "text",
+        name,
+        text,
+      });
+    }
+  }
+  return out;
+}
+
+/** 发送成功后把气泡里的图片换成上传后的文件地址，历史记录才能留下来。 */
+export function withRemoteImageUrls(local: LocalAttachment[] | undefined, published: AiAttachment[]): LocalAttachment[] | undefined {
+  if (!local?.length) {
+    return local;
+  }
+  const urls = published.filter((item): item is Extract<AiAttachment, { kind: "image" }> => item.kind === "image").map((item) => item.url.trim());
+  let index = 0;
+  let changed = false;
+  const next = local.map((item) => {
+    if (item.kind !== "image") {
+      return item;
+    }
+    const url = urls[index++];
+    if (!url || !isRemoteFileUrl(url) || url === item.url) {
+      return item;
+    }
+    changed = true;
+    return { id: item.id, kind: "image" as const, name: item.name, url };
+  });
+  return changed ? next : local;
+}
+
 export function toApiAttachments(list: LocalAttachment[]): AiAttachment[] {
   const out: AiAttachment[] = [];
   for (const item of list) {

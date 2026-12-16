@@ -24,9 +24,17 @@ export function scrollParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
+export function imagePreviewOpen(): boolean {
+  return Boolean(document.querySelector(".cdx-image-preview"));
+}
+
 export function openImagePreview(src: string, alt: string) {
+  document.querySelector(".cdx-image-preview")?.remove();
   const overlay = document.createElement("div");
   overlay.className = "cdx-image-preview";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", alt || "image");
   const image = document.createElement("img");
   image.src = src;
   image.alt = alt;
@@ -34,15 +42,17 @@ export function openImagePreview(src: string, alt: string) {
   overlay.append(image);
   const close = () => {
     overlay.remove();
-    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("keydown", onKey, true);
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
       close();
     }
   };
   overlay.addEventListener("click", close);
-  document.addEventListener("keydown", onKey);
+  window.addEventListener("keydown", onKey, true);
   document.body.append(overlay);
 }
 

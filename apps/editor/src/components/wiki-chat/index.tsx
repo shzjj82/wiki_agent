@@ -9,8 +9,9 @@ import {
   listAgentConversations,
 } from "@/lib/ai/client";
 import { citePlain } from "@/lib/ai/cite-marks";
-import { aiErrorMessage, revokeChatPreview, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { aiErrorMessage, revokeChatPreview, uid, withRemoteImageUrls, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 import { publishChatAttachments } from "@/lib/ai/publishAttachments";
+import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import {
   SKILL_SYSTEM,
   extractSkills,
@@ -111,6 +112,9 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (imagePreviewOpen()) {
+          return;
+        }
         event.preventDefault();
         if (historyOpen) {
           setHistoryOpen(false);
@@ -304,6 +308,13 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
       const uploadedFiles = await publishChatAttachments(
         attach.filter((item) => (item.kind === "image" ? Boolean(item.file || item.url) : Boolean(item.text.trim()))),
       );
+      if (user) {
+        setBubbles((prev) =>
+          prev.map((item) =>
+            item.id === user.id ? { ...item, attachments: withRemoteImageUrls(item.attachments, uploadedFiles) } : item,
+          ),
+        );
+      }
       const messages: AiChatMessage[] = history
         .map((item) => ({
           role: item.role,

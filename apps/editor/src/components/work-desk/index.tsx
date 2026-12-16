@@ -8,6 +8,7 @@ import { fileFromDataUrl, publishChatAttachments } from "@/lib/ai/publishAttachm
 import { aiErrorMessage, uid, type ChatBubble } from "@/lib/ai/chat";
 import { extractSkills, skillPreview } from "@/lib/ai/skills";
 import { captureLook, observeSkill, skillKey } from "@/lib/work/observe";
+import { imagePreviewOpen, openImagePreview } from "@/components/block-editor/tools/image/dom";
 import { extractDeliverable, takeLooks, takeQuestions, WORK_SYSTEM } from "@/lib/work/task";
 import { useTranslation } from "react-i18next";
 
@@ -98,6 +99,9 @@ export function WorkDesk({ open, focusToken, loggedIn, onClose, onLogin, onDeliv
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (imagePreviewOpen()) {
+          return;
+        }
         event.preventDefault();
         onClose();
       }
@@ -308,7 +312,16 @@ export function WorkDesk({ open, focusToken, loggedIn, onClose, onLogin, onDeliv
               item.notice ? (
                 <div key={item.id} className="text-muted-foreground mx-auto max-w-[92%] rounded-xl bg-muted/70 px-3 py-2 text-left text-xs leading-5 whitespace-pre-wrap">
                   {item.content}
-                  {item.shot ? <img src={item.shot} alt="" className="mt-2 max-h-44 w-full rounded-lg object-contain" /> : null}
+                  {item.shot ? (
+                    <button
+                      type="button"
+                      className="mt-2 block w-full cursor-zoom-in"
+                      aria-label={t("image.preview")}
+                      onClick={() => openImagePreview(item.shot!, t("image.preview"))}
+                    >
+                      <img src={item.shot} alt="" className="max-h-44 w-full rounded-lg object-contain" />
+                    </button>
+                  ) : null}
                 </div>
               ) : item.role === "assistant" ? (
                 <div key={item.id} className="bg-muted/70 max-w-[92%] space-y-2 rounded-2xl rounded-bl-md px-3 py-2 text-sm">

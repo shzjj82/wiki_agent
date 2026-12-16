@@ -10,6 +10,7 @@ import {
   parseChatFiles,
   toApiMessages,
   uid,
+  withRemoteImageUrls,
   type ChatBubble,
   type LocalAttachment,
 } from "@/lib/ai/chat";
@@ -280,10 +281,16 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         return;
       }
       const messages = toApiMessages(nextBubbles);
+      const published = await publishChatAttachments(attach);
+      setBubbles((prev) =>
+        prev.map((item) =>
+          item.id === userBubble.id ? { ...item, attachments: withRemoteImageUrls(item.attachments, published) } : item,
+        ),
+      );
       const result = await aiChat(
         {
           messages,
-          attachments: await publishChatAttachments(attach),
+          attachments: published,
           document: editorDocument,
         },
         signal,

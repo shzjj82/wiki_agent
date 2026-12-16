@@ -10,6 +10,7 @@ import { pageTitle } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useVisualViewport } from "@/lib/useKeyboardInset";
+import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import "./spotlight.css";
 
 export type SpotlightAction = {
@@ -241,6 +242,9 @@ export function EditorSpotlight({
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
+        return;
+      }
+      if (imagePreviewOpen()) {
         return;
       }
       event.preventDefault();

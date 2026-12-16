@@ -34,6 +34,33 @@ describe("writing threads", () => {
     expect(loadWritingPage("missing").threads).toEqual([]);
   });
 
+  it("keeps uploaded image urls in writing history", () => {
+    saveWritingPage("page-a", {
+      activeId: "t1",
+      threads: [
+        {
+          id: "t1",
+          title: "看图",
+          updatedAt: 2,
+          bubbles: [
+            {
+              id: "1",
+              role: "user",
+              content: "这是什么",
+              attachments: [
+                { id: "img", kind: "image", name: "a.png", url: "https://cdn.example/a.png", file: new File(["x"], "a.png") },
+                { id: "local", kind: "image", name: "b.png", url: "blob:local" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(loadWritingPage("page-a").threads[0]?.bubbles[0]?.attachments).toEqual([
+      { id: "img", kind: "image", name: "a.png", url: "https://cdn.example/a.png" },
+    ]);
+  });
+
   it("turns an older single transcript into one history item", () => {
     localStorage.setItem(
       "editor:writing-threads",

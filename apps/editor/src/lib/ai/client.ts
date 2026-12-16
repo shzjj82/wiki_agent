@@ -1,4 +1,5 @@
 import type { AiAttachment, AiChatMessage, AiChatResult, EditorJsDocument } from "@myblog/shared";
+import { storedChatAttachments, type LocalAttachment } from "@/lib/ai/chat";
 import { readSources, type WikiSource } from "@/lib/ai/sources";
 import { gatewayUrl, loadSession, prepareSession } from "@/store/remoteStore";
 import { t } from "@/i18n";
@@ -391,8 +392,16 @@ export type AgentConversationSummary = {
   updatedAt: number;
 };
 
+export type AgentConversationMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  attachments?: LocalAttachment[];
+  sources?: WikiSource[];
+};
+
 export type AgentConversationDetail = AgentConversationSummary & {
-  messages: { id: string; role: "user" | "assistant"; content: string; sources?: WikiSource[] }[];
+  messages: AgentConversationMessage[];
 };
 
 function mapSummary(row: Record<string, unknown>, fallback: string): AgentConversationSummary | null {
@@ -411,7 +420,7 @@ function mapSummary(row: Record<string, unknown>, fallback: string): AgentConver
   };
 }
 
-function mapMessages(data: unknown): AgentConversationDetail["messages"] {
+export function mapConversationMessages(data: unknown): AgentConversationDetail["messages"] {
   const source = Array.isArray(data)
     ? data
     : data && typeof data === "object" && Array.isArray((data as { messages?: unknown }).messages)
@@ -428,7 +437,8 @@ function mapMessages(data: unknown): AgentConversationDetail["messages"] {
       continue;
     }
     const content = asText(row.content);
-    if (!content) {
+    const attachments = storedChatAttachments(row.attachments);
+    if (!content && !attachments.length) {
       continue;
     }
     const sources = readSources(row.sources);
@@ -436,6 +446,7 @@ function mapMessages(data: unknown): AgentConversationDetail["messages"] {
       id: asText(row.id) || `${role}-${out.length}`,
       role,
       content,
+      ...(attachments.length ? { attachments } : {}),
       ...(sources.length ? { sources } : {}),
     });
   }
@@ -459,7 +470,7 @@ export async function getAgentConversation(id: string, untitled: string): Promis
     preview: "",
     updatedAt: Date.now(),
   };
-  const messages = mapMessages(data);
+  const messages = mapConversationMessages(data);
   const last = [...messages].reverse().find((item) => item.role === "assistant") ?? messages.at(-1);
   return {
     ...summary,

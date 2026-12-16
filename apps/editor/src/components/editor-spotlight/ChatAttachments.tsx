@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { AttachFileIcon } from "@/components/file-type-icon";
+import { openImagePreview } from "@/components/block-editor/tools/image/dom";
 import {
   downloadTextAttachment,
   type LocalAttachment,
@@ -25,8 +26,15 @@ export function PendingAttachments({ items, onRemove, className }: PendingProps)
       {items.map((item) =>
         item.kind === "image" ? (
           <span key={item.id} className="relative size-[52px] overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
-            <img src={item.url} alt={item.name} className="size-full object-cover" />
-            <span className="absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 py-[1px] text-[9px] font-semibold tracking-wide text-white uppercase">
+            <button
+              type="button"
+              className="size-full cursor-zoom-in"
+              aria-label={t("image.preview")}
+              onClick={() => openImagePreview(item.url, item.name)}
+            >
+              <img src={item.url} alt={item.name} className="size-full object-cover" />
+            </button>
+            <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 py-[1px] text-[9px] font-semibold tracking-wide text-white uppercase">
               {attachFileLabel(attachFileKind(item.name))}
             </span>
             {onRemove ? (
@@ -87,21 +95,20 @@ export function BubbleAttachments({ items }: BubbleProps) {
     <div className="editor-spotlight-bubble-attach">
       {items.map((file) =>
         file.kind === "image" ? (
-          <a
+          <button
             key={file.id}
-            href={file.url}
-            download={file.name}
-            target="_blank"
-            rel="noreferrer"
+            type="button"
             className="editor-spotlight-bubble-attach-item"
-            title={t("spotlight.download", { name: file.name })}
+            title={t("image.preview")}
+            aria-label={t("image.preview")}
+            onClick={() => openImagePreview(file.url, file.name)}
           >
             <img src={file.url} alt="" className="size-8 rounded-md object-cover" />
             <span className="min-w-0">
               <span className="block truncate">{displayName(file.name)}</span>
               <span className="text-[10px] uppercase opacity-70">{attachFileLabel(attachFileKind(file.name))}</span>
             </span>
-          </a>
+          </button>
         ) : (
           <button
             key={file.id}

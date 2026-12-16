@@ -1,4 +1,4 @@
-import { uid, type ChatBubble } from "@/lib/ai/chat";
+import { storedChatAttachments, uid, type ChatBubble } from "@/lib/ai/chat";
 import type { AgentConversationDetail, AgentConversationSummary } from "@/lib/ai/client";
 
 export type WikiThread = {
@@ -39,12 +39,16 @@ export function detailToThread(item: AgentConversationDetail): WikiThread {
     updatedAt: item.updatedAt,
     title: item.title,
     preview: item.preview,
-    bubbles: item.messages.map((message) => ({
-      id: message.id || uid(),
-      role: message.role,
-      content: message.content,
-      ...(message.sources?.length ? { sources: message.sources } : {}),
-    })),
+    bubbles: item.messages.map((message) => {
+      const attachments = storedChatAttachments(message.attachments).filter((file) => file.kind === "image");
+      return {
+        id: message.id || uid(),
+        role: message.role,
+        content: message.content,
+        ...(attachments.length ? { attachments } : {}),
+        ...(message.sources?.length ? { sources: message.sources } : {}),
+      };
+    }),
   };
 }
 

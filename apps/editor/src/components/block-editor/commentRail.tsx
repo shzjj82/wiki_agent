@@ -5,6 +5,7 @@ import { Paperclip, Pencil, Send, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { BubbleAttachments, PendingAttachments } from "@/components/editor-spotlight/ChatAttachments";
+import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import { AI_FILE_ACCEPT, parseLocalFiles, type LocalAttachment } from "@/lib/ai/chat";
 import { cn } from "@/lib/utils";
 import { COMMENT_MARK, backfillCommentTimes, commentQuote, commentRecords, notifyCommentChange, type CommentRecord } from "./commentMark";
@@ -150,6 +151,9 @@ export function CommentSidebar({ holder, readOnly }: { holder: HTMLElement | nul
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (imagePreviewOpen()) {
+          return;
+        }
         closeCommentSidebar();
       }
     };
