@@ -3,7 +3,7 @@
   padding-bottom: 40px !important;
 }
 
-/* 整页历史回放：锁住高度 + 遮罩 loading，避免 clear 后整页空白塌陷 */
+/* 整页历史回放：锁住高度 + Element Plus 式遮罩 loading（居中转圈 + 文案，无浮层按钮） */
 .notion-editor--history-applying {
   position: relative;
   min-height: var(--history-min-height, 12rem);
@@ -20,46 +20,72 @@
   inset: 0;
   z-index: 6;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding-top: min(28%, 10rem);
-  background: color-mix(in oklab, var(--background, #fff) 86%, transparent);
+  background: color-mix(in oklab, var(--background, #fff) 72%, transparent);
   pointer-events: none;
 }
 
-.notion-editor__history-loading-chip {
-  display: inline-flex;
+.notion-editor__history-loading-body {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 0.55rem 0.9rem 0.55rem 0.7rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--border, #e5e5e5) 90%, transparent);
-  background: var(--background, #fff);
-  color: var(--muted-foreground, #787774);
-  font-size: 13px;
-  line-height: 1;
-  box-shadow: 0 6px 20px rgba(15, 15, 15, 0.06);
+  gap: 12px;
 }
 
 .notion-editor__history-loading-spinner {
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 2px solid color-mix(in oklab, var(--muted-foreground, #787774) 30%, transparent);
-  border-top-color: var(--foreground, #191919);
-  border-radius: 50%;
-  animation: notion-history-spin 0.7s linear infinite;
+  width: 42px;
+  height: 42px;
+  color: var(--foreground, #191919);
+  animation: notion-history-rotate 2s linear infinite;
 }
 
-@keyframes notion-history-spin {
+.notion-editor__history-loading-spinner .path {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+  animation: notion-history-dash 1.5s ease-in-out infinite;
+}
+
+.notion-editor__history-loading-text {
+  margin: 0;
+  color: var(--muted-foreground, #787774);
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+@keyframes notion-history-rotate {
   to {
     transform: rotate(360deg);
   }
 }
 
+@keyframes notion-history-dash {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -35;
+  }
+  100% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -124;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .notion-editor__history-loading-spinner {
+  .notion-editor__history-loading-spinner,
+  .notion-editor__history-loading-spinner .path {
     animation: none;
+  }
+
+  .notion-editor__history-loading-spinner .path {
+    stroke-dasharray: 80, 200;
+    stroke-dashoffset: -40;
   }
 }
 

@@ -719,7 +719,7 @@ export function BlockEditor({
     }
   }
 
-  /** 整页历史回放时盖一层 loading，并锁住红区高度，避免清空后整页空白 */
+  /** 整页历史回放时盖一层 Element Plus 式遮罩 loading，并锁住红区高度 */
   function showHistoryLoading(root: HTMLElement | null, holder: HTMLElement | null) {
     if (!root) {
       return;
@@ -734,18 +734,26 @@ export function BlockEditor({
       overlay.className = "notion-editor__history-loading";
       overlay.setAttribute("role", "status");
       overlay.setAttribute("aria-live", "polite");
-      const chip = document.createElement("div");
-      chip.className = "notion-editor__history-loading-chip";
-      const spinner = document.createElement("span");
-      spinner.className = "notion-editor__history-loading-spinner";
+      const body = document.createElement("div");
+      body.className = "notion-editor__history-loading-body";
+      const spinner = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      spinner.setAttribute("class", "notion-editor__history-loading-spinner");
+      spinner.setAttribute("viewBox", "0 0 50 50");
       spinner.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      path.setAttribute("class", "path");
+      path.setAttribute("cx", "25");
+      path.setAttribute("cy", "25");
+      path.setAttribute("r", "20");
+      spinner.append(path);
+      const label = document.createElement("p");
+      label.className = "notion-editor__history-loading-text";
       label.textContent = t("app.historyRestoring");
-      chip.append(spinner, label);
-      overlay.append(chip);
+      body.append(spinner, label);
+      overlay.append(body);
       root.append(overlay);
     } else {
-      const label = overlay.querySelector(".notion-editor__history-loading-chip span:last-child");
+      const label = overlay.querySelector(".notion-editor__history-loading-text");
       if (label) {
         label.textContent = t("app.historyRestoring");
       }
