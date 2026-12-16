@@ -2,7 +2,7 @@ import type { EditorJsBlock, EditorJsDocument } from "./editor.js";
 
 export type AiAttachment =
   | { kind: "image"; name: string; url: string }
-  | { kind: "text"; name: string; text: string };
+  | { kind: "text"; name: string; text: string; url?: string };
 
 export type AiChatRole = "user" | "assistant";
 

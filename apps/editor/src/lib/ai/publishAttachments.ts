@@ -53,12 +53,40 @@ function fileOf(item: Extract<LocalAttachment, { kind: "image" }>): File | null 
   return null;
 }
 
-/** 聊天图片必须先上传成文件地址；不会把 base64 发给对话接口。 */
-export async function publishChatAttachments(list: LocalAttachment[]): Promise<AiAttachment[]> {
+async function uploadRemoteFile(file: File, name: string): Promise<string> {
   const session = loadSession();
+  if (!session) {
+    throw new Error("UNAUTHORIZED");
+  }
+  const remote = await uploadChatImage(session, file);
+  if (!remote) {
+    throw new Error(t("ai.fileUploadFailed", { name }));
+  }
+  return remote;
+}
+
+/** 聊天附件必须先上传成文件地址；不会把 base64 发给对话接口。 */
+export async function publishChatAttachments(list: LocalAttachment[]): Promise<AiAttachment[]> {
   const out: AiAttachment[] = [];
   for (const item of list) {
     if (item.kind !== "image") {
+      const current = item.url?.trim() ?? "";
+      if (isRemoteFileUrl(current)) {
+        out.push({ kind: "text", name: item.name, text: item.text, url: current });
+        continue;
+      }
+      if (item.file) {
+        try {
+          const url = await uploadRemoteFile(item.file, item.name);
+          out.push({ kind: "text", name: item.name, text: item.text, url });
+        } catch (err) {
+          if (err instanceof Error && err.message === "UNAUTHORIZED") {
+            throw err;
+          }
+          out.push({ kind: "text", name: item.name, text: item.text });
+        }
+        continue;
+      }
       out.push({ kind: "text", name: item.name, text: item.text });
       continue;
     }
@@ -71,14 +99,14 @@ export async function publishChatAttachments(list: LocalAttachment[]): Promise<A
     if (!file) {
       throw new Error(t("ai.imageUploadFailed", { name: item.name }));
     }
-    if (!session) {
-      throw new Error("UNAUTHORIZED");
-    }
-    const remote = await uploadChatImage(session, file);
-    if (!remote) {
+    try {
+      out.push({ kind: "image", name: item.name, url: await uploadRemoteFile(file, item.name) });
+    } catch (err) {
+      if (err instanceof Error && err.message === "UNAUTHORIZED") {
+        throw err;
+      }
       throw new Error(t("ai.imageUploadFailed", { name: item.name }));
     }
-    out.push({ kind: "image", name: item.name, url: remote });
   }
   return out;
 }

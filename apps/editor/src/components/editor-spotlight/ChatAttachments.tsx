@@ -1,13 +1,11 @@
 import { X } from "lucide-react";
 import { AttachFileIcon } from "@/components/file-type-icon";
-import { openImagePreview } from "@/components/block-editor/tools/image/dom";
-import {
-  downloadTextAttachment,
-  type LocalAttachment,
-} from "@/lib/ai/chat";
+import { openChatAttachmentPreview } from "./chatFilePreview";
+import { type LocalAttachment } from "@/lib/ai/chat";
 import { attachFileKind, attachFileLabel, fileExtension } from "@/lib/document/fileKinds";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import "./spotlight.css";
 
 type PendingProps = {
   items: LocalAttachment[];
@@ -30,7 +28,7 @@ export function PendingAttachments({ items, onRemove, className }: PendingProps)
               type="button"
               className="size-full cursor-zoom-in"
               aria-label={t("image.preview")}
-              onClick={() => openImagePreview(item.url, item.name)}
+              onClick={() => openChatAttachmentPreview(item)}
             >
               <img src={item.url} alt={item.name} className="size-full object-cover" />
             </button>
@@ -49,12 +47,19 @@ export function PendingAttachments({ items, onRemove, className }: PendingProps)
             ) : null}
           </span>
         ) : (
-          <span key={item.id} className="relative flex max-w-[200px] items-center gap-2 rounded-xl border border-border bg-background py-1.5 pr-7 pl-1.5 shadow-sm">
-            <AttachFileIcon name={item.name} size={32} />
-            <span className="min-w-0">
-              <span className="block truncate text-xs font-medium">{displayName(item.name)}</span>
-              <span className="text-muted-foreground block text-[10px] font-medium tracking-wide uppercase">{attachFileLabel(attachFileKind(item.name))}</span>
-            </span>
+          <span key={item.id} className="relative flex max-w-[200px] items-center rounded-xl border border-border bg-background shadow-sm">
+            <button
+              type="button"
+              className={`flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-1.5 text-left ${onRemove ? "pr-7" : "pr-2"}`}
+              aria-label={t("attachment.previewFile", { name: item.name })}
+              onClick={() => openChatAttachmentPreview(item)}
+            >
+              <AttachFileIcon name={item.name} size={32} />
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium">{displayName(item.name)}</span>
+                <span className="text-muted-foreground block text-[10px] font-medium tracking-wide uppercase">{attachFileLabel(attachFileKind(item.name))}</span>
+              </span>
+            </button>
             {onRemove ? (
               <button
                 type="button"
@@ -101,7 +106,7 @@ export function BubbleAttachments({ items }: BubbleProps) {
             className="editor-spotlight-bubble-attach-item"
             title={t("image.preview")}
             aria-label={t("image.preview")}
-            onClick={() => openImagePreview(file.url, file.name)}
+            onClick={() => openChatAttachmentPreview(file)}
           >
             <img src={file.url} alt="" className="size-8 rounded-md object-cover" />
             <span className="min-w-0">
@@ -114,8 +119,9 @@ export function BubbleAttachments({ items }: BubbleProps) {
             key={file.id}
             type="button"
             className="editor-spotlight-bubble-attach-item"
-            title={t("spotlight.download", { name: file.name })}
-            onClick={() => downloadTextAttachment(file)}
+            title={t("attachment.previewFile", { name: file.name })}
+            aria-label={t("attachment.previewFile", { name: file.name })}
+            onClick={() => openChatAttachmentPreview(file)}
           >
             <AttachFileIcon name={file.name} size={28} />
             <span className="min-w-0">

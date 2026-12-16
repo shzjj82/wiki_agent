@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 
 export type LocalAttachment =
   | { id: string; kind: "image"; name: string; url: string; file?: File }
-  | { id: string; kind: "text"; name: string; text: string };
+  | { id: string; kind: "text"; name: string; text: string; url?: string; file?: File };
 
 export type ChatBubble = {
   id: string;
@@ -50,7 +50,7 @@ export function downloadTextAttachment(file: Extract<LocalAttachment, { kind: "t
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
-  link.download = file.name || "attachment.txt";
+  link.download = extractedDownloadName(file.name);
   link.rel = "noopener";
   window.document.body.appendChild(link);
   link.click();
@@ -116,6 +116,49 @@ export function isRemoteFileUrl(url: string): boolean {
   return /^https?:\/\//i.test(url.trim());
 }
 
+/** 预览只打开公开的 https 文件地址，避免把本机或内网地址拿去请求。 */
+export function isSafePreviewUrl(url: string): boolean {
+  if (!isRemoteFileUrl(url)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.username || parsed.password) {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".localhost")) {
+      return true;
+    }
+    if (parsed.protocol !== "https:") {
+      return false;
+    }
+    if (
+      host === "0.0.0.0" ||
+      host === "[::1]" ||
+      host.startsWith("127.") ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractedDownloadName(name: string): string {
+  const ext = name.toLowerCase().match(/\.([^./]+)$/)?.[1] ?? "";
+  const textLike = new Set(["txt", "md", "markdown", "json", "csv", "log", "ts", "tsx", "js", "jsx", "css", "html", "htm"]);
+  if (!name.trim()) {
+    return "attachment.txt";
+  }
+  return !ext || textLike.has(ext) ? name : `${name}.txt`;
+}
+
 /** 历史会话和本地写作记录里只回收可再次打开的文件地址。 */
 export function storedChatAttachments(raw: unknown): LocalAttachment[] {
   if (!Array.isArray(raw)) {
@@ -144,6 +187,7 @@ export function storedChatAttachments(raw: unknown): LocalAttachment[] {
     if (rec.kind === "text") {
       const name = String(rec.name ?? "").trim();
       const text = String(rec.text ?? "");
+      const url = String(rec.url ?? "").trim();
       if (!name || !text) {
         continue;
       }
@@ -152,30 +196,51 @@ export function storedChatAttachments(raw: unknown): LocalAttachment[] {
         kind: "text",
         name,
         text,
+        ...(isSafePreviewUrl(url) ? { url } : {}),
       });
     }
   }
   return out;
 }
 
-/** 发送成功后把气泡里的图片换成上传后的文件地址，历史记录才能留下来。 */
+function takePublished(published: AiAttachment[], used: Set<number>, kind: AiAttachment["kind"], name: string): AiAttachment | null {
+  const index = published.findIndex((item, current) => !used.has(current) && item.kind === kind && item.name === name);
+  if (index < 0) {
+    return null;
+  }
+  used.add(index);
+  return published[index] ?? null;
+}
+
+/** 发送成功后把气泡里的文件换成上传后的地址，历史记录才能留下来并预览。 */
 export function withRemoteImageUrls(local: LocalAttachment[] | undefined, published: AiAttachment[]): LocalAttachment[] | undefined {
   if (!local?.length) {
     return local;
   }
-  const urls = published.filter((item): item is Extract<AiAttachment, { kind: "image" }> => item.kind === "image").map((item) => item.url.trim());
-  let index = 0;
+  const used = new Set<number>();
   let changed = false;
   const next = local.map((item) => {
-    if (item.kind !== "image") {
+    const matched = takePublished(published, used, item.kind, item.name);
+    if (!matched) {
       return item;
     }
-    const url = urls[index++];
-    if (!url || !isRemoteFileUrl(url) || url === item.url) {
-      return item;
+    if (item.kind === "image" && matched.kind === "image") {
+      const url = matched.url.trim();
+      if (!isRemoteFileUrl(url) || url === item.url) {
+        return item;
+      }
+      changed = true;
+      return { id: item.id, kind: "image" as const, name: item.name, url };
     }
-    changed = true;
-    return { id: item.id, kind: "image" as const, name: item.name, url };
+    if (item.kind === "text" && matched.kind === "text") {
+      const url = matched.url?.trim() ?? "";
+      if (!isSafePreviewUrl(url) || url === item.url) {
+        return item;
+      }
+      changed = true;
+      return { id: item.id, kind: "text" as const, name: item.name, text: item.text, url, ...(item.file ? { file: item.file } : {}) };
+    }
+    return item;
   });
   return changed ? next : local;
 }
@@ -184,7 +249,12 @@ export function toApiAttachments(list: LocalAttachment[]): AiAttachment[] {
   const out: AiAttachment[] = [];
   for (const item of list) {
     if (item.kind === "text") {
-      out.push({ kind: "text", name: item.name, text: item.text });
+      out.push({
+        kind: "text",
+        name: item.name,
+        text: item.text,
+        ...(item.url && isSafePreviewUrl(item.url) ? { url: item.url.trim() } : {}),
+      });
       continue;
     }
     if (isRemoteFileUrl(item.url)) {
@@ -270,7 +340,7 @@ export async function parseChatFiles(files: File[]): Promise<LocalAttachment[]> 
         throw new Error(t("ai.textAttachmentTooLarge", { name: file.name }));
       }
       const text = await file.text();
-      out.push({ id: `${Date.now()}-${file.name}`, kind: "text", name: file.name, text });
+      out.push({ id: `${Date.now()}-${file.name}`, kind: "text", name: file.name, text, file });
       continue;
     }
     throw new Error(t("ai.unsupportedFile", { name: file.name }));

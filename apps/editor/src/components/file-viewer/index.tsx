@@ -38,12 +38,13 @@ type Props = {
   fill?: boolean;
   onClose: () => void;
   onLoaded?: (blob: Blob) => void;
+  onLoadError?: () => void;
 };
 
 type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; blob: Blob };
 type HtmlViewMode = "preview" | "code";
 
-export function FileViewer({ file, session, className, fill = false, onClose, onLoaded }: Props) {
+export function FileViewer({ file, session, className, fill = false, onClose, onLoaded, onLoadError }: Props) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -95,12 +96,13 @@ export function FileViewer({ file, session, className, fill = false, onClose, on
       .catch((error: unknown) => {
         if (alive) {
           setState({ status: "error", message: error instanceof Error ? error.message : t("attachment.loadFailed") });
+          onLoadError?.();
         }
       });
     return () => {
       alive = false;
     };
-  }, [file.fileId, file.source, session?.token]);
+  }, [file.fileId, file.source, session?.token, onLoadError]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -157,7 +159,7 @@ export function FileViewer({ file, session, className, fill = false, onClose, on
           <span className="block truncate text-sm font-semibold" title={file.name}>
             {file.name}
           </span>
-          <span className="block text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
+          {file.size > 0 ? <span className="block text-xs text-muted-foreground">{formatFileSize(file.size)}</span> : null}
         </span>
         {isHtml ? (
           <div role="group" aria-label={t("attachment.htmlViewMode")} className="flex shrink-0 items-center rounded-md bg-muted p-0.5">
@@ -219,6 +221,9 @@ function Preview({ blob, name, htmlMode }: { blob: Blob; name: string; htmlMode:
   if (isHtmlName(name)) {
     return htmlMode === "preview" ? <HtmlPreview blob={blob} name={name} /> : <CodePreview blob={blob} name={name} />;
   }
+  if (isPlainTextName(name)) {
+    return <CodePreview blob={blob} name={name} />;
+  }
   switch (fileKind(name)) {
     case "pdf":
       return <PdfPreview blob={blob} name={name} />;
@@ -254,6 +259,11 @@ function isImageName(name: string): boolean {
 
 function isHtmlName(name: string): boolean {
   return HTML_EXTENSIONS.has(fileExtension(name));
+}
+
+function isPlainTextName(name: string): boolean {
+  const ext = fileExtension(name);
+  return ext === "txt" || ext === "md" || ext === "markdown" || ext === "log";
 }
 
 function HtmlPreview({ blob, name }: { blob: Blob; name: string }) {

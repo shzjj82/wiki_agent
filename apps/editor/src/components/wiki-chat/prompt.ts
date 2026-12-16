@@ -27,7 +27,7 @@ export async function readUpload(files: File[]): Promise<LocalAttachment[]> {
       if (!text) {
         throw new Error(t("document.emptyImport"));
       }
-      out.push({ id: uid(), kind: "text", name: file.name, text });
+      out.push({ id: uid(), kind: "text", name: file.name, text, file });
       continue;
     }
     plain.push(file);

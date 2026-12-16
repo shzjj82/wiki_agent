@@ -25,7 +25,7 @@ export function scrollParent(element: HTMLElement): HTMLElement | null {
 }
 
 export function imagePreviewOpen(): boolean {
-  return Boolean(document.querySelector(".cdx-image-preview"));
+  return Boolean(document.querySelector(".cdx-image-preview, .cdx-file-preview"));
 }
 
 export function openImagePreview(src: string, alt: string) {

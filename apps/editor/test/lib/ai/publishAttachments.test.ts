@@ -65,6 +65,23 @@ describe("publishChatAttachments", () => {
     expect(JSON.stringify(published)).not.toContain("data:image");
   });
 
+  it("uploads the original chat file and keeps the remote url", async () => {
+    const file = new File(["sheet"], "月报.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    vi.mocked(uploadChatImage).mockResolvedValue("https://cdn.example/a.xlsx");
+    const published = await publishChatAttachments([
+      { id: "1", kind: "text", name: "月报.xlsx", text: "表格", file },
+    ]);
+    expect(uploadChatImage).toHaveBeenCalledWith(expect.objectContaining({ token: "t" }), file);
+    expect(published).toEqual([{ kind: "text", name: "月报.xlsx", text: "表格", url: "https://cdn.example/a.xlsx" }]);
+  });
+
+  it("still sends extracted file text when the original upload fails", async () => {
+    const file = new File(["sheet"], "月报.xlsx");
+    vi.mocked(uploadChatImage).mockResolvedValue(null);
+    const published = await publishChatAttachments([{ id: "1", kind: "text", name: "月报.xlsx", text: "表格", file }]);
+    expect(published).toEqual([{ kind: "text", name: "月报.xlsx", text: "表格" }]);
+  });
+
   it("does not fall back to sending base64 when upload fails", async () => {
     const file = new File(["png"], "a.png", { type: "image/png" });
     vi.mocked(uploadChatImage).mockResolvedValue(null);

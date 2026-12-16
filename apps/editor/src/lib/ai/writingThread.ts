@@ -1,4 +1,4 @@
-import type { ChatBubble, LocalAttachment } from "@/lib/ai/chat";
+import { isSafePreviewUrl, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 
 const STORAGE_KEY = "editor:writing-threads";
 const MAX_PAGES = 40;
@@ -34,7 +34,14 @@ function readAll(): Record<string, unknown> {
 
 function keepAttachment(item: LocalAttachment): LocalAttachment | null {
   if (item.kind === "text") {
-    return { ...item, text: item.text.slice(0, 8000) };
+    const url = item.url?.trim() ?? "";
+    return {
+      id: item.id,
+      kind: "text",
+      name: item.name,
+      text: item.text.slice(0, 8000),
+      ...(isSafePreviewUrl(url) ? { url } : {}),
+    };
   }
   if (/^https?:\/\//i.test(item.url)) {
     return { id: item.id, kind: "image", name: item.name, url: item.url.trim() };
