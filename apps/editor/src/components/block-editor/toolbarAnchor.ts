@@ -292,6 +292,8 @@ function clearDropMark(holder: HTMLElement) {
  */
 export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): () => void {
   const THRESHOLD = 5;
+  const EDGE = 56;
+  const MAX_SPEED = 22;
   let pointerId: number | null = null;
   let origin: { x: number; y: number } | null = null;
   let fromIndex = -1;
@@ -308,8 +310,34 @@ export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): ()
     return button && holder.contains(button) ? button : null;
   };
 
+  const scrollerOf = (): HTMLElement | null =>
+    (holder.closest(".ws-scrollbar") as HTMLElement | null) ??
+    (holder.closest("[data-scroll-root]") as HTMLElement | null);
+
+  /** 指针贴着可视区上下沿时带动滚动容器，否则拖到屏幕外就停住了 */
+  const autoScroll = (): boolean => {
+    const scroller = scrollerOf();
+    if (!scroller) {
+      return false;
+    }
+    const box = scroller.getBoundingClientRect();
+    let delta = 0;
+    if (lastY < box.top + EDGE) {
+      const t = Math.min(1, (box.top + EDGE - lastY) / EDGE);
+      delta = -Math.max(2, Math.ceil(MAX_SPEED * t));
+    } else if (lastY > box.bottom - EDGE) {
+      const t = Math.min(1, (lastY - (box.bottom - EDGE)) / EDGE);
+      delta = Math.max(2, Math.ceil(MAX_SPEED * t));
+    }
+    if (!delta) {
+      return false;
+    }
+    const before = scroller.scrollTop;
+    scroller.scrollTop = before + delta;
+    return scroller.scrollTop !== before;
+  };
+
   const paintDrop = () => {
-    frame = 0;
     const blocks = topBlocks(holder);
     if (!blocks.length || fromIndex < 0) {
       return;
@@ -329,6 +357,16 @@ export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): ()
     } else if (blocks.length) {
       blocks[blocks.length - 1]!.classList.add("ce-block--drop-after");
     }
+  };
+
+  const tick = () => {
+    if (!dragging) {
+      frame = 0;
+      return;
+    }
+    autoScroll();
+    paintDrop();
+    frame = window.requestAnimationFrame(tick);
   };
 
   const endDrag = (commit: boolean) => {
@@ -417,9 +455,13 @@ export function bindSettingsDragGuard(holder: HTMLElement, editor: EditorJS): ()
       } catch {
         /* */
       }
+      if (!frame) {
+        frame = window.requestAnimationFrame(tick);
+      }
+      return;
     }
     if (!frame) {
-      frame = window.requestAnimationFrame(paintDrop);
+      frame = window.requestAnimationFrame(tick);
     }
   };
 

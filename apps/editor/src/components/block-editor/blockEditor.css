@@ -3,9 +3,64 @@
   padding-bottom: 40px !important;
 }
 
-/* 整页历史回放时藏红区：clear 会先把内容抽空，不藏会闪到页顶 */
+/* 整页历史回放：锁住高度 + 遮罩 loading，避免 clear 后整页空白塌陷 */
+.notion-editor--history-applying {
+  position: relative;
+  min-height: var(--history-min-height, 12rem);
+}
+
 .notion-editor--history-applying .codex-editor__redactor {
   opacity: 0;
+  pointer-events: none;
+  min-height: var(--history-min-height, 12rem);
+}
+
+.notion-editor__history-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: min(28%, 10rem);
+  background: color-mix(in oklab, var(--background, #fff) 86%, transparent);
+  pointer-events: none;
+}
+
+.notion-editor__history-loading-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.55rem 0.9rem 0.55rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--border, #e5e5e5) 90%, transparent);
+  background: var(--background, #fff);
+  color: var(--muted-foreground, #787774);
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 6px 20px rgba(15, 15, 15, 0.06);
+}
+
+.notion-editor__history-loading-spinner {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in oklab, var(--muted-foreground, #787774) 30%, transparent);
+  border-top-color: var(--foreground, #191919);
+  border-radius: 50%;
+  animation: notion-history-spin 0.7s linear infinite;
+}
+
+@keyframes notion-history-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-editor__history-loading-spinner {
+    animation: none;
+  }
 }
 
 /* 单词拼写：错词用红色波浪线。关掉开关时不会再登记这段高亮。 */

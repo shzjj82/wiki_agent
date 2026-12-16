@@ -719,6 +719,48 @@ export function BlockEditor({
     }
   }
 
+  /** 整页历史回放时盖一层 loading，并锁住红区高度，避免清空后整页空白 */
+  function showHistoryLoading(root: HTMLElement | null, holder: HTMLElement | null) {
+    if (!root) {
+      return;
+    }
+    const redactor = holder?.querySelector<HTMLElement>(".codex-editor__redactor");
+    const height = Math.max(redactor?.getBoundingClientRect().height ?? 0, root.getBoundingClientRect().height, 192);
+    root.style.setProperty("--history-min-height", `${Math.round(height)}px`);
+    root.classList.add("notion-editor--history-applying");
+    let overlay = root.querySelector<HTMLElement>(":scope > .notion-editor__history-loading");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.className = "notion-editor__history-loading";
+      overlay.setAttribute("role", "status");
+      overlay.setAttribute("aria-live", "polite");
+      const chip = document.createElement("div");
+      chip.className = "notion-editor__history-loading-chip";
+      const spinner = document.createElement("span");
+      spinner.className = "notion-editor__history-loading-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = t("app.historyRestoring");
+      chip.append(spinner, label);
+      overlay.append(chip);
+      root.append(overlay);
+    } else {
+      const label = overlay.querySelector(".notion-editor__history-loading-chip span:last-child");
+      if (label) {
+        label.textContent = t("app.historyRestoring");
+      }
+    }
+  }
+
+  function hideHistoryLoading(root: HTMLElement | null) {
+    if (!root) {
+      return;
+    }
+    root.classList.remove("notion-editor--history-applying");
+    root.style.removeProperty("--history-min-height");
+    root.querySelector(":scope > .notion-editor__history-loading")?.remove();
+  }
+
   /** 撤销 / 重做：优先按块差分，只有复杂重排才整页 render（那才会闪） */
   function applyHistory(entry: HistoryApply | null) {
     const editor = editorInstanceRef.current;
@@ -727,14 +769,14 @@ export function BlockEditor({
       return;
     }
     const { doc: body, caret, from } = entry;
-    const root = holder?.closest(".notion-editor") as HTMLElement | null;
+    const root = (holder?.closest(".notion-editor") as HTMLElement | null) ?? holder;
     const scroller = (holder?.closest(".ws-scrollbar") as HTMLElement | null) ?? null;
     const scrollTop = scroller?.scrollTop ?? 0;
     applyingRef.current = true;
 
     const finish = (didFullRender: boolean) => {
       applyingRef.current = false;
-      root?.classList.remove("notion-editor--history-applying");
+      hideHistoryLoading(root);
       // 差分撤回不必全页扫色标；整页 render 后 DOM 是新的，再归一化一次
       if (didFullRender && holder) {
         normalizeColorMarks(holder);
@@ -760,8 +802,8 @@ export function BlockEditor({
           finish(false);
           return;
         }
-        // 整页重绘会先清空再挂载：藏一下红区，避免闪到页顶
-        root?.classList.add("notion-editor--history-applying");
+        // 整页重绘会先清空再挂载：盖 loading，避免空白页
+        showHistoryLoading(root, holder);
         if (scroller) {
           scroller.scrollTop = scrollTop;
         }
@@ -773,7 +815,7 @@ export function BlockEditor({
       })
       .catch(() => {
         applyingRef.current = false;
-        root?.classList.remove("notion-editor--history-applying");
+        hideHistoryLoading(root);
       });
   }
 

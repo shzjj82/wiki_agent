@@ -22,6 +22,7 @@ export const ja: Messages = {
     "insertBlock": "ブロックを挿入",
     "undo": "元に戻す",
     "redo": "やり直す",
+    "historyRestoring": "復元しています…",
     "refresh": "更新",
     "blockDeleted": "ブロックを {{count}} 個削除しました",
     "blockActions": "ブロック操作（削除 / 上へ / 下へ）",

@@ -22,6 +22,7 @@ export const ko: Messages = {
     "insertBlock": "블록 삽입",
     "undo": "실행 취소",
     "redo": "다시 실행",
+    "historyRestoring": "복원하는 중…",
     "refresh": "새로고침",
     "blockDeleted": "블록 {{count}}개를 삭제했습니다",
     "blockActions": "블록 작업(삭제 / 위로 / 아래로)",

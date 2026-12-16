@@ -22,6 +22,7 @@ export const zhHant: Messages = {
     insertBlock: "插入塊",
     undo: "撤銷",
     redo: "重做",
+    historyRestoring: "正在恢復…",
     refresh: "重新整理",
     blockDeleted: "已刪除 {{count}} 個塊",
     blockActions: "塊操作（刪除 / 上移 / 下移）",
