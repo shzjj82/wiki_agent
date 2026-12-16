@@ -34,7 +34,7 @@ describe("detailToThread", () => {
           id: "m1",
           role: "user",
           content: "上传的文件\n《月报.xlsx》\n姓名\t金额\n张三\t12\n\n问题\n这份表里有谁",
-          attachments: [{ id: "file", kind: "text", name: "月报.xlsx", text: "姓名\t金额\n张三\t12" }],
+          attachments: [{ id: "file", kind: "text", name: "月报.xlsx", text: "姓名\t金额\n张三\t12", url: "https://cdn.example/a.xlsx" }],
         },
         { id: "m2", role: "assistant", content: "张三" },
       ],
@@ -42,7 +42,7 @@ describe("detailToThread", () => {
     expect(thread.title).toBe("月报.xlsx");
     expect(thread.bubbles[0]?.content).toBe("这份表里有谁");
     expect(thread.bubbles[0]?.attachments).toEqual([
-      { id: "file", kind: "text", name: "月报.xlsx", text: "姓名\t金额\n张三\t12" },
+      { id: "file", kind: "text", name: "月报.xlsx", text: "姓名\t金额\n张三\t12", url: "https://cdn.example/a.xlsx" },
     ]);
   });
 
