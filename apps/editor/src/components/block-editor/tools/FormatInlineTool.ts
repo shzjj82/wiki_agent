@@ -6,7 +6,8 @@ import { toolLabel } from "../editorI18n";
 import { PALETTE } from "../palette";
 import { raisePopoverLayer } from "../toolbarAnchor";
 import { bindToolHint } from "../toolHint";
-import { FAKE_HIGHLIGHT, coveredText, firstText, isColorSpan, lastText, paintOf, rangeEdge, readColorStyle, selectedTextNodes, type ColorStyle, type Paint } from "../useColorStyle";
+import { guardHighlightCommand, stripFakeHighlight } from "../selectionHighlight";
+import { coveredText, firstText, isColorSpan, lastText, paintOf, rangeEdge, readColorStyle, selectedTextNodes, type ColorStyle, type Paint } from "../useColorStyle";
 
 const FORMAT_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "DEL", "CODE", "FONT"]);
 
@@ -119,43 +120,9 @@ function writePaint(span: HTMLElement, paint: Paint) {
   }
 }
 
-function stripFakeHighlight(root: ParentNode) {
-  const nodes = [...root.querySelectorAll("span, font")].reverse();
-  for (const node of nodes) {
-    if (!(node instanceof HTMLElement) || !node.isConnected || cssColor(node.style.backgroundColor) !== FAKE_HIGHLIGHT) {
-      continue;
-    }
-    node.style.removeProperty("background-color");
-    if (node.getAttribute("style")?.trim()) {
-      continue;
-    }
-    node.removeAttribute("style");
-    const bare = node.attributes.length === 0 && !node.classList.contains("cdx-color");
-    if (bare && (node.tagName === "SPAN" || node.tagName === "FONT")) {
-      unwrapNode(node);
-    }
-  }
-}
-
 /** 挡住选区高亮的 backColor。透明清除会把用户刚涂的背景色一起清掉。 */
 function ignoreHighlightCommand() {
-  const current = document.execCommand?.bind(document);
-  if (!current || (document.execCommand as { __colorGuard?: boolean }).__colorGuard) {
-    return;
-  }
-  const guarded = ((command: string, showUi?: boolean, value?: string) => {
-    const name = String(command).toLowerCase();
-    if (name === "backcolor" || name === "hilitecolor") {
-      return true;
-    }
-    return current(command, showUi ?? false, value);
-  }) as typeof document.execCommand & { __colorGuard?: boolean };
-  guarded.__colorGuard = true;
-  try {
-    document.execCommand = guarded;
-  } catch {
-    // 替换不了原生命令时，后面的样式回写仍会把背景色补回去。
-  }
+  guardHighlightCommand();
 }
 
 const paintTickets = new WeakMap<HTMLElement, number>();

@@ -30,6 +30,7 @@ import { bindEditingGuards } from "./editingGuards";
 import { tryPatchHistoryDoc } from "./applyHistoryDoc";
 import { applyHistoryCaret, snapshotHistoryCaret } from "./historyCaret";
 import { bindSpellcheck } from "./spellcheck";
+import { bindSelectionHighlight } from "./selectionHighlight";
 import { menuIcons } from "./menuIcons";
 import { bindInlineToolbarLayout, bindSettingsDragGuard, bindToolbarAnchor, blockIconKey } from "./toolbarAnchor";
 import { revealText } from "./revealText";
@@ -512,6 +513,7 @@ export function BlockEditor({
     const unbindClearFormat = bindClearFormattingShortcut(holder);
     const unbindComments = bindCommentMarks(holder, () => readOnlyRef.current);
     const unbindSpellcheck = bindSpellcheck(holder);
+    const unbindSelectionHighlight = bindSelectionHighlight(holder);
     const onLinkClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const anchor = target?.closest("a");
@@ -564,6 +566,7 @@ export function BlockEditor({
       unbindClearFormat();
       unbindComments();
       unbindSpellcheck();
+      unbindSelectionHighlight();
       holder.removeEventListener("beforeinput", onBeforeEditInput, true);
       holder.removeEventListener("keydown", onBeforeEditKey, true);
       holder.removeEventListener("compositionstart", onCompositionStart, true);
