@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { t } from "@/i18n";
 import { lintCode, normalizeCodeLanguage, type CodeLint } from "@/lib/document/codeLint";
+import { MOBILE_QUERY } from "@/lib/mobile";
 import { menuIcons } from "../menuIcons";
 import { CodeBlockBar } from "./CodeBlockBar";
 
@@ -139,7 +140,7 @@ export class CodeBlockTool implements BlockTool {
       );
       input.addEventListener("keydown", (event) => this.onKeyDown(event, input), { signal });
       // 窄屏不允许把光标放进代码：一聚焦 iOS 会整页放大，也进不了正常编辑
-      const mobileCode = window.matchMedia("(max-width: 767px)");
+      const mobileCode = window.matchMedia(MOBILE_QUERY);
       const lockMobileFocus = () => {
         input.disabled = mobileCode.matches;
         if (mobileCode.matches && document.activeElement === input) {

@@ -10,13 +10,20 @@ import {
   parseChatFiles,
   toApiMessages,
   uid,
-  withRemoteImageUrls,
   type ChatBubble,
   type LocalAttachment,
 } from "@/lib/ai/chat";
-import { blocksToPreviewMarkdown, markdownToEditorBlocks } from "@/lib/ai/markdown";
+import { blocksToPreviewMarkdown, markdownToEditorBlocks } from "@/lib/document/markdown";
 import { loadWritingPage, saveWritingPage, writingTitle, type WritingThread } from "@/lib/ai/writingThread";
-import { publishChatAttachments } from "@/lib/ai/publishAttachments";
+import {
+  abortChatTurn,
+  appendAssistantDelta,
+  beginChatTurn,
+  isAbortError,
+  nextChatSignal,
+  publishTurnAttachments,
+  replaceAssistantBubble,
+} from "@/lib/ai/chatTurn";
 import { t } from "@/i18n";
 import { loadSession } from "@/store/remoteStore";
 
@@ -131,17 +138,9 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     persistPage(pageId, next, id);
   }, [pageId, bubbles]);
 
-  const abortInFlight = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-  };
+  const abortInFlight = () => abortChatTurn(abortRef);
 
-  const nextSignal = () => {
-    abortInFlight();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    return controller.signal;
-  };
+  const nextSignal = () => nextChatSignal(abortRef);
 
   useEffect(() => {
     if (!open) {
@@ -239,10 +238,6 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     }
   };
 
-  const isAbort = (err: unknown) =>
-    (err instanceof DOMException && err.name === "AbortError") ||
-    (err instanceof Error && err.name === "AbortError");
-
   const send = async () => {
     const text = prompt.trim();
     const attach = [...attachmentsRef.current];
@@ -265,9 +260,10 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
       quote: quote || undefined,
       attachments: attach.length ? attach : undefined,
     };
-    const assistantId = uid();
-    const nextBubbles = [...bubblesRef.current, userBubble];
-    setBubbles([...nextBubbles, { id: assistantId, role: "assistant", content: "" }]);
+    const started = beginChatTurn(bubblesRef.current, userBubble);
+    const assistantId = started.assistantId;
+    const nextBubbles = started.history;
+    setBubbles(started.next);
     setPrompt("");
     setQuote("");
     setAttachments([]);
@@ -281,12 +277,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         return;
       }
       const messages = toApiMessages(nextBubbles);
-      const published = await publishChatAttachments(attach);
-      setBubbles((prev) =>
-        prev.map((item) =>
-          item.id === userBubble.id ? { ...item, attachments: withRemoteImageUrls(item.attachments, published) } : item,
-        ),
-      );
+      const published = await publishTurnAttachments(attach, setBubbles, userBubble.id);
       const result = await aiChat(
         {
           messages,
@@ -296,20 +287,14 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         signal,
         {
           onDelta: (delta) => {
-            setBubbles((prev) =>
-              prev.map((item) =>
-                item.id === assistantId ? { ...item, content: item.content + delta } : item,
-              ),
-            );
+            setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
           },
         },
       );
       const finalText = result.reply.trim() || t("spotlight.emptyReply");
-      setBubbles((prev) =>
-        prev.map((item) => (item.id === assistantId ? { ...item, content: finalText } : item)),
-      );
+      setBubbles((prev) => replaceAssistantBubble(prev, assistantId, finalText));
     } catch (err) {
-      if (isAbort(err) || signal.aborted) {
+      if (isAbortError(err) || signal.aborted) {
         return;
       }
       setError(aiErrorMessage(err instanceof Error ? err.message : t("spotlight.failedToSend")));
@@ -376,7 +361,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         });
       }
     } catch (err) {
-      if (isAbort(err) || signal.aborted) {
+      if (isAbortError(err) || signal.aborted) {
         return;
       }
       setError(aiErrorMessage(err instanceof Error ? err.message : t("spotlight.failedToCombine")));
@@ -427,7 +412,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         markdown: blocksToPreviewMarkdown(blocks),
       });
     } catch (err) {
-      if (isAbort(err) || signal.aborted) {
+      if (isAbortError(err) || signal.aborted) {
         return;
       }
       setError(aiErrorMessage(err instanceof Error ? err.message : t("spotlight.failedToCombine")));

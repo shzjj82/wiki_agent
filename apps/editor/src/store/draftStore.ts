@@ -1,6 +1,7 @@
 import type { EditorJsDocument } from "@myblog/shared";
 import { sameDocument } from "@/lib/document/merge";
 import type { RemoteSession } from "./remoteStore";
+import { openIndexedDb } from "./indexedDb";
 
 /** 登录后的文章草稿。当前正文是最新快照，基准是上次和服务器对齐的那一版。 */
 export type PageDraft = {
@@ -114,18 +115,17 @@ export function writeDraftNow(draft: Omit<PageDraft, "key">): PageDraft {
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore(STORE, { keyPath: "key" });
+  dbPromise ??= openIndexedDb(
+    DB_NAME,
+    1,
+    (db) => {
+      const store = db.createObjectStore(STORE, { keyPath: "key" });
       store.createIndex("user", "user", { unique: false });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
+    },
+    () => {
       dbPromise = null;
-      reject(request.error);
-    };
-  });
+    },
+  );
   return dbPromise;
 }
 

@@ -1,7 +1,7 @@
 import type { AiAttachment, AiChatMessage, AiChatResult, EditorJsDocument } from "@myblog/shared";
 import { storedChatAttachments, type LocalAttachment } from "@/lib/ai/chat";
 import { readSources, type WikiSource } from "@/lib/ai/sources";
-import { gatewayUrl, loadSession, prepareSession } from "@/store/remoteStore";
+import { loadSession, prepareSession, requestAgentsJson, requestAgentsStream } from "@/store/remoteStore";
 import { t } from "@/i18n";
 
 type Envelope<T> = {
@@ -28,14 +28,6 @@ async function requireToken(): Promise<string> {
     throw new Error("UNAUTHORIZED");
   }
   return ready.token;
-}
-
-function agentsHeaders(token: string, accept: string): HeadersInit {
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: accept,
-    "Content-Type": "application/json",
-  };
 }
 
 function summarizeDocument(document?: EditorJsDocument): string {
@@ -135,19 +127,19 @@ export async function aiStatus(): Promise<AiStatusResult> {
   }
 
   let response: Response;
-  try {
-    response = await fetch(gatewayUrl("/wiki/agents/chat/status"), {
-      method: "GET",
-      headers: agentsHeaders(ready.token, "application/json"),
-    });
-  } catch {
-    return { enabled: false, reason: "GATEWAY_UNAVAILABLE" };
-  }
-
-  const json = (await response.json().catch(() => null)) as Envelope<{
+  let json: Envelope<{
     enabled?: boolean;
     model?: string | null;
   }> | null;
+  try {
+    ({ response, json } = await requestAgentsJson<{ enabled?: boolean; model?: string | null }>(
+      "/wiki/agents/chat/status",
+      ready.token,
+      { method: "GET" },
+    ));
+  } catch {
+    return { enabled: false, reason: "GATEWAY_UNAVAILABLE" };
+  }
 
   if (response.status === 401) {
     return { enabled: false, reason: "UNAUTHORIZED" };
@@ -210,9 +202,8 @@ export async function aiChat(
 
   let response: Response;
   try {
-    response = await fetch(gatewayUrl("/wiki/agents/chat"), {
+    response = await requestAgentsStream("/wiki/agents/chat", token, {
       method: "POST",
-      headers: agentsHeaders(token, "text/event-stream"),
       body: JSON.stringify({
         sync: false,
         messages,
@@ -322,29 +313,18 @@ export async function aiChat(
 async function agentsJson<T>(path: string, init?: RequestInit): Promise<T> {
   const token = await requireToken();
   let response: Response;
+  let json: Envelope<T> | null;
+  let text: string;
   try {
-    response = await fetch(gatewayUrl(path), {
-      ...init,
-      headers: {
-        ...agentsHeaders(token, "application/json"),
-        ...(init?.headers ?? {}),
-      },
-    });
+    ({ response, json, text } = await requestAgentsJson<T>(path, token, init));
   } catch {
     throw new Error("GATEWAY_UNAVAILABLE");
   }
-  const text = await response.text().catch(() => "");
   if (!text) {
     if (response.ok) {
       return undefined as T;
     }
     throwFromEnvelope(response.status, null);
-  }
-  let json: Envelope<T> | null;
-  try {
-    json = JSON.parse(text) as Envelope<T>;
-  } catch {
-    json = null;
   }
   if (!response.ok || json?.success === false) {
     throwFromEnvelope(response.status, json);

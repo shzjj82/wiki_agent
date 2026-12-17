@@ -1,9 +1,10 @@
 import { t } from "@/i18n";
 import { fineTodoStatus, type NotifyTodo, type UpsertTodoInput } from "@/store/notifyStore";
+import { todoUid as uid } from "@/lib/uid";
 import { todayIso } from "./dates";
+import type { TodoStatus } from "./types";
 
-/** pending 未开始 · in_progress 进行中 · done 已完成 · cancelled 已终止 */
-export type TodoStatus = "pending" | "in_progress" | "done" | "cancelled";
+export type { TodoStatus };
 
 export type TodoItem = {
   id: string;
@@ -53,9 +54,7 @@ export function migrateStatus(raw: { status?: unknown; done?: unknown }): TodoSt
   return raw.done ? "done" : "pending";
 }
 
-export function uid(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
+export { todoUid as uid } from "@/lib/uid";
 
 export function blankItem(): TodoItem {
   const today = todayIso();

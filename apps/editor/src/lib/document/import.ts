@@ -3,7 +3,7 @@ import { htmlToBlocks } from "./htmlToBlocks";
 import { fileExtension, fileKind, IMAGE_ACCEPT, ATTACHMENT_ACCEPT, videoMime } from "./fileKinds";
 import { readZip } from "./zip";
 import { t } from "@/i18n";
-import { markdownToEditorBlocks } from "@/lib/ai/markdown";
+import { markdownToEditorBlocks } from "@/lib/document/markdown";
 
 export const WORD_ACCEPT =
   ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";

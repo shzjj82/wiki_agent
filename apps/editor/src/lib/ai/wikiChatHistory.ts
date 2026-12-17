@@ -1,6 +1,6 @@
 import { storedChatAttachments, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 import type { AgentConversationDetail, AgentConversationSummary } from "@/lib/ai/client";
-import { historyFileTitle, unpackStoredFileAsk } from "@/components/wiki-chat/prompt";
+import { historyFileTitle, unpackStoredFileAsk } from "@/lib/ai/wikiChatPrompt";
 
 export type WikiThread = {
   id: string;
@@ -10,19 +10,7 @@ export type WikiThread = {
   bubbles: ChatBubble[];
 };
 
-const ACTIVE_KEY = "editor:wiki-chat-active";
-
-export function loadActiveThreadId(): string | null {
-  return localStorage.getItem(ACTIVE_KEY);
-}
-
-export function saveActiveThreadId(id: string | null) {
-  if (id) {
-    localStorage.setItem(ACTIVE_KEY, id);
-  } else {
-    localStorage.removeItem(ACTIVE_KEY);
-  }
-}
+export { loadActiveThreadId, saveActiveThreadId } from "@/store/wikiChatActive";
 
 function restoreUserBubble(message: AgentConversationDetail["messages"][number]): ChatBubble {
   const stored = storedChatAttachments(message.attachments);
@@ -81,7 +69,7 @@ export function plainTalk(text: string): string {
   return text.replace(/\s+/g, " ").replace(/^(用户|助手|工作助手|user|assistant)\s*[:：]\s*/i, "").trim();
 }
 
-export function threadPreview(thread: WikiThread): string {
+export function threadPreview(thread: { preview?: string; bubbles: ChatBubble[] }): string {
   const source = thread.preview?.trim()
     ? thread.preview
     : ([...thread.bubbles].reverse().find((item) => item.role === "assistant" && item.content.trim())?.content ?? "");

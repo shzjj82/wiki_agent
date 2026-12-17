@@ -1,0 +1,773 @@
+.codex-editor,
+.ce-block,
+.ce-paragraph,
+.ce-header {
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.codex-editor h1 {
+  margin: 0.15em 0 0.2em;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.codex-editor h2 {
+  margin: 0.85em 0 0.15em;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.codex-editor h3 {
+  margin: 0.7em 0 0.1em;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.codex-editor h4 {
+  margin: 0.55em 0 0.1em;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ce-paragraph,
+.cdx-list,
+.cdx-quote__text {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--foreground);
+}
+
+.ce-paragraph,
+.ce-header {
+  position: relative;
+}
+
+.ce-paragraph {
+  min-height: 1.7em;
+}
+
+.ce-header {
+  min-height: 1.2em;
+}
+
+.ce-paragraph[data-placeholder]:empty::before,
+.ce-header[data-placeholder]:empty::before,
+.codex-editor [data-placeholder]:empty::before,
+.codex-editor [data-placeholder][data-empty="true"]::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  color: #b4b4b4;
+  pointer-events: none;
+}
+
+.codex-editor__redactor [contenteditable="true"]:empty::after {
+  content: none;
+}
+
+.cdx-quote {
+  border: 0;
+  padding: 0;
+}
+
+.ce-block__content,
+.ce-toolbar__content {
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+.ce-toolbar__settings-btn {
+  cursor: grab;
+}
+
+.ce-toolbar__settings-btn:active {
+  cursor: grabbing;
+}
+
+.cdx-page-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--foreground);
+}
+
+.cdx-page-link.is-clickable {
+  cursor: pointer;
+}
+
+.cdx-page-link.is-clickable:hover {
+  background: var(--muted);
+}
+
+.cdx-page-link__icon {
+  display: inline-flex;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.cdx-page-link__icon svg {
+  display: block;
+}
+
+.cdx-page-link__title {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cdx-page-link.is-empty,
+.cdx-page-link.is-loading {
+  color: var(--muted-foreground);
+}
+
+/* 连续的附件块并排显示，排满自动换行 */
+.ce-block:has(> .ce-block__content > .cdx-attachment) {
+  display: inline-block;
+  width: 300px;
+  max-width: 100%;
+  margin-right: 10px;
+  vertical-align: top;
+}
+
+/* 图片按自身宽度靠左排，不撑满正文栏；连续图片同一行，放不下再换行 */
+.ce-block:has(> .ce-block__content > .cdx-image:not(.is-empty):not(.is-loading)) {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 12px 4px 0;
+  vertical-align: top;
+}
+
+.ce-block:has(> .ce-block__content > .cdx-image:not(.is-empty):not(.is-loading)) > .ce-block__content {
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* 块级时退出并排，单独占满一行，对齐才有位置可挪 */
+.ce-block:has(> .ce-block__content > .cdx-image.is-layout-block:not(.is-empty):not(.is-loading)) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-right: 0;
+}
+
+.ce-block:has(> .ce-block__content > .cdx-image.is-layout-block:not(.is-empty):not(.is-loading)) > .ce-block__content {
+  width: 100%;
+  max-width: 100%;
+}
+
+.cdx-attachment {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  padding: 10px 14px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cdx-attachment:hover {
+  background: var(--muted);
+}
+
+.cdx-attachment__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.cdx-attachment__icon svg {
+  display: block;
+}
+
+.cdx-attachment__delete {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.cdx-attachment:hover .cdx-attachment__delete,
+.cdx-attachment__delete:focus-visible {
+  opacity: 1;
+}
+
+.cdx-attachment__delete:hover {
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+}
+
+.cdx-attachment__delete:focus-visible {
+  outline: none;
+  background: var(--muted);
+}
+
+.cdx-attachment__tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 420px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+  color: var(--popover-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(2px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+  word-break: break-all;
+}
+
+.cdx-attachment.is-truncated:hover .cdx-attachment__tip {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.3s;
+}
+
+.cdx-attachment__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cdx-attachment__name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cdx-attachment__meta {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.cdx-attachment.is-empty,
+.cdx-attachment.is-loading {
+  border-style: dashed;
+  color: var(--muted-foreground);
+}
+
+.cdx-attachment.is-loading {
+  cursor: progress;
+}
+
+.cdx-attachment.is-error .cdx-attachment__meta {
+  color: var(--destructive);
+}
+
+/* Editor.js 默认在正文底部留 300px 点击区，看起来像一串空行 */
+.notion-editor .codex-editor__redactor {
+  padding-bottom: 40px !important;
+}
+
+/* 整页历史回放：锁住高度 + Element Plus 式遮罩 loading（居中转圈 + 文案，无浮层按钮） */
+.notion-editor--history-applying {
+  position: relative;
+  min-height: var(--history-min-height, 12rem);
+}
+
+.notion-editor--history-applying .codex-editor__redactor {
+  opacity: 0;
+  pointer-events: none;
+  min-height: var(--history-min-height, 12rem);
+}
+
+.notion-editor__history-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in oklab, var(--background, #fff) 72%, transparent);
+  pointer-events: none;
+}
+
+.notion-editor__history-loading-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.notion-editor__history-loading-spinner {
+  width: 42px;
+  height: 42px;
+  color: var(--foreground, #191919);
+  animation: notion-history-rotate 2s linear infinite;
+}
+
+.notion-editor__history-loading-spinner .path {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+  animation: notion-history-dash 1.5s ease-in-out infinite;
+}
+
+.notion-editor__history-loading-text {
+  margin: 0;
+  color: var(--muted-foreground, #787774);
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+@keyframes notion-history-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes notion-history-dash {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -35;
+  }
+  100% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -124;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-editor__history-loading-spinner,
+  .notion-editor__history-loading-spinner .path {
+    animation: none;
+  }
+
+  .notion-editor__history-loading-spinner .path {
+    stroke-dasharray: 80, 200;
+    stroke-dashoffset: -40;
+  }
+}
+
+/* 宽屏开关：用 100% 而不是 none，max-width 才能插值。首次进入不带动画。 */
+.notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
+  transition: max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notion-editor.notion-editor--width-motion:not(.notion-editor--embed) {
+    transition: none;
+  }
+}
+
+/*
+ * 嵌入态：无边框文档流。
+ * 标题在对话框里单独作第一行；正文用 margin-left 留槽给 + / 手柄。
+ */
+.notion-editor.notion-editor--embed {
+  --embed-gutter: 3.5rem;
+  position: relative;
+  min-height: 16rem;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.35rem 0 1.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  overflow: visible;
+}
+.notion-editor.notion-editor--embed .codex-editor {
+  position: relative;
+}
+.notion-editor.notion-editor--embed .codex-editor__redactor {
+  padding-bottom: 48px !important;
+}
+.notion-editor.notion-editor--embed .ce-block {
+  margin: 0.15em 0;
+}
+.notion-editor.notion-editor--embed .ce-block__content {
+  padding-top: 0.2em;
+  padding-bottom: 0.2em;
+}
+.notion-editor.notion-editor--embed .ce-block__content,
+.notion-editor.notion-editor--embed .ce-toolbar__content {
+  max-width: none;
+  width: auto;
+  margin-left: var(--embed-gutter);
+  margin-right: 0;
+  box-sizing: border-box;
+}
+.notion-editor.notion-editor--embed .ce-toolbar {
+  left: 0;
+  right: 0;
+}
+.notion-editor.notion-editor--embed .ce-toolbar__actions {
+  right: 100% !important;
+  left: auto !important;
+  margin-right: 0.2rem;
+  transform: none;
+}
+@media (min-width: 651px) {
+  .notion-editor.notion-editor--embed .codex-editor--narrow .ce-toolbar__actions {
+    right: 100% !important;
+  }
+  .notion-editor.notion-editor--embed .codex-editor--narrow .ce-toolbar__plus {
+    left: auto;
+  }
+}
+.notion-editor.notion-editor--embed .ce-toolbar__plus,
+.notion-editor.notion-editor--embed .ce-toolbar__settings-btn {
+  width: 22px;
+  height: 22px;
+}
+.notion-editor.notion-editor--embed .ce-toolbar__plus svg,
+.notion-editor.notion-editor--embed .ce-toolbar__settings-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.notion-editor.notion-editor--embed .ce-paragraph,
+.notion-editor.notion-editor--embed .cdx-block,
+.notion-editor.notion-editor--embed .ce-header {
+  font-size: inherit;
+  line-height: inherit;
+}
+.notion-editor.notion-editor--embed h1.ce-header,
+.notion-editor.notion-editor--embed .ce-header[data-level="1"] {
+  font-size: 1.05rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.notion-editor.notion-editor--embed .ce-header[data-level="2"] {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.notion-editor.notion-editor--embed .ce-header[data-level="3"] {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.notion-editor.notion-editor--embed h4.ce-header,
+.notion-editor.notion-editor--embed .ce-header[data-level="4"] {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* 工具栏的 will-change 会在滚动容器里把加号钉在错误的合成层上 */
+.notion-editor .ce-toolbar {
+  will-change: auto;
+}
+
+.notion-editor .ce-toolbar__actions {
+  align-items: center;
+  gap: 0;
+  margin-right: 8px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--background, #fff);
+  box-shadow:
+    0 0 0 1px rgba(15, 15, 15, 0.08),
+    0 4px 14px rgba(15, 15, 15, 0.08);
+}
+
+.notion-editor .ce-toolbar__plus,
+.notion-editor .ce-toolbar__settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 6px;
+}
+
+/* 块拖拽落点：只改目标块的一条线，避免拖动时扫全表 */
+.notion-editor .ce-block--drop-before > .ce-block__content {
+  box-shadow: inset 0 2px 0 #191919;
+}
+
+.notion-editor .ce-block--drop-after > .ce-block__content {
+  box-shadow: inset 0 -2px 0 #191919;
+}
+
+body.is-block-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+body.is-block-dragging .ce-toolbar__settings-btn {
+  cursor: grabbing;
+}
+
+.notion-editor .ce-toolbar__plus svg,
+.notion-editor .ce-toolbar__settings-btn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* —— + 与 / 块菜单 —— */
+.notion-editor .ce-popover__container {
+  --width: 268px;
+  --max-height: 380px;
+  --padding: 8px;
+  --border-radius: 12px;
+  --color-border: var(--border, #e9e9e7);
+  --color-shadow: color-mix(in oklab, var(--foreground, #191919) 14%, transparent);
+  --color-background: var(--background, #fff);
+  --color-text-primary: var(--foreground, #191919);
+  --color-text-secondary: var(--muted-foreground, #787774);
+  --color-border-icon: color-mix(in oklab, var(--border, #e9e9e7) 90%, transparent);
+  --color-background-item-hover: var(--muted, #f7f7f5);
+  --color-background-item-focus: color-mix(in oklab, var(--foreground, #191919) 8%, var(--muted, #f7f7f5));
+  --color-background-item-confirm: #191919;
+  --color-background-item-confirm-hover: #000;
+}
+
+.notion-editor .ce-popover__search {
+  margin-bottom: 8px;
+}
+
+.notion-editor .ce-popover__search .cdx-search-field {
+  padding: 4px 6px;
+  border: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 85%, transparent);
+  border-radius: 9px;
+  background: var(--muted, #f7f7f5);
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.notion-editor .ce-popover__search .cdx-search-field:hover {
+  border-color: color-mix(in oklab, var(--foreground, #191919) 18%, var(--border, #e9e9e7));
+}
+
+.notion-editor .ce-popover__search .cdx-search-field:focus-within {
+  background: var(--background, #fff);
+  border-color: color-mix(in oklab, var(--foreground, #191919) 40%, var(--border, #e9e9e7));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground, #191919) 8%, transparent);
+}
+
+.notion-editor .ce-popover__search .cdx-search-field__icon svg {
+  color: var(--muted-foreground, #787774);
+}
+
+.notion-editor .ce-popover__search .cdx-search-field__input {
+  color: var(--foreground, #191919);
+  font-size: 13.5px;
+}
+
+.notion-editor .ce-popover-item {
+  min-height: 34px;
+  border-radius: 8px;
+}
+
+.notion-editor .ce-popover-item__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.notion-editor .ce-popover-item__icon--tool {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border-color: color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  background: var(--background, #fff);
+}
+
+.notion-editor .ce-popover-item__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.notion-editor .ce-popover-item--confirmation {
+  border-radius: 8px;
+}
+
+.notion-editor .ce-popover-item--confirmation .ce-popover-item__icon,
+.notion-editor .ce-popover-item--confirmation .ce-popover-item__icon--tool {
+  border-color: color-mix(in oklab, #fff 22%, transparent);
+  background: color-mix(in oklab, #fff 16%, transparent);
+  color: #fff;
+  box-shadow: none;
+}
+
+.notion-editor .ce-popover-item--confirmation .ce-popover-item__icon svg,
+.notion-editor .ce-popover-item--confirmation .ce-popover-item__title {
+  color: #fff;
+}
+
+/* 分组：文字（正文、标题）/ 列表（列表、引用）/ 结构（分隔线、表格、子页面）/ AI；每组第一项上方加分隔 */
+/* 引用：左侧引号图标、文字略淡，贴近 wolai，不要粗左边线 */
+.notion-editor .cdx-quote {
+  position: relative;
+  margin: 6px 0;
+  padding: 2px 0 2px 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.notion-editor .cdx-quote::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.38em;
+  width: 18px;
+  height: 18px;
+  opacity: 0.32;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 6C5.2 6 3.8 7.4 3.8 9.2c0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1C6.9 13.4 6 14.5 4.6 15.2L5.8 17c2.7-1.2 4.5-3.6 4.5-6.7C10.3 7.3 8.9 6 7 6zm10 0c-1.8 0-3.2 1.4-3.2 3.2 0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1-.2 1.3-1.1 2.4-2.5 3.1L15.8 17c2.7-1.2 4.5-3.6 4.5-6.7C20.3 7.3 18.9 6 17 6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 6C5.2 6 3.8 7.4 3.8 9.2c0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1C6.9 13.4 6 14.5 4.6 15.2L5.8 17c2.7-1.2 4.5-3.6 4.5-6.7C10.3 7.3 8.9 6 7 6zm10 0c-1.8 0-3.2 1.4-3.2 3.2 0 1.6 1.1 2.8 2.6 3 .2 0 .5 0 .7-.1-.2 1.3-1.1 2.4-2.5 3.1L15.8 17c2.7-1.2 4.5-3.6 4.5-6.7C20.3 7.3 18.9 6 17 6z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.notion-editor .cdx-quote .cdx-input,
+.notion-editor .cdx-quote__text,
+.notion-editor .cdx-quote__caption {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  min-height: 0 !important;
+}
+
+.notion-editor .cdx-quote__text {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: color-mix(in oklab, var(--foreground, #191919) 72%, transparent);
+  font-size: inherit;
+  line-height: 1.7;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.notion-editor .cdx-quote__caption {
+  margin-top: 4px;
+  padding: 0 !important;
+  font-size: 13px;
+  color: var(--muted-foreground, #787774);
+}
+
+.notion-editor .cdx-quote__caption:empty,
+.notion-editor .cdx-quote__caption[data-placeholder]:empty {
+  display: none !important;
+}
+
+/* Editor.js 默认用 *** 当分隔线，改成和 Word / PDF 导出一致的横线 */
+.notion-editor .ce-delimiter {
+  margin: 14px 0;
+  line-height: 0;
+  height: auto;
+  text-align: left;
+  letter-spacing: 0;
+}
+
+.notion-editor .ce-delimiter::before {
+  content: "" !important;
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border, #e6e6e6);
+  font-size: 0;
+  line-height: 0;
+  letter-spacing: 0;
+}
+
+.ce-popover-group-label {
+  margin: 6px 10px 2px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--muted-foreground, #787774);
+  pointer-events: none;
+}
+
+.ce-popover-group-label:first-child {
+  margin-top: 0;
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.ce-tool-hint {
+  position: fixed;
+  z-index: 400;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--foreground, #191919);
+  color: var(--background, #fff);
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(15, 15, 15, 0.18);
+  pointer-events: none;
+}
+
+.ce-tool-hint__shortcut {
+  margin-top: 2px;
+  opacity: 0.6;
+}
+
+.notion-editor .ce-popover-item[data-item-name="list"],
+.notion-editor .ce-popover-item[data-item-name="delimiter"],
+.notion-editor .ce-popover-item[data-item-name="aiAssist"] {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);
+  border-radius: 0 0 8px 8px;
+}
+
+.notion-editor .ce-popover-item[data-item-name="list"] + .ce-popover-item[data-item-name="list"] {
+  margin-top: 0;
+  padding-top: var(--item-padding, 3px);
+  border-top: 0;
+  border-radius: 8px;
+}
+
+/* 搜索过滤时（有项被隐藏）去掉分组线，避免结果之间出现多余分隔 */
+.notion-editor .ce-popover__items:has(.ce-popover-item--hidden) .ce-popover-item {
+  margin-top: 0;
+  padding-top: var(--item-padding, 3px);
+  border-top: 0;
+  border-radius: 8px;
+}
+
+.notion-editor .ce-popover__items:has(.ce-popover-item--hidden) .ce-popover-group-label {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 0;
+}
+

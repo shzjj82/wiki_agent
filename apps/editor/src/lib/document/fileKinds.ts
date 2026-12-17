@@ -75,6 +75,14 @@ export function isImageFile(file: { name: string; type: string }): boolean {
   return /^image\/(png|jpeg|gif|webp|bmp|svg\+xml)$/.test(file.type) || IMAGE_EXTENSIONS.has(fileExtension(file.name));
 }
 
+/** 聊天附件用的图片判断。和文档导入的扩展名表分开，避免改变接受规则。 */
+export function isChatImageFile(file: File): boolean {
+  if (file.type.startsWith("image/")) {
+    return true;
+  }
+  return /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(file.name);
+}
+
 /** 导入入口认图片：相册常只给 image/*，文件名也能认 */
 export function isImportImage(file: { name: string; type: string }): boolean {
   return file.type.startsWith("image/") || isImageFile(file);
@@ -171,12 +179,4 @@ export function codeLanguage(name: string): string | undefined {
   return CODE_LANGUAGES[fileExtension(name)];
 }
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
+export { formatFileSize } from "@/lib/formatBytes";

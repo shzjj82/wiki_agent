@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Paperclip, Pencil, Send, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { BubbleAttachments, PendingAttachments } from "@/components/editor-spotlight/ChatAttachments";
+import { BubbleAttachments, PendingAttachments } from "@/components/chat/ChatAttachments";
 import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import { AI_FILE_ACCEPT, parseLocalFiles, type LocalAttachment } from "@/lib/ai/chat";
 import { cn } from "@/lib/utils";

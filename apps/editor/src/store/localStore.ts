@@ -1,25 +1,10 @@
 import type { EditorJsDocument } from "@myblog/shared";
 import { starterArticleDocument } from "@myblog/shared";
 import { t } from "@/i18n";
+import { titleFromBody, type EditorPage, type PageNode, type RemoteLink } from "@/lib/document/pageModel";
 
-export type RemoteLink = {
-  user: string;
-  id: string;
-  syncedAt: string;
-};
-
-export type EditorPage = {
-  id: string;
-  title: string;
-  parentId: string | null;
-  body: EditorJsDocument;
-  updatedAt: string;
-  /** 挂在团队上的云端文章；本地页没有这个字段 */
-  teamId?: string | null;
-  remote?: RemoteLink;
-};
-
-export type PageNode = Pick<EditorPage, "id" | "title" | "parentId" | "updatedAt" | "teamId">;
+export type { EditorPage, PageNode, RemoteLink };
+export { titleFromBody };
 
 export type LocalTombstone = {
   localId: string;
@@ -118,22 +103,6 @@ function writePages(pages: EditorPage[]): void {
   localStorage.setItem(LOCAL_KEY, raw);
   pageMemory = pages;
   pageRaw = raw;
-}
-
-export function titleFromBody(body: EditorJsDocument): string {
-  for (const block of body.blocks ?? []) {
-    if (block.type !== "header") {
-      continue;
-    }
-    const text = String(block.data.text ?? "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .trim();
-    if (text) {
-      return text;
-    }
-  }
-  return t("common.untitled");
 }
 
 /** 只在第一次用时建一篇空白页；用户自己删光后保持为空，由空状态引导新建 */

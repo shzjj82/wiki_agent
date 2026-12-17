@@ -1,5 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
-import { markdownToEditorBlocks } from "@/lib/ai/markdown";
+import { markdownToEditorBlocks } from "@/lib/document/markdown";
 
 export type PastePlace = {
   index: number;

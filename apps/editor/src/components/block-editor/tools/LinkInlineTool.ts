@@ -1,6 +1,7 @@
 import type { API } from "@editorjs/editorjs";
 import { pageTitle, t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
+import { isMobileSheet } from "@/lib/mobile";
 import { readRecentPageIds } from "@/store/recentPages";
 import { raisePopoverLayer } from "../toolbarAnchor";
 
@@ -27,10 +28,6 @@ export type LinkInlineConfig = {
 };
 
 const PAGE_LIMIT = 8;
-
-function isMobileSheet() {
-  return typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
-}
 
 function anchorOf(node: Node | null): HTMLAnchorElement | null {
   const host = node instanceof Element ? node : node?.parentElement ?? null;

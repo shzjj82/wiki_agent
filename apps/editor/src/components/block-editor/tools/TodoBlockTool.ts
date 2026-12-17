@@ -1,30 +1,61 @@
 import type { API, BlockAPI, BlockTool, BlockToolConstructorOptions } from "@editorjs/editorjs";
 import { t } from "@/i18n";
-import {
-  cachedListTasks,
-  createTodo,
-  deleteTodo,
-  ensureTodoList,
-  loadListTasks,
-  attachSavedTasks,
-  rememberTodoPage,
-  subscribeListTasks,
-  syncTodoStatus,
-  updateTodoMergingData,
-} from "@/store/notifyStore";
-import { loadSession } from "@/store/remoteStore";
-import { lucideSvg } from "@/lib/lucideSvg";
+import { cachedListTasks } from "@/store/notifyStore";
 import { menuIcons } from "../menuIcons";
-import { DAY, formatPretty, isoFromDate, monthWeeks, packGantt, todayIso, utcDay, type GanttSegment } from "./todo/dates";
+import {
+  applyListTasksTodo,
+  bootListTodo,
+  hasVisibleWorkTodo,
+  mergeRemoteItemsTodo,
+  readyListIdTodo,
+  shouldShowLoadingTodo,
+  syncRemoteTodosTodo,
+  watchPageTodo,
+} from "./todo/sync";
+import {
+  applyStatusTodo,
+  calNavTodo,
+  closeCalendarTodo,
+  closeStatusMenuTodo,
+  dateRangeTodo,
+  deleteBlockTodo,
+  emptyStateTodo,
+  emptyTabMessageTodo,
+  finishItemTodo,
+  flowButtonTodo,
+  footerTodo,
+  ganttViewTodo,
+  ganttWeekTodo,
+  headerTodo,
+  insertAfterTodo,
+  insertBlankTodo,
+  itemRowTodo,
+  listViewTodo,
+  loadingStateTodo,
+  lockToGanttHeightTodo,
+  monthGanttItemsTodo,
+  monthPanelTodo,
+  notifyControlTodo,
+  openCalendarTodo,
+  openCreateDetailTodo,
+  openEditDetailTodo,
+  openStatusMenuTodo,
+  paintTodo,
+  placeCalendarTodo,
+  placeStatusMenuTodo,
+  removeItemTodo,
+  revealPendingItemTodo,
+  scheduleGanttHeightTodo,
+  shiftGanttTodo,
+  tabButtonTodo,
+  tabsTodo,
+  viewButtonTodo,
+  visibleGanttItemsTodo,
+  visibleItemsTodo,
+} from "./todo/view";
 import {
   blankItem,
-  displayStatus,
-  isEnded,
   normalize,
-  reopenStatus,
-  statusLabel,
-  todoToItem,
-  upsertPayload,
   type Tab,
   type TodoData,
   type TodoBlockDetailRequest,
@@ -33,46 +64,6 @@ import {
 } from "./todo/model";
 
 export type { TodoBlockDetailRequest, TodoData, TodoItem, TodoStatus } from "./todo/model";
-
-const LIST_ICON = lucideSvg("list-todo", 16);
-const GANTT_ICON = lucideSvg("chart-no-axes-gantt", 16);
-const CHECK_ICON = lucideSvg("check", 16);
-const CALENDAR_ICON = lucideSvg("calendar", 16);
-const REMOVE_ICON = lucideSvg("trash", 16);
-const CANCEL_ICON = lucideSvg("circle-x", 16);
-const RESTORE_ICON = lucideSvg("rotate-ccw", 16);
-const ADD_ICON = lucideSvg("plus", 16);
-const CHEVRON_ICON = lucideSvg("chevron-down", 14);
-const EMPTY_ICON = lucideSvg("inbox", 48);
-
-const STATUS_ORDER: TodoStatus[] = ["pending", "in_progress", "done", "cancelled"];
-
-function nextTodoStatus(status: TodoStatus): TodoStatus {
-  if (status === "pending") return "in_progress";
-  if (status === "in_progress") return "done";
-  return "pending";
-}
-
-function nextStatusLabel(status: TodoStatus): string {
-  if (status === "pending") return t("todo.startTask");
-  if (status === "in_progress") return t("todo.finishTask");
-  if (status === "cancelled") return t("todo.restore");
-  return t("todo.reopen");
-}
-
-function textWidth(input: HTMLInputElement): number {
-  const probe = document.createElement("span");
-  const style = getComputedStyle(input);
-  probe.style.position = "absolute";
-  probe.style.visibility = "hidden";
-  probe.style.whiteSpace = "pre";
-  probe.style.font = style.font;
-  probe.textContent = input.value;
-  document.body.append(probe);
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
-}
 
 /** 待办块：未开始/进行中/已完成/已终止、起止日期、整块通知，以及列表/甘特图页签。 */
 export class TodoBlockTool implements BlockTool {
@@ -105,34 +96,34 @@ export class TodoBlockTool implements BlockTool {
     };
   }
 
-  private data: TodoData & { items: TodoItem[] };
-  private readOnly: boolean;
-  private api: API;
-  private block?: BlockAPI;
-  private wrapper = document.createElement("div");
-  private tab: Tab = "pending";
-  private gantt = false;
-  private ganttExpanded = false;
-  private ganttYear = 0;
-  private ganttMonth = 0;
-  private pendingScrollId: string | null = null;
-  private calendar: HTMLDivElement | null = null;
-  private calendarAnchor: HTMLElement | null = null;
-  private statusMenu: HTMLDivElement | null = null;
-  private statusMenuAnchor: HTMLElement | null = null;
-  private leaveTimers: number[] = [];
-  private heightFrame = 0;
-  private syncing = false;
-  private booting = false;
+  data: TodoData & { items: TodoItem[] };
+  readOnly: boolean;
+  api: API;
+  block?: BlockAPI;
+  wrapper = document.createElement("div");
+  tab: Tab = "pending";
+  gantt = false;
+  ganttExpanded = false;
+  ganttYear = 0;
+  ganttMonth = 0;
+  pendingScrollId: string | null = null;
+  calendar: HTMLDivElement | null = null;
+  calendarAnchor: HTMLElement | null = null;
+  statusMenu: HTMLDivElement | null = null;
+  statusMenuAnchor: HTMLElement | null = null;
+  leaveTimers: number[] = [];
+  heightFrame = 0;
+  syncing = false;
+  booting = false;
   /** 远端任务还没回到块里时，用加载态代替空列表 */
-  private loading = false;
-  private listLoaded = false;
-  private listReady: Promise<string> | null = null;
-  private watchedPage = "";
-  private stopWatch: (() => void) | null = null;
-  private getPageId: () => string;
-  private onOpenDetail?: (request: TodoBlockDetailRequest) => void;
-  private confirmRemove?: (name: string) => Promise<boolean>;
+  loading = false;
+  listLoaded = false;
+  listReady: Promise<string> | null = null;
+  watchedPage = "";
+  stopWatch: (() => void) | null = null;
+  getPageId: () => string;
+  onOpenDetail?: (request: TodoBlockDetailRequest) => void;
+  confirmRemove?: (name: string) => Promise<boolean>;
 
   constructor({ data, readOnly, block, api, config }: BlockToolConstructorOptions<TodoData>) {
     this.data = normalize(data);
@@ -219,721 +210,145 @@ export class TodoBlockTool implements BlockTool {
     }
   }
 
-  private commit() {
+  commit() {
     this.block?.dispatchChange?.();
   }
 
   /** 打开待办块：没有列表就向服务端申请，再只拉取这份列表里的任务 */
-  private watchPage() {
-    const pageId = this.getPageId().trim();
-    if (!pageId || this.listReady) return;
-    if (this.data.listId && this.watchedPage === this.data.listId) return;
-    this.listReady = this.bootList();
+  watchPage() {
+    return watchPageTodo(this);
   }
 
-  private readyListId(): Promise<string> {
-    if (this.data.listId) return Promise.resolve(this.data.listId);
-    if (!this.listReady) this.listReady = this.bootList();
-    return this.listReady;
+  readyListId(): Promise<string> {
+    return readyListIdTodo(this);
   }
 
   /** 打开文档时会先放一条没有正文的占位。它不是真实任务 */
-  private hasVisibleWork(): boolean {
-    return this.data.items.some((item) => item.text.trim() || item.remoteId);
+  hasVisibleWork(): boolean {
+    return hasVisibleWorkTodo(this);
   }
 
   /** 已登录且这份列表还没拉过：先显示加载，而不是那条空数据 */
-  private shouldShowLoading(): boolean {
-    if (this.listLoaded || this.loading) return false;
-    const pageId = this.getPageId().trim();
-    if (!pageId || !loadSession()) return false;
-    if (!this.data.listId && this.readOnly) return false;
-    return !this.hasVisibleWork();
+  shouldShowLoading(): boolean {
+    return shouldShowLoadingTodo(this);
   }
 
-  private mergeRemoteItems() {
-    const listId = this.data.listId;
-    if (!listId) return;
-    const remote = cachedListTasks(listId).map(todoToItem);
-    const remoteIds = new Set(remote.map((item) => item.remoteId));
-    const pending = this.data.items.filter((item) => item.text.trim() && !item.remoteId && !remoteIds.has(item.id));
-    this.data.items = [...remote, ...pending];
+  mergeRemoteItems() {
+    return mergeRemoteItemsTodo(this);
   }
 
-  private applyListTasks() {
-    this.mergeRemoteItems();
-    if (this.leaveTimers.length) return;
-    this.paint();
+  applyListTasks() {
+    return applyListTasksTodo(this);
   }
 
-  private async bootList(): Promise<string> {
-    if (this.booting) return this.data.listId ?? "";
-    const session = loadSession();
-    const pageId = this.getPageId().trim();
-    if (!session || !pageId || (!this.data.listId && this.readOnly)) {
-      this.loading = false;
-      this.listLoaded = true;
-      return "";
-    }
-    this.booting = true;
-    const savedIds = [
-      ...(this.data.ids ?? []),
-      ...this.data.items.map((item) => item.remoteId).filter((id): id is string => Boolean(id)),
-    ];
-    const unsynced = this.data.items.filter((item) => item.text.trim() && !item.remoteId);
-    try {
-      const previousListId = this.data.listId ?? "";
-      const list = await ensureTodoList(session, pageId, previousListId);
-      const listChanged = list.id !== previousListId;
-      this.data.listId = list.id;
-      this.stopWatch?.();
-      this.watchedPage = list.id;
-      this.stopWatch = subscribeListTasks(list.id, () => {
-        if (!this.wrapper.isConnected) return;
-        this.applyListTasks();
-      });
-      // 列表 id 没变时正文也没变。这里再 commit 会把整篇文档 PUT 一遍，并连带去读父页面标题。
-      if (!this.readOnly && listChanged) this.commit();
-      await loadListTasks(session, pageId, list.id);
-      await attachSavedTasks(session, pageId, list.id, savedIds, !this.readOnly);
-      if (this.readOnly) return list.id;
-      for (const item of unsynced) {
-        const payload = upsertPayload(item, pageId, list.id, this.data.notify);
-        if (!payload) continue;
-        try {
-          const created = await createTodo(session, payload);
-          if (item.status !== "pending") {
-            await syncTodoStatus(session, created.id, item.status, payload);
-          }
-        } catch (err) {
-          console.warn("[todo-migrate]", err);
-          if (!this.data.items.some((entry) => entry.id === item.id)) {
-            this.data.items.push(item);
-            this.paint();
-          }
-        }
-      }
-      return list.id;
-    } catch (err) {
-      console.warn("[todo-list]", err);
-      this.listReady = null;
-      return "";
-    } finally {
-      this.booting = false;
-      const wasLoading = this.loading;
-      this.loading = false;
-      this.listLoaded = true;
-      if (wasLoading && this.wrapper.isConnected) this.paint();
-    }
+  async bootList(): Promise<string> {
+    return bootListTodo(this);
   }
 
   /** 把用户确认过的状态、正文和时间提交到所属列表。时间只用于通知，不改状态 */
-  private async syncRemoteTodos() {
-    if (this.readOnly || this.syncing) {
-      return;
-    }
-    const session = loadSession();
-    const pageId = this.getPageId().trim();
-    const listId = (this.data.listId || (await this.readyListId())).trim();
-    if (!session || !pageId || !listId) {
-      return;
-    }
-    this.syncing = true;
-    try {
-      for (const item of [...this.data.items]) {
-        const payload = upsertPayload(item, pageId, listId, this.data.notify);
-        if (!payload) continue;
-        try {
-          if (item.remoteId) {
-            await updateTodoMergingData(session, item.remoteId, payload);
-            if (item.status !== "pending") {
-              await syncTodoStatus(session, item.remoteId, item.status, payload);
-            }
-            rememberTodoPage(item.remoteId, pageId);
-          } else {
-            const created = await createTodo(session, payload);
-            item.remoteId = created.id;
-            item.id = created.id;
-            if (item.status !== "pending") {
-              await syncTodoStatus(session, created.id, item.status, payload);
-            }
-            rememberTodoPage(created.id, pageId);
-          }
-        } catch (err) {
-          console.warn("[todo-sync]", err);
-        }
-      }
-    } finally {
-      this.syncing = false;
-    }
+  async syncRemoteTodos() {
+    return syncRemoteTodosTodo(this);
   }
 
-  private visibleItems(): TodoItem[] {
-    return this.data.items.filter((item) => {
-      if (this.tab === "ended") {
-        return isEnded(item.status);
-      }
-      // 未开始 / 进行中按展示态分栏（通知关闭时，到了开始日的 pending 会出现在「进行中」）
-      const shown = displayStatus(item, this.data.notify);
-      if (this.tab === "in_progress") {
-        return shown === "in_progress";
-      }
-      return shown === "pending";
-    });
+  visibleItems(): TodoItem[] {
+    return visibleItemsTodo(this);
   }
 
-  private emptyTabMessage(): string {
-    if (this.tab === "ended") {
-      return t("todo.emptyEnded");
-    }
-    if (this.tab === "in_progress") {
-      return t("todo.emptyInProgress");
-    }
-    return t("todo.emptyPending");
+  emptyTabMessage(): string {
+    return emptyTabMessageTodo(this);
   }
 
-  private paint() {
-    this.closeCalendar();
-    this.closeStatusMenu();
-    const focusId = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.todoFocus : undefined;
-    const body = this.gantt ? this.ganttView() : this.listView();
-    this.wrapper.replaceChildren(this.header(), body, this.footer());
-    this.scheduleGanttHeight(body);
-    if (!focusId) {
-      return;
-    }
-    const next = this.wrapper.querySelector<HTMLElement>(`[data-todo-focus="${CSS.escape(focusId)}"]`);
-    next?.focus();
+  paint() {
+    return paintTodo(this);
   }
 
-  private scheduleGanttHeight(body: HTMLElement) {
-    if (this.heightFrame) {
-      window.cancelAnimationFrame(this.heightFrame);
-    }
-    let tries = 0;
-    const run = () => {
-      this.heightFrame = 0;
-      if (!this.wrapper.contains(body)) {
-        return;
-      }
-      tries += 1;
-      if ((!body.isConnected || body.clientWidth <= 0) && tries < 60) {
-        this.heightFrame = window.requestAnimationFrame(run);
-        return;
-      }
-      if (body.clientWidth <= 0) {
-        return;
-      }
-      this.lockToGanttHeight(body);
-    };
-    this.heightFrame = window.requestAnimationFrame(run);
+  scheduleGanttHeight(body: HTMLElement) {
+    return scheduleGanttHeightTodo(this, body);
   }
 
-  private lockToGanttHeight(body: HTMLElement) {
-    const gantt = body.classList.contains("cdx-todo__gantt") ? body : this.ganttView();
-    const measuring = gantt !== body;
-    if (measuring) {
-      gantt.style.position = "absolute";
-      gantt.style.visibility = "hidden";
-      gantt.style.pointerEvents = "none";
-      gantt.style.left = "0";
-      gantt.style.width = `${body.clientWidth}px`;
-      body.style.position = "relative";
-      body.append(gantt);
-    }
-    const height = gantt.getBoundingClientRect().height;
-    if (measuring) {
-      gantt.remove();
-    }
-    if (height <= 0) {
-      return;
-    }
-    body.style.height = `${Math.ceil(height)}px`;
-    body.style.overflowY = "auto";
-    this.revealPendingItem();
+  lockToGanttHeight(body: HTMLElement) {
+    return lockToGanttHeightTodo(this, body);
   }
 
-  private revealPendingItem() {
-    const id = this.pendingScrollId;
-    if (!id) {
-      return;
-    }
-    const input = this.wrapper.querySelector<HTMLInputElement>(`[data-todo-focus="${CSS.escape(id)}"]`);
-    const scroller = input?.closest<HTMLElement>(".cdx-todo__list");
-    if (!input || !scroller) {
-      return;
-    }
-    this.pendingScrollId = null;
-    const row = input.closest<HTMLElement>(".cdx-todo__body") ?? input;
-    const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    const bottom = top + row.getBoundingClientRect().height;
-    const padding = 8;
-    if (bottom > scroller.scrollTop + scroller.clientHeight) {
-      scroller.scrollTop = bottom - scroller.clientHeight + padding;
-    } else if (top < scroller.scrollTop) {
-      scroller.scrollTop = Math.max(0, top - padding);
-    }
-    input.focus({ preventScroll: true });
+  revealPendingItem() {
+    return revealPendingItemTodo(this);
   }
 
-  private header(): HTMLElement {
-    const bar = document.createElement("div");
-    bar.className = "cdx-todo__head";
-    if (!this.gantt) {
-      bar.append(this.tabs());
-    }
-    bar.append(this.notifyControl());
-    return bar;
+  header(): HTMLElement {
+    return headerTodo(this);
   }
 
-  private tabs(): HTMLElement {
-    const group = document.createElement("div");
-    group.className = "cdx-todo__tabs";
-    group.append(
-      this.tabButton("pending", t("todo.pending")),
-      this.tabButton("in_progress", t("todo.inProgress")),
-      this.tabButton("ended", t("todo.ended")),
-    );
-    return group;
+  tabs(): HTMLElement {
+    return tabsTodo(this);
   }
 
-  private tabButton(tab: Tab, label: string): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `cdx-todo__tab${this.tab === tab ? " is-active" : ""}`;
-    button.textContent = label;
-    button.addEventListener("click", () => {
-      this.tab = tab;
-      this.paint();
-    });
-    return button;
+  tabButton(tab: Tab, label: string): HTMLButtonElement {
+    return tabButtonTodo(this, tab, label);
   }
 
-  private notifyControl(): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `cdx-todo__notify${this.data.notify ? " is-on" : ""}`;
-    button.title = t("todo.notifyHint");
-    button.disabled = this.readOnly;
-    button.setAttribute("aria-pressed", this.data.notify ? "true" : "false");
-    const knob = document.createElement("span");
-    knob.className = "cdx-todo__switch";
-    knob.setAttribute("aria-hidden", "true");
-    const caption = document.createElement("span");
-    caption.textContent = t("todo.notify");
-    button.append(knob, caption);
-    button.addEventListener("click", () => {
-      this.data.notify = !this.data.notify;
-      this.commit();
-      this.paint();
-      void this.syncRemoteTodos();
-    });
-    return button;
+  notifyControl(): HTMLButtonElement {
+    return notifyControlTodo(this);
   }
 
-  private listView(): HTMLElement {
-    const list = document.createElement("div");
-    list.className = "cdx-todo__list";
-    const items = this.visibleItems();
-    if (this.loading && !this.hasVisibleWork()) {
-      list.append(this.loadingState());
-      return list;
-    }
-    if (!items.length) {
-      list.append(this.emptyState(this.emptyTabMessage()));
-      return list;
-    }
-    for (const item of items) {
-      list.append(this.itemRow(item));
-    }
-    return list;
+  listView(): HTMLElement {
+    return listViewTodo(this);
   }
 
-  private emptyState(message: string): HTMLElement {
-    const empty = document.createElement("div");
-    empty.className = "cdx-todo__empty";
-    const icon = document.createElement("span");
-    icon.className = "cdx-todo__empty-icon";
-    icon.innerHTML = EMPTY_ICON;
-    icon.setAttribute("aria-hidden", "true");
-    const text = document.createElement("span");
-    text.textContent = message;
-    empty.append(icon, text);
-    return empty;
+  emptyState(message: string): HTMLElement {
+    return emptyStateTodo(this, message);
   }
 
-  private loadingState(): HTMLElement {
-    const box = document.createElement("div");
-    box.className = "cdx-todo__loading";
-    box.setAttribute("role", "status");
-    const spinner = document.createElement("span");
-    spinner.className = "cdx-todo__spinner";
-    spinner.setAttribute("aria-hidden", "true");
-    const text = document.createElement("span");
-    text.textContent = t("todo.loading");
-    box.append(spinner, text);
-    return box;
+  loadingState(): HTMLElement {
+    return loadingStateTodo(this);
   }
 
-  private itemRow(item: TodoItem): HTMLElement {
-    const shown = displayStatus(item, this.data.notify);
-    const ended = isEnded(item.status);
-    const row = document.createElement("div");
-    row.className = `cdx-todo__item is-${item.status}${shown === "in_progress" && item.status === "pending" ? " is-due-start" : ""}${this.onOpenDetail && !this.readOnly ? " is-openable" : ""}`;
-    if (this.onOpenDetail && !this.readOnly) {
-      row.addEventListener("click", (event) => {
-        const target = event.target;
-        if (!(target instanceof Element) || target.closest("button, input, a, .cdx-todo__flow")) return;
-        this.openEditDetail(item);
-      });
-    }
-
-    const check = document.createElement("button");
-    check.type = "button";
-    check.className = `cdx-todo__check${item.status === "done" ? " is-checked" : ""}${item.status === "cancelled" ? " is-cancelled" : ""}`;
-    check.disabled = this.readOnly;
-    check.innerHTML = CHECK_ICON;
-    check.setAttribute("aria-pressed", item.status === "done" ? "true" : "false");
-    check.setAttribute(
-      "aria-label",
-      item.status === "done" ? t("todo.reopen") : item.status === "pending" ? t("todo.startTask") : t("todo.finishTask"),
-    );
-    check.addEventListener("click", () => {
-      if (row.classList.contains("is-striking") || row.classList.contains("is-leaving")) {
-        return;
-      }
-      if (item.status === "cancelled") {
-        return;
-      }
-      if (item.status === "done") {
-        item.status = reopenStatus(item);
-        this.tab = item.status === "in_progress" ? "in_progress" : "pending";
-        this.commit();
-        void this.syncRemoteTodos();
-        this.paint();
-        return;
-      }
-      if (item.status === "pending") {
-        item.status = "in_progress";
-        this.tab = "in_progress";
-        this.commit();
-        void this.syncRemoteTodos();
-        this.paint();
-        return;
-      }
-      this.finishItem(item, row, check);
-    });
-
-    const body = document.createElement("div");
-    body.className = "cdx-todo__body";
-
-    const titleRow = document.createElement("div");
-    titleRow.className = "cdx-todo__title-row";
-    const badge = document.createElement("span");
-    badge.className = `cdx-todo__badge is-${shown}`;
-    badge.textContent = statusLabel(shown);
-    const text = document.createElement("input");
-    text.type = "text";
-    text.className = "cdx-todo__text";
-    text.value = item.text;
-    text.placeholder = t("todo.placeholder");
-    text.disabled = this.readOnly || item.status === "cancelled";
-    text.readOnly = Boolean(this.onOpenDetail) && !this.readOnly && item.status !== "cancelled";
-    text.dataset.todoFocus = item.id;
-    text.addEventListener("input", () => {
-      if (text.readOnly) {
-        return;
-      }
-      item.text = text.value;
-      this.commit();
-    });
-    text.addEventListener("click", () => {
-      if (text.readOnly) {
-        this.openEditDetail(item);
-      }
-    });
-    text.addEventListener("keydown", (event) => {
-      if (text.readOnly && (event.key === "Enter" || event.key === " ")) {
-        event.preventDefault();
-        this.openEditDetail(item);
-        return;
-      }
-      if (event.key === "Enter") {
-        event.preventDefault();
-        this.insertAfter(item.id);
-      }
-      if (event.key === "Backspace" && text.value === "") {
-        event.preventDefault();
-        if (this.data.items.length <= 1) {
-          this.deleteBlock();
-        } else {
-          this.removeItem(item.id);
-        }
-      }
-    });
-    titleRow.append(badge, text);
-
-    const cancelOrRestore = document.createElement("button");
-    cancelOrRestore.type = "button";
-    cancelOrRestore.className = "cdx-todo__cancel";
-    cancelOrRestore.hidden = this.readOnly;
-    if (item.status === "cancelled") {
-      cancelOrRestore.innerHTML = RESTORE_ICON;
-      cancelOrRestore.title = t("todo.restore");
-      cancelOrRestore.setAttribute("aria-label", t("todo.restore"));
-      cancelOrRestore.addEventListener("click", () => {
-        item.status = reopenStatus(item);
-        this.tab = item.status === "in_progress" ? "in_progress" : "pending";
-        this.commit();
-        void this.syncRemoteTodos();
-        this.paint();
-      });
-    } else if (!ended) {
-      cancelOrRestore.innerHTML = CANCEL_ICON;
-      cancelOrRestore.title = t("todo.cancel");
-      cancelOrRestore.setAttribute("aria-label", t("todo.cancel"));
-      cancelOrRestore.addEventListener("click", () => {
-        item.status = "cancelled";
-        this.commit();
-        void this.syncRemoteTodos();
-        if (this.tab !== "ended") {
-          row.classList.add("is-leaving");
-          const fade = window.setTimeout(() => {
-            this.leaveTimers = this.leaveTimers.filter((timer) => timer !== fade);
-            this.paint();
-          }, 280);
-          this.leaveTimers.push(fade);
-        } else {
-          this.paint();
-        }
-      });
-    } else {
-      cancelOrRestore.hidden = true;
-    }
-
-    const flow = this.flowButton(item, row, check);
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "cdx-todo__remove";
-    remove.innerHTML = REMOVE_ICON;
-    remove.hidden = this.readOnly;
-    remove.title = t("todo.remove");
-    remove.setAttribute("aria-label", t("todo.remove"));
-    remove.addEventListener("click", () => {
-      const label = item.text.trim() || t("todo.placeholder");
-      const ask = this.confirmRemove;
-      if (!ask) return;
-      void ask(label).then((ok) => {
-        if (ok) this.removeItem(item.id);
-      });
-    });
-
-    const actions = document.createElement("div");
-    actions.className = "cdx-todo__actions";
-    actions.append(this.dateRange(item), cancelOrRestore, remove);
-
-    body.append(titleRow, actions);
-    row.append(check, body);
-    if (flow) row.append(flow);
-    return row;
+  itemRow(item: TodoItem): HTMLElement {
+    return itemRowTodo(this, item);
   }
 
   /** 右上角：主按钮是下一状态，箭头里可以改成任意状态 */
-  private flowButton(item: TodoItem, row: HTMLElement, check: HTMLButtonElement): HTMLElement | null {
-    if (this.readOnly) return null;
-    const next = nextTodoStatus(item.status);
-    const box = document.createElement("div");
-    box.className = "cdx-todo__flow";
-
-    const main = document.createElement("button");
-    main.type = "button";
-    main.className = "cdx-todo__flow-main";
-    main.textContent = nextStatusLabel(item.status);
-    main.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.applyStatus(item, next, row, check);
-    });
-
-    const more = document.createElement("button");
-    more.type = "button";
-    more.className = "cdx-todo__flow-more";
-    more.innerHTML = CHEVRON_ICON;
-    more.title = t("todo.otherStatus");
-    more.setAttribute("aria-label", t("todo.otherStatus"));
-    more.setAttribute("aria-haspopup", "menu");
-    more.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.openStatusMenu(box, item, row, check);
-    });
-
-    box.append(main, more);
-    return box;
+  flowButton(item: TodoItem, row: HTMLElement, check: HTMLButtonElement): HTMLElement | null {
+    return flowButtonTodo(this, item, row, check);
   }
 
-  private applyStatus(item: TodoItem, status: TodoStatus, row: HTMLElement, check: HTMLButtonElement) {
-    if (item.status === status) return;
-    if (row.classList.contains("is-striking") || row.classList.contains("is-leaving")) return;
-    this.closeStatusMenu();
-    if (status === "done" && this.tab !== "ended") {
-      this.finishItem(item, row, check);
-      return;
-    }
-    if (status === "cancelled" && this.tab !== "ended") {
-      item.status = "cancelled";
-      this.commit();
-      void this.syncRemoteTodos();
-      row.classList.add("is-leaving");
-      const fade = window.setTimeout(() => {
-        this.leaveTimers = this.leaveTimers.filter((timer) => timer !== fade);
-        this.paint();
-      }, 280);
-      this.leaveTimers.push(fade);
-      return;
-    }
-    item.status = status;
-    this.tab = status === "in_progress" ? "in_progress" : status === "pending" ? "pending" : "ended";
-    this.commit();
-    void this.syncRemoteTodos();
-    this.paint();
+  applyStatus(item: TodoItem, status: TodoStatus, row: HTMLElement, check: HTMLButtonElement) {
+    return applyStatusTodo(this, item, status, row, check);
   }
 
-  private openStatusMenu(anchor: HTMLElement, item: TodoItem, row: HTMLElement, check: HTMLButtonElement) {
-    if (this.statusMenu && this.statusMenuAnchor === anchor) {
-      this.closeStatusMenu();
-      return;
-    }
-    this.closeStatusMenu();
-    this.closeCalendar();
-    const next = nextTodoStatus(item.status);
-    const menu = document.createElement("div");
-    menu.className = "cdx-todo__status-menu";
-    menu.setAttribute("role", "menu");
-    menu.addEventListener("pointerdown", (event) => event.stopPropagation());
-    for (const status of STATUS_ORDER) {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.className = "cdx-todo__status-option";
-      option.setAttribute("role", "menuitem");
-      option.textContent = statusLabel(status);
-      if (status === item.status) {
-        option.classList.add("is-current");
-        option.setAttribute("aria-current", "true");
-      }
-      if (status === next) option.classList.add("is-next");
-      option.addEventListener("click", (event) => {
-        event.stopPropagation();
-        if (status === item.status) {
-          this.closeStatusMenu();
-          return;
-        }
-        this.applyStatus(item, status, row, check);
-      });
-      menu.append(option);
-    }
-    document.body.append(menu);
-    this.statusMenu = menu;
-    this.statusMenuAnchor = anchor;
-    anchor.classList.add("is-open");
-    this.placeStatusMenu(menu, anchor);
-    document.addEventListener("pointerdown", this.onStatusPointer, true);
-    document.addEventListener("keydown", this.onStatusKey, true);
+  openStatusMenu(anchor: HTMLElement, item: TodoItem, row: HTMLElement, check: HTMLButtonElement) {
+    return openStatusMenuTodo(this, anchor, item, row, check);
   }
 
-  private placeStatusMenu(menu: HTMLElement, anchor: HTMLElement) {
-    const rect = anchor.getBoundingClientRect();
-    const width = menu.offsetWidth;
-    const height = menu.offsetHeight;
-    let top = rect.bottom + 6;
-    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
-    let left = rect.right - width;
-    if (left < 8) left = 8;
-    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-    menu.style.top = `${top}px`;
-    menu.style.left = `${left}px`;
+  placeStatusMenu(menu: HTMLElement, anchor: HTMLElement) {
+    return placeStatusMenuTodo(this, menu, anchor);
   }
 
-  private onStatusPointer = (event: Event) => {
+  onStatusPointer = (event: Event) => {
     const target = event.target;
     if (!(target instanceof Node)) return;
     if (this.statusMenu?.contains(target) || this.statusMenuAnchor?.contains(target)) return;
     this.closeStatusMenu();
   };
 
-  private onStatusKey = (event: KeyboardEvent) => {
+  onStatusKey = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
     this.closeStatusMenu();
   };
 
-  private closeStatusMenu() {
-    this.statusMenuAnchor?.classList.remove("is-open");
-    this.statusMenu?.remove();
-    this.statusMenu = null;
-    this.statusMenuAnchor = null;
-    document.removeEventListener("pointerdown", this.onStatusPointer, true);
-    document.removeEventListener("keydown", this.onStatusKey, true);
+  closeStatusMenu() {
+    return closeStatusMenuTodo(this);
   }
 
-  private finishItem(item: TodoItem, row: HTMLElement, check: HTMLButtonElement) {
-    item.status = "done";
-    this.commit();
-    void this.syncRemoteTodos();
-    check.classList.add("is-checked");
-    check.setAttribute("aria-pressed", "true");
-    check.disabled = true;
-    row.querySelector<HTMLButtonElement>(".cdx-todo__range")?.setAttribute("disabled", "");
-    const text = row.querySelector<HTMLInputElement>(".cdx-todo__text");
-    const width = text ? textWidth(text) : 0;
-    row.classList.add("is-striking");
-    window.requestAnimationFrame(() => {
-      text?.style.setProperty("--todo-strike", `${width}px`);
-    });
-    const strike = window.setTimeout(() => {
-      row.classList.add("is-leaving");
-      const fade = window.setTimeout(() => {
-        this.leaveTimers = this.leaveTimers.filter((timer) => timer !== strike && timer !== fade);
-        this.paint();
-      }, 320);
-      this.leaveTimers.push(fade);
-    }, 340);
-    this.leaveTimers.push(strike);
+  finishItem(item: TodoItem, row: HTMLElement, check: HTMLButtonElement) {
+    return finishItemTodo(this, item, row, check);
   }
 
-  private dateRange(item: TodoItem): HTMLButtonElement {
-    const locked = isEnded(item.status);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "cdx-todo__range";
-    button.disabled = this.readOnly || locked;
-    button.dataset.todoFocus = `${item.id}:range`;
-    const icon = document.createElement("span");
-    icon.className = "cdx-todo__range-icon";
-    icon.innerHTML = CALENDAR_ICON;
-    icon.setAttribute("aria-hidden", "true");
-    const start = document.createElement("span");
-    start.className = "cdx-todo__date";
-    start.dataset.side = "start";
-    start.textContent = item.start ? formatPretty(item.start) : t("todo.startDate");
-    const sep = document.createElement("span");
-    sep.className = "cdx-todo__range-sep";
-    sep.textContent = t("todo.to");
-    const end = document.createElement("span");
-    end.className = "cdx-todo__date";
-    end.dataset.side = "end";
-    end.textContent = item.end ? formatPretty(item.end) : t("todo.endDate");
-    button.append(icon, start, sep, end);
-    if (locked) {
-      return button;
-    }
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.openCalendar(button, item);
-    });
-    return button;
+  dateRange(item: TodoItem): HTMLButtonElement {
+    return dateRangeTodo(this, item);
   }
 
-  private onCalendarPointer = (event: Event) => {
+  onCalendarPointer = (event: Event) => {
     const target = event.target;
     if (!(target instanceof Node)) {
       return;
@@ -944,7 +359,7 @@ export class TodoBlockTool implements BlockTool {
     this.closeCalendar();
   };
 
-  private onCalendarKey = (event: KeyboardEvent) => {
+  onCalendarKey = (event: KeyboardEvent) => {
     if (event.key !== "Escape") {
       return;
     }
@@ -952,125 +367,17 @@ export class TodoBlockTool implements BlockTool {
     this.closeCalendar();
   };
 
-  private onCalendarClose: (() => void) | null = null;
+  onCalendarClose: (() => void) | null = null;
 
-  private closeCalendar() {
-    const finish = this.onCalendarClose;
-    this.onCalendarClose = null;
-    finish?.();
-    this.calendarAnchor?.classList.remove("is-open");
-    this.calendar?.remove();
-    this.calendar = null;
-    this.calendarAnchor = null;
-    document.removeEventListener("pointerdown", this.onCalendarPointer, true);
-    document.removeEventListener("keydown", this.onCalendarKey, true);
+  closeCalendar() {
+    return closeCalendarTodo(this);
   }
 
-  private openCalendar(anchor: HTMLElement, item: TodoItem) {
-    if (this.calendar && this.calendarAnchor === anchor) {
-      this.closeCalendar();
-      return;
-    }
-    this.closeCalendar();
-    this.closeStatusMenu();
-    const selected = item.start || item.end || todayIso();
-    const [startYear, startMonth] = selected.split("-").map(Number);
-    let year = startYear;
-    let month = startMonth;
-    let draftStart = item.start;
-    let draftEnd = item.end;
-    let hoverIso = "";
-    let picking: "start" | "end" = "start";
-    let settled = false;
-
-    const pop = document.createElement("div");
-    pop.className = "cdx-todo__calendar";
-    pop.addEventListener("pointerdown", (event) => event.stopPropagation());
-
-    const shift = (amount: number) => {
-      const next = new Date(year, month - 1 + amount, 1);
-      year = next.getFullYear();
-      month = next.getMonth() + 1;
-      render();
-    };
-
-    const syncField = () => {
-      const startLabel = anchor.querySelector<HTMLElement>("[data-side='start']");
-      const endLabel = anchor.querySelector<HTMLElement>("[data-side='end']");
-      if (startLabel) {
-        startLabel.textContent = draftStart ? formatPretty(draftStart) : t("todo.startDate");
-        startLabel.classList.toggle("is-picking", picking === "start");
-      }
-      if (endLabel) {
-        endLabel.textContent = draftEnd ? formatPretty(draftEnd) : t("todo.endDate");
-        endLabel.classList.toggle("is-picking", picking === "end");
-      }
-    };
-
-    const render = () => {
-      pop.replaceChildren();
-      const onHover = (iso: string) => {
-        if (picking !== "end" || hoverIso === iso) {
-          return;
-        }
-        hoverIso = iso;
-        render();
-      };
-      const onPick = (iso: string) => {
-        if (picking === "start") {
-          draftStart = iso;
-          draftEnd = "";
-          hoverIso = "";
-          picking = "end";
-          syncField();
-          render();
-          return;
-        }
-        if (draftStart && utcDay(iso) < utcDay(draftStart)) {
-          draftEnd = draftStart;
-          draftStart = iso;
-        } else {
-          draftEnd = iso;
-        }
-        item.start = draftStart;
-        item.end = draftEnd;
-        settled = true;
-        this.commit();
-        this.closeCalendar();
-        this.paint();
-        void this.syncRemoteTodos();
-      };
-      const panels = document.createElement("div");
-      panels.className = "cdx-todo__cal-panels";
-      panels.append(
-        this.monthPanel(year, month, true, shift, onHover, onPick, draftStart, draftEnd, hoverIso, picking),
-        this.monthPanel(year, month + 1, false, shift, onHover, onPick, draftStart, draftEnd, hoverIso, picking),
-      );
-      pop.append(panels);
-    };
-
-    this.onCalendarClose = () => {
-      if (settled || !draftStart || draftEnd) {
-        return;
-      }
-      item.start = draftStart;
-      item.end = draftStart;
-      this.commit();
-      void this.syncRemoteTodos();
-    };
-
-    anchor.classList.add("is-open");
-    syncField();
-    render();
-    document.body.append(pop);
-    this.calendar = pop;
-    this.calendarAnchor = anchor;
-    this.placeCalendar(pop, anchor);
-    document.addEventListener("pointerdown", this.onCalendarPointer, true);
-    document.addEventListener("keydown", this.onCalendarKey, true);
+  openCalendar(anchor: HTMLElement, item: TodoItem) {
+    return openCalendarTodo(this, anchor, item);
   }
 
-  private monthPanel(
+  monthPanel(
     year: number,
     month: number,
     leading: boolean,
@@ -1082,467 +389,67 @@ export class TodoBlockTool implements BlockTool {
     hoverIso: string,
     picking: "start" | "end",
   ): HTMLElement {
-    const shown = new Date(year, month - 1, 1);
-    const shownYear = shown.getFullYear();
-    const shownMonth = shown.getMonth() + 1;
-    const panel = document.createElement("div");
-    panel.className = "cdx-todo__cal-panel";
-
-    const head = document.createElement("div");
-    head.className = "cdx-todo__cal-head";
-    const leftNav = document.createElement("div");
-    leftNav.className = "cdx-todo__cal-navs";
-    const rightNav = document.createElement("div");
-    rightNav.className = "cdx-todo__cal-navs";
-    if (leading) {
-      leftNav.append(
-        this.calNav("«", t("todo.prevMonth"), () => shift(-12)),
-        this.calNav("‹", t("todo.prevMonth"), () => shift(-1)),
-      );
-    } else {
-      rightNav.append(
-        this.calNav("›", t("todo.nextMonth"), () => shift(1)),
-        this.calNav("»", t("todo.nextMonth"), () => shift(12)),
-      );
-    }
-    const title = document.createElement("div");
-    title.className = "cdx-todo__cal-title";
-    title.textContent = t("todo.month", { year: shownYear, month: shownMonth });
-    head.append(leftNav, title, rightNav);
-
-    const week = document.createElement("div");
-    week.className = "cdx-todo__cal-week";
-    for (const name of t("todo.weekdays").split(",")) {
-      const cell = document.createElement("span");
-      cell.textContent = name;
-      week.append(cell);
-    }
-
-    const grid = document.createElement("div");
-    grid.className = "cdx-todo__cal-grid";
-    const lead = (new Date(shownYear, shownMonth - 1, 1).getDay() + 6) % 7;
-    const origin = new Date(shownYear, shownMonth - 1, 1 - lead);
-    const today = todayIso();
-    const previewEnd = picking === "end" && hoverIso ? hoverIso : draftEnd;
-    const from = draftStart && previewEnd ? Math.min(utcDay(draftStart), utcDay(previewEnd)) : 0;
-    const to = draftStart && previewEnd ? Math.max(utcDay(draftStart), utcDay(previewEnd)) : 0;
-    for (let index = 0; index < 42; index += 1) {
-      const date = new Date(origin);
-      date.setDate(origin.getDate() + index);
-      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "cdx-todo__cal-day";
-      if (date.getMonth() !== shownMonth - 1) {
-        cell.classList.add("is-out");
-      }
-      const dayUtc = utcDay(iso);
-      if (draftStart && previewEnd && dayUtc > from && dayUtc < to) {
-        cell.classList.add("is-in-range");
-      }
-      if (draftStart && iso === draftStart) {
-        cell.classList.add("is-selected", "is-start");
-      }
-      if (previewEnd && iso === previewEnd) {
-        cell.classList.add("is-selected", "is-end");
-      }
-      if (iso === today) {
-        cell.classList.add("is-today");
-      }
-      cell.textContent = String(date.getDate());
-      cell.addEventListener("mouseenter", () => onHover(iso));
-      cell.addEventListener("click", () => onPick(iso));
-      grid.append(cell);
-    }
-
-    panel.append(head, week, grid);
-    return panel;
+    return monthPanelTodo(this, year, month, leading, shift, onHover, onPick, draftStart, draftEnd, hoverIso, picking);
   }
 
-  private calNav(label: string, aria: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "cdx-todo__cal-nav";
-    button.textContent = label;
-    button.setAttribute("aria-label", aria);
-    button.addEventListener("click", onClick);
-    return button;
+  calNav(label: string, aria: string, onClick: () => void): HTMLButtonElement {
+    return calNavTodo(this, label, aria, onClick);
   }
 
-  private placeCalendar(pop: HTMLElement, anchor: HTMLElement) {
-    const rect = anchor.getBoundingClientRect();
-    const width = pop.offsetWidth;
-    const height = pop.offsetHeight;
-    let top = rect.bottom + 6;
-    if (top + height > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - height - 6);
-    }
-    let left = rect.left;
-    if (left + width > window.innerWidth - 8) {
-      left = window.innerWidth - width - 8;
-    }
-    pop.style.top = `${top}px`;
-    pop.style.left = `${Math.max(8, left)}px`;
+  placeCalendar(pop: HTMLElement, anchor: HTMLElement) {
+    return placeCalendarTodo(this, pop, anchor);
   }
 
-  private ganttView(): HTMLElement {
-    const board = document.createElement("div");
-    board.className = "cdx-todo__gantt";
-    if (this.loading && !this.hasVisibleWork()) {
-      board.append(this.loadingState());
-      return board;
-    }
-    if (!this.data.items.length) {
-      board.append(this.emptyState(t("todo.ganttEmpty")));
-      return board;
-    }
-    if (!this.ganttYear) {
-      const now = new Date();
-      this.ganttYear = now.getFullYear();
-      this.ganttMonth = now.getMonth() + 1;
-    }
-
-    const head = document.createElement("div");
-    head.className = "cdx-todo__gantt-head";
-    const prev = document.createElement("button");
-    prev.type = "button";
-    prev.className = "cdx-todo__gantt-nav";
-    prev.textContent = "‹";
-    prev.setAttribute("aria-label", t("todo.prevMonth"));
-    prev.addEventListener("click", () => this.shiftGantt(-1));
-    const title = document.createElement("div");
-    title.className = "cdx-todo__gantt-title";
-    title.textContent = t("todo.month", { year: this.ganttYear, month: this.ganttMonth });
-    const next = document.createElement("button");
-    next.type = "button";
-    next.className = "cdx-todo__gantt-nav";
-    next.textContent = "›";
-    next.setAttribute("aria-label", t("todo.nextMonth"));
-    next.addEventListener("click", () => this.shiftGantt(1));
-    const today = document.createElement("button");
-    today.type = "button";
-    today.className = "cdx-todo__gantt-today";
-    today.textContent = t("todo.today");
-    today.addEventListener("click", () => {
-      const now = new Date();
-      this.ganttYear = now.getFullYear();
-      this.ganttMonth = now.getMonth() + 1;
-      this.ganttExpanded = false;
-      this.paint();
-    });
-    head.append(prev, title, next, today);
-
-    const weekdays = document.createElement("div");
-    weekdays.className = "cdx-todo__gantt-weekdays";
-    const names = t("todo.weekdays").split(",");
-    const labels = names.length === 7 ? [names[6], ...names.slice(0, 6)] : names;
-    for (const name of labels) {
-      const cell = document.createElement("span");
-      cell.textContent = name;
-      weekdays.append(cell);
-    }
-
-    const grid = document.createElement("div");
-    grid.className = "cdx-todo__gantt-grid";
-    for (const week of monthWeeks(this.ganttYear, this.ganttMonth)) {
-      grid.append(this.ganttWeek(week));
-    }
-
-    board.append(head, weekdays, grid);
-    const hidden = Math.max(0, this.monthGanttItems().length - 3);
-    if (hidden > 0) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "cdx-todo__gantt-more";
-      more.textContent = this.ganttExpanded ? t("todo.ganttLess") : t("todo.ganttMore", { count: hidden });
-      more.addEventListener("click", () => {
-        this.ganttExpanded = !this.ganttExpanded;
-        this.paint();
-      });
-      board.append(more);
-    }
-    return board;
+  ganttView(): HTMLElement {
+    return ganttViewTodo(this);
   }
 
-  private monthGanttItems(): TodoItem[] {
-    const monthStart = utcDay(isoFromDate(new Date(this.ganttYear, this.ganttMonth - 1, 1)));
-    const monthEnd = utcDay(isoFromDate(new Date(this.ganttYear, this.ganttMonth, 0)));
-    const today = todayIso();
-    return this.data.items.filter((item) => {
-      const startIso = item.start || today;
-      const endIso = item.end || today;
-      const start = Math.min(utcDay(startIso), utcDay(endIso));
-      const end = Math.max(utcDay(startIso), utcDay(endIso));
-      return end >= monthStart && start <= monthEnd;
-    });
+  monthGanttItems(): TodoItem[] {
+    return monthGanttItemsTodo(this);
   }
 
-  private visibleGanttItems(): TodoItem[] {
-    const items = this.monthGanttItems();
-    if (this.ganttExpanded || items.length <= 3) {
-      return items;
-    }
-    return items.slice(0, 3);
+  visibleGanttItems(): TodoItem[] {
+    return visibleGanttItemsTodo(this);
   }
 
-  private shiftGantt(amount: number) {
-    const next = new Date(this.ganttYear, this.ganttMonth - 1 + amount, 1);
-    this.ganttYear = next.getFullYear();
-    this.ganttMonth = next.getMonth() + 1;
-    this.ganttExpanded = false;
-    this.paint();
+  shiftGantt(amount: number) {
+    return shiftGanttTodo(this, amount);
   }
 
-  private ganttWeek(week: Date[]): HTMLElement {
-    const row = document.createElement("div");
-    row.className = "cdx-todo__gantt-week";
-    const today = todayIso();
-    week.forEach((date, index) => {
-      const iso = isoFromDate(date);
-      const cell = document.createElement("div");
-      cell.className = "cdx-todo__gantt-day";
-      cell.style.gridColumn = String(index + 1);
-      if (date.getMonth() !== this.ganttMonth - 1) {
-        cell.classList.add("is-out");
-      }
-      if (index === 0 || index === 6) {
-        cell.classList.add("is-weekend");
-      }
-      const num = document.createElement("span");
-      num.className = "cdx-todo__gantt-num";
-      num.textContent = String(date.getDate());
-      if (iso === today) {
-        num.classList.add("is-today");
-      }
-      cell.append(num);
-      row.append(cell);
-    });
-
-    const weekStart = utcDay(isoFromDate(week[0]));
-    const weekEnd = utcDay(isoFromDate(week[6]));
-    const segments: GanttSegment[] = [];
-    for (const item of this.visibleGanttItems()) {
-      const startIso = item.start || today;
-      const endIso = item.end || today;
-      const start = Math.min(utcDay(startIso), utcDay(endIso));
-      const end = Math.max(utcDay(startIso), utcDay(endIso));
-      if (end < weekStart || start > weekEnd) {
-        continue;
-      }
-      const visibleStart = Math.max(start, weekStart);
-      const visibleEnd = Math.min(end, weekEnd);
-      const shown = displayStatus(item, this.data.notify);
-      const overdue = !isEnded(item.status) && Boolean(item.end) && item.end < today;
-      segments.push({
-        name: item.text.trim() || t("todo.placeholder"),
-        status: shown,
-        overdue,
-        startCol: (visibleStart - weekStart) / DAY + 1,
-        endCol: (visibleEnd - weekStart) / DAY + 1,
-        from: visibleStart === start,
-        to: visibleEnd === end,
-      });
-    }
-    const packed = packGantt(segments);
-    for (const { segment, lane } of packed) {
-      const bar = document.createElement("div");
-      const statusClass =
-        segment.status === "in_progress"
-          ? "is-progress"
-          : segment.status === "done"
-            ? "is-done"
-            : segment.status === "cancelled"
-              ? "is-cancelled"
-              : "is-pending";
-      bar.className = `cdx-todo__gantt-chip ${statusClass}${segment.overdue ? " is-overdue" : ""}${segment.from ? " is-from" : ""}${segment.to ? " is-to" : ""}`;
-      bar.style.gridColumn = `${segment.startCol} / ${segment.endCol + 1}`;
-      bar.style.gridRow = String(lane + 2);
-      bar.textContent = segment.name;
-      bar.title = `${segment.name} · ${statusLabel(segment.status)}${segment.overdue ? ` · ${t("todo.overdue")}` : ""}`;
-      row.append(bar);
-    }
-    return row;
+  ganttWeek(week: Date[]): HTMLElement {
+    return ganttWeekTodo(this, week);
   }
 
-  private footer(): HTMLElement {
-    const foot = document.createElement("div");
-    foot.className = "cdx-todo__foot";
-    const add = document.createElement("button");
-    add.type = "button";
-    add.className = "cdx-todo__add";
-    add.hidden = this.readOnly;
-    const addIcon = document.createElement("span");
-    addIcon.className = "cdx-todo__add-icon";
-    addIcon.innerHTML = ADD_ICON;
-    addIcon.setAttribute("aria-hidden", "true");
-    const addLabel = document.createElement("span");
-    addLabel.textContent = t("todo.add");
-    add.append(addIcon, addLabel);
-    add.addEventListener("click", () => this.openCreateDetail(this.data.items.at(-1)?.id));
-
-    const views = document.createElement("div");
-    views.className = "cdx-todo__views";
-    views.append(this.viewButton(false, LIST_ICON, t("todo.list")), this.viewButton(true, GANTT_ICON, t("todo.gantt")));
-
-    foot.append(add, views);
-    return foot;
+  footer(): HTMLElement {
+    return footerTodo(this);
   }
 
-  private viewButton(gantt: boolean, icon: string, label: string): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `cdx-todo__view${this.gantt === gantt ? " is-active" : ""}`;
-    button.innerHTML = icon;
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.setAttribute("aria-pressed", this.gantt === gantt ? "true" : "false");
-    button.addEventListener("click", () => {
-      if (this.gantt === gantt) {
-        return;
-      }
-      this.gantt = gantt;
-      this.paint();
-    });
-    return button;
+  viewButton(gantt: boolean, icon: string, label: string): HTMLButtonElement {
+    return viewButtonTodo(this, gantt, icon, label);
   }
 
-  private openCreateDetail(_afterId: string | undefined) {
-    if (this.readOnly) {
-      return;
-    }
-    if (!this.onOpenDetail) {
-      this.insertBlank(_afterId);
-      return;
-    }
-    this.onOpenDetail({
-      creating: true,
-      pageId: this.getPageId(),
-      draft: { title: "", content: "" },
-      onSubmit: async ({ title, content }) => {
-        const session = loadSession();
-        const pageId = this.getPageId().trim();
-        if (!session || !pageId) {
-          throw new Error(t("notify.actionFailed"));
-        }
-        const draft: TodoItem = {
-          ...blankItem(),
-          text: title.trim(),
-          ...(content.trim() ? { content: content.trim() } : {}),
-        };
-        const listId = (this.data.listId || (await this.readyListId())).trim();
-        const payload = upsertPayload(draft, pageId, listId, this.data.notify);
-        if (!payload) {
-          throw new Error(t("notify.actionFailed"));
-        }
-        const created = await createTodo(session, payload);
-        this.tab = "pending";
-        this.gantt = false;
-        this.pendingScrollId = created.id;
-        this.commit();
-      },
-    });
+  openCreateDetail(_afterId: string | undefined) {
+    return openCreateDetailTodo(this, _afterId);
   }
 
-  private openEditDetail(item: TodoItem) {
-    if (this.readOnly) {
-      return;
-    }
-    if (!this.onOpenDetail) {
-      return;
-    }
-    this.onOpenDetail({
-      creating: false,
-      pageId: this.getPageId(),
-      draft: { title: item.text, content: item.content ?? "", status: displayStatus(item, this.data.notify) },
-      onStatus: async (status) => {
-        item.status = status;
-        this.tab = status === "in_progress" ? "in_progress" : status === "pending" ? "pending" : "ended";
-        this.commit();
-        await this.syncRemoteTodos();
-        this.paint();
-      },
-      onSubmit: async ({ title, content }) => {
-        const session = loadSession();
-        const pageId = this.getPageId().trim();
-        const listId = (this.data.listId || (await this.readyListId())).trim();
-        const remoteId = item.remoteId;
-        if (!session || !pageId || !listId || !remoteId) {
-          throw new Error(t("notify.actionFailed"));
-        }
-        const payload = upsertPayload(
-          { ...item, text: title.trim(), content: content.trim() || undefined },
-          pageId,
-          listId,
-          this.data.notify,
-        );
-        if (!payload) {
-          throw new Error(t("notify.actionFailed"));
-        }
-        await updateTodoMergingData(session, remoteId, payload);
-        this.commit();
-      },
-    });
+  openEditDetail(item: TodoItem) {
+    return openEditDetailTodo(this, item);
   }
 
-  private insertBlank(id: string | undefined) {
-    const item = blankItem();
-    const index = id ? this.data.items.findIndex((entry) => entry.id === id) : -1;
-    this.data.items.splice(index + 1, 0, item);
-    this.tab = "pending";
-    this.gantt = false;
-    this.pendingScrollId = item.id;
-    this.commit();
-    this.paint();
-    this.wrapper.querySelector<HTMLInputElement>(`[data-todo-focus="${CSS.escape(item.id)}"]`)?.focus({ preventScroll: true });
+  insertBlank(id: string | undefined) {
+    return insertBlankTodo(this, id);
   }
 
-  private insertAfter(id: string | undefined) {
-    this.openCreateDetail(id);
+  insertAfter(id: string | undefined) {
+    return insertAfterTodo(this, id);
   }
 
   /** 整块待办删掉，光标落到上一块（最后一条清空后再退格就是这个意图） */
-  private deleteBlock() {
-    if (this.readOnly) {
-      return;
-    }
-    try {
-      const current = this.api.blocks.getCurrentBlockIndex();
-      const index = current >= 0 ? current : this.block ? this.api.blocks.getBlockIndex(this.block.id) : -1;
-      if (index < 0) {
-        return;
-      }
-      this.api.blocks.delete(index);
-      // 删掉之后原来的 index 位置是后一块，光标要给到 index - 1（也就是上一块）
-      this.api.caret.setToBlock(Math.max(0, index - 1), "end");
-    } catch {
-      /* 编辑器状态异常时就不删了，留在原地更安全 */
-    }
+  deleteBlock() {
+    return deleteBlockTodo(this);
   }
 
-  private removeItem(id: string) {
-    const index = this.data.items.findIndex((item) => item.id === id);
-    if (index < 0) {
-      return;
-    }
-    const item = this.data.items[index];
-    const previous = this.data.items[index - 1];
-    this.data.items.splice(index, 1);
-    this.commit();
-    this.paint();
-    if (previous) {
-      this.wrapper
-        .querySelector<HTMLInputElement>(`[data-todo-focus="${CSS.escape(previous.id)}"]`)
-        ?.focus({ preventScroll: true });
-    }
-    const session = loadSession();
-    const remoteId = item.remoteId;
-    if (!session || !remoteId) return;
-    void deleteTodo(session, remoteId).catch((err) => {
-      console.warn("[todo-delete]", err);
-      if (!this.wrapper.isConnected) return;
-      if (this.data.items.some((entry) => entry.id === item.id || entry.remoteId === remoteId)) return;
-      this.data.items.splice(Math.min(index, this.data.items.length), 0, item);
-      this.paint();
-    });
+  removeItem(id: string) {
+    return removeItemTodo(this, id);
   }
 }

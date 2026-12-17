@@ -2,6 +2,8 @@ import type { AiAttachment, AiChatMessage } from "@myblog/shared";
 import type { WikiSource } from "@/lib/ai/sources";
 import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
+import { isChatImageFile as isImageFile } from "@/lib/document/fileKinds";
+import { chatUid as uid } from "@/lib/uid";
 
 export type LocalAttachment =
   | { id: string; kind: "image"; name: string; url: string; file?: File }
@@ -89,9 +91,7 @@ export function aiErrorMessage(message: string): string {
   return message;
 }
 
-export function uid(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+export { chatUid as uid } from "@/lib/uid";
 
 export function currentBlockIndex(editor: EditorJS | null, fallback: number): number {
   if (!editor) {
@@ -264,12 +264,7 @@ export function toApiAttachments(list: LocalAttachment[]): AiAttachment[] {
   return out;
 }
 
-export function isImageFile(file: File): boolean {
-  if (file.type.startsWith("image/")) {
-    return true;
-  }
-  return /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(file.name);
-}
+export { isChatImageFile as isImageFile } from "@/lib/document/fileKinds";
 
 export function buildUserChatContent(input: {
   text: string;

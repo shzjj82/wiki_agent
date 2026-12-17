@@ -6,42 +6,14 @@ export type SkillCall = {
   args: Record<string, string>;
 };
 
-export type SkillGrants = {
-  files: boolean;
-  open: boolean;
-  shell: boolean;
-};
-
-const GRANT_KEY = "editor:ai-skill-grants";
-
-export const EMPTY_GRANTS: SkillGrants = { files: false, open: false, shell: false };
+export type { SkillGrants } from "@/store/skillGrants";
+export { EMPTY_GRANTS, loadSkillGrants, saveSkillGrants } from "@/store/skillGrants";
 
 export function skillScope(name: SkillName): SkillScope {
   if (name === "read_file") {
     return "files";
   }
   return name;
-}
-
-export function loadSkillGrants(): SkillGrants {
-  try {
-    const raw = localStorage.getItem(GRANT_KEY);
-    if (!raw) {
-      return { ...EMPTY_GRANTS };
-    }
-    const parsed = JSON.parse(raw) as Partial<SkillGrants>;
-    return {
-      files: Boolean(parsed.files),
-      open: Boolean(parsed.open),
-      shell: Boolean(parsed.shell),
-    };
-  } catch {
-    return { ...EMPTY_GRANTS };
-  }
-}
-
-export function saveSkillGrants(grants: SkillGrants) {
-  localStorage.setItem(GRANT_KEY, JSON.stringify(grants));
 }
 
 type TauriInternals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
@@ -54,13 +26,7 @@ function desktopInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<
   return internals.invoke(cmd, args) as Promise<T>;
 }
 
-export function isDesktopApp(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  const internals = (window as Window & { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
-  return Boolean(internals?.invoke);
-}
+export { isDesktopApp } from "@/lib/desktop";
 
 /** 交给系统默认程序打开。链接跳转请用 openLink，这里只给已经决定要离开应用的地址。 */
 export async function openDesktopUrl(url: string): Promise<void> {

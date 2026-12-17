@@ -1,5 +1,5 @@
 import { appLocale } from "@/i18n";
-import type { TodoStatus } from "./model";
+import type { TodoStatus } from "./types";
 
 export const DAY = 86_400_000;
 

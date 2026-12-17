@@ -1,5 +1,5 @@
 import type { EditorJsDocument } from "@myblog/shared";
-import { markdownToEditorBlocks } from "@/lib/ai/markdown";
+import { markdownToEditorBlocks } from "@/lib/document/markdown";
 
 /** Markdown 源文 → Editor.js 文档 */
 export function documentFromMarkdown(source: string): EditorJsDocument {

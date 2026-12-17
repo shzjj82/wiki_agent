@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { citePlain, renderCitedMarkdown, withCiteMarks } from "@/lib/ai/cite-marks";
+import { citePlain, renderCitedMarkdown, withCiteMarks } from "@/lib/ai/citeMarks";
 import type { WikiSource } from "@/lib/ai/sources";
 
 const word: WikiSource = {
