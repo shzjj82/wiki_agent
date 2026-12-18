@@ -1,4 +1,4 @@
-import type { PageLinkData } from "@/components/block-editor/tools/PageLinkTool";
+import type { PageLinkData } from "@/components/editor/block-editor/tools/PageLinkTool";
 import { trySaveEditor } from "@/lib/document/insertBlocks";
 import { writeAppLocation } from "@/lib/route";
 import { rememberPageVisit } from "@/store/recentPages";

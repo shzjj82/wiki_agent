@@ -1,6 +1,6 @@
 import type { API } from "@editorjs/editorjs";
 import { afterEach, describe, expect, it } from "vitest";
-import { normalizeColorMarks, TextColorInlineTool } from "@/components/block-editor/tools/FormatInlineTool";
+import { normalizeColorMarks, TextColorInlineTool } from "@/components/editor/block-editor/tools/FormatInlineTool";
 import { cssColor } from "@/lib/document/inline";
 import { t } from "@/i18n";
 

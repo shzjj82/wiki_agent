@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import EditorJS from "@editorjs/editorjs";
 import Header from "@editorjs/header";
-import { normalizeColorMarks, TextColorInlineTool } from "@/components/block-editor/tools/FormatInlineTool";
+import { normalizeColorMarks, TextColorInlineTool } from "@/components/editor/block-editor/tools/FormatInlineTool";
 import { cssColor } from "@/lib/document/inline";
 
 const api = {

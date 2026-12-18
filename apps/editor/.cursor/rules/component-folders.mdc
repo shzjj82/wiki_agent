@@ -1,0 +1,43 @@
+---
+description: Editor components 按四域 + 业务子目录组织
+globs: apps/editor/src/components/**/*
+alwaysApply: false
+---
+
+# Component 文件夹约定
+
+## 顶层四域 + 根 primitive
+
+```text
+components/
+  settings/   # 系统设置：账号、语言、更新、PWA、分享、同步、冲突
+  agents/     # 智能体：chat 内核、wiki-chat、editor-spotlight、work-desk
+  editor/     # 编辑器：block-editor、workspace、侧栏、导入、预览、通知待办
+  team/       # 团队：shared 文案 + 各对话框 / 管理侧栏
+  ui/  soft-scrollbar/  file-type-icon/  empty-state/  locate/   # 根下 primitive
+```
+
+域内再按「业务功能 → 子能力 → 方法 / CSS」：
+
+```text
+components/<域>/<业务>/
+  <入口>.tsx | index.tsx
+  <子能力>/
+    *.tsx | *.ts
+    *.css
+```
+
+## 边界
+
+- **共享内核**（被 ≥2 个无关产品用）：独立业务文件夹。范例：`agents/chat/`。
+- **产品壳**：各自文件夹，只 import 内核，**不** re-export 内核文件。范例：`agents/wiki-chat/`、`agents/editor-spotlight/`。
+- **大模块内聚**：范例：`editor/block-editor/`（`comments/`、`paste/`、`format/`、`tools/<block>/`）。
+- **primitive**：留在 `components/` 根下，不并进四域。
+
+## 禁止
+
+- 为统一扩展名把 `.ts` 改成 `.tsx`
+- 新建全局 `utils/` 吞业务逻辑
+- 双路径兼容垫片（实现已迁走后仍留一行 `export *`）超过一个发布周期
+- 把产品专用 CSS 类名挂在共享内核文件上
+- 在根下再堆新的业务文件夹；新业务先归入四域之一

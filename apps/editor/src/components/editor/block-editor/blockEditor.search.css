@@ -1,0 +1,15 @@
+/* —— 检索结果定位：命中块闪一下 —— */
+@keyframes search-hit {
+  0%,
+  40% {
+    background: color-mix(in oklab, var(--foreground, #191919) 10%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.ce-block.is-search-hit {
+  border-radius: 6px;
+  animation: search-hit 1.8s ease-out;
+}

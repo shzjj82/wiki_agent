@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE, paintedPlaceholder, slashColorTitle, slashColorTitleZh } from "@/components/block-editor/palette";
+import { PALETTE, paintedPlaceholder, slashColorTitle, slashColorTitleZh } from "@/components/editor/block-editor/format/palette";
 
 describe("slash color commands", () => {
   it("uses english names only in the english slash list", () => {

@@ -1,7 +1,7 @@
 import { createElement, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
+import { ChatMarkdown } from "@/components/agents/chat/ChatMarkdown";
 import { bindExternalLinks } from "@/lib/openLink";
 
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;

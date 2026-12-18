@@ -3,7 +3,7 @@ import {
   plainTextFromNode,
   sanitizeCopiedHtml,
   sanitizeCopiedText,
-} from "@/components/block-editor/paste/clipboardSanitize";
+} from "@/components/editor/block-editor/paste/clipboardSanitize";
 
 describe("clipboardSanitize", () => {
   it("drops zero-width caret marks that Windows turns into a leading space", () => {

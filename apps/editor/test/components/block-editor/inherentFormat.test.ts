@@ -1,6 +1,6 @@
 import type { API } from "@editorjs/editorjs";
 import { afterEach, describe, expect, it } from "vitest";
-import { BoldInlineTool, UnderlineInlineTool } from "@/components/block-editor/tools/MarkInlineTool";
+import { BoldInlineTool, UnderlineInlineTool } from "@/components/editor/block-editor/tools/MarkInlineTool";
 
 const api = {
   styles: {

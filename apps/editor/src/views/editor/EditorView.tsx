@@ -2,17 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type EditorJS from "@editorjs/editorjs";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import type { EditorHistoryApi } from "@/components/block-editor";
-import type { SpotlightAction } from "@/components/editor-spotlight";
-import { EditorWorkspace } from "@/components/editor-workspace";
+import type { EditorHistoryApi } from "@/components/editor/block-editor";
+import type { SpotlightAction } from "@/components/agents/editor-spotlight";
+import { EditorWorkspace } from "@/components/editor/editor-workspace";
 
-const EditorSpotlight = lazy(() => import("@/components/editor-spotlight").then((m) => ({ default: m.EditorSpotlight })));
-const FileViewer = lazy(() => import("@/components/file-viewer").then((m) => ({ default: m.FileViewer })));
-const WikiChat = lazy(() => import("@/components/wiki-chat").then((m) => ({ default: m.WikiChat })));
-const WorkDesk = lazy(() => import("@/components/work-desk").then((m) => ({ default: m.WorkDesk })));
-import { ImportDialog } from "@/components/import-dialog";
-import { ConflictDialog } from "@/components/conflict-dialog";
-import { TodoDetailDialog, type TodoDetailTarget } from "@/components/notify-bell/TodoDetailDialog";
+const EditorSpotlight = lazy(() => import("@/components/agents/editor-spotlight").then((m) => ({ default: m.EditorSpotlight })));
+const FileViewer = lazy(() => import("@/components/editor/file-viewer").then((m) => ({ default: m.FileViewer })));
+const WikiChat = lazy(() => import("@/components/agents/wiki-chat").then((m) => ({ default: m.WikiChat })));
+const WorkDesk = lazy(() => import("@/components/agents/work-desk").then((m) => ({ default: m.WorkDesk })));
+import { ImportDialog } from "@/components/editor/import-dialog";
+import { ConflictDialog } from "@/components/settings/conflict-dialog";
+import { TodoDetailDialog, type TodoDetailTarget } from "@/components/editor/notify-bell/TodoDetailDialog";
 import { isDesktopApp } from "@/lib/ai/skills";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

@@ -1,6 +1,6 @@
 import type { API } from "@editorjs/editorjs";
 import { afterEach, describe, expect, it } from "vitest";
-import { LinkInlineTool, completeUrl, linkChoices, type LinkPage } from "@/components/block-editor/tools/LinkInlineTool";
+import { LinkInlineTool, completeUrl, linkChoices, type LinkPage } from "@/components/editor/block-editor/tools/LinkInlineTool";
 import { t } from "@/i18n";
 
 const api = {

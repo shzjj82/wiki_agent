@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { settleLocale } from "@/i18n";
-import { registerPwa } from "@/components/pwa-install";
+import { registerPwa } from "@/components/settings/pwa-install";
 import { bindExternalLinks } from "@/lib/openLink";
 import { restorePersistedSession } from "@/store/remoteStore";
 import { router } from "./router";

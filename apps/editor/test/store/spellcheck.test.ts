@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const SCAN_WAIT = 320;
-import { bindSpellcheck, loadSpellchecker, misspelledOffsets, misspelledRanges } from "@/components/block-editor/spell/spellcheck";
+import { bindSpellcheck, loadSpellchecker, misspelledOffsets, misspelledRanges } from "@/components/editor/block-editor/spell/spellcheck";
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";
 
 afterEach(() => {

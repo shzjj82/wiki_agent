@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { bindSelectionHighlight, guardHighlightCommand, stripFakeHighlight } from "@/components/block-editor/selectionHighlight";
+import { bindSelectionHighlight, guardHighlightCommand, stripFakeHighlight } from "@/components/editor/block-editor/format/selectionHighlight";
 
 const originalExec = document.execCommand;
 const stops: Array<() => void> = [];
