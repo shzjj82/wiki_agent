@@ -4,32 +4,32 @@ import EditorJS from "@editorjs/editorjs";
 import type { EditorJsDocument } from "@myblog/shared";
 import { normalizeColorMarks } from "./tools/FormatInlineTool";
 import { useTranslation } from "react-i18next";
-import { useIsMobile } from "@/lib/useMediaQuery";
-import { useVisualViewport } from "@/lib/useKeyboardInset";
+import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useVisualViewport } from "@/hooks/useKeyboardInset";
 import { type LinkPage } from "./tools/LinkInlineTool";
 import { type PageLinkData } from "./tools/PageLinkTool";
 import { type TodoBlockDetailRequest } from "./tools/TodoBlockTool";
 import type { AttachmentData } from "@/store/fileStore";
-import { ImagePasteDialog } from "./ImagePasteDialog";
+import { ImagePasteDialog } from "./paste/ImagePasteDialog";
 import { TodoDeleteDialog } from "./TodoDeleteDialog";
 import { mountBlockEditor } from "./editorHost";
-import { tryPatchHistoryDoc } from "./applyHistoryDoc";
-import { applyHistoryCaret } from "./historyCaret";
-import { blockIconKey } from "./toolbarAnchor";
+import { tryPatchHistoryDoc } from "./history/applyHistoryDoc";
+import { applyHistoryCaret } from "./history/historyCaret";
+import { blockIconKey } from "./toolbar/toolbarPlace";
 import { revealText } from "./revealText";
-import { useDocHistory, type HistoryApply, type HistoryCaret } from "./useDocHistory";
+import { useDocHistory, type HistoryApply, type HistoryCaret } from "./history/useDocHistory";
 import { useColorStyle } from "./useColorStyle";
-import { insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste";
-import { ocrPlainText } from "./imagePaste";
+import { insertPastedImages, insertPastedText, pastePlace, type PastePlace } from "./paste/paste";
+import { ocrPlainText } from "./paste/imagePaste";
 import { recognizeImageUrls } from "@/lib/ai/client";
 import { aiErrorMessage } from "@/lib/ai/chat";
 import { HeadingOutline } from "@/components/heading-outline";
-import { CommentSidebar } from "./commentRail";
+import { CommentSidebar } from "./comments/commentRail";
 import { isImportImage } from "@/lib/document/fileKinds";
 import { BlockRemovedToast, MobileBlockBar } from "./MobileBlockBar";
 import { readWidePage, subscribeWidePage } from "@/store/pageWidth";
 import { cn } from "@/lib/utils";
-import "@/components/chat/chat.css";
+import "@/components/file-viewer/preview.css";
 import "./blockEditor.css";
 
 /** 撤销 / 重做的对外接口：顶栏按钮和快捷键都在 App 里，靠它调到编辑器内部的历史栈 */
@@ -623,6 +623,7 @@ export function BlockEditor({
       }
       const text = ocrPlainText(await recognizeImageUrls(urls, format));
       if (editorInstanceRef.current !== editor) {
+        URL.revokeObjectURL(ask.previewUrl);
         return;
       }
       insertPastedText(editor, text, ask.place, format);

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useWorkspace } from "@/layouts/workspace/context";
 import { trySaveEditor } from "@/lib/document/insertBlocks";
 import { loadRemote, type RemoteSession } from "@/store/remoteStore";
-import { saveLocal, type EditorPage, type PageNode } from "@/store/localStore";
+import { saveLocal, titleFromBody, type EditorPage, type PageNode } from "@/store/localStore";
 import { sameDocument } from "@/lib/document/merge";
 import { bindPageConflict } from "./page-actions/conflict";
 import { bindPageExport } from "./page-actions/exportPage";
@@ -172,11 +172,7 @@ export function usePageActions({
   stashRef.current = host.stashPage;
 
   useEffect(() => {
-    const keep = () => {
-      const next = pageRef.current;
-      if (!next || !draftDirtyRef.current) {
-        return;
-      }
+    const persistLive = (next: EditorPage) => {
       try {
         if (!sessionRef.current) {
           saveLocal(next);
@@ -186,6 +182,30 @@ export function usePageActions({
       } catch {
         // 页面正在被收起，写不进也保留内存里的这份
       }
+    };
+    const keep = () => {
+      const next = pageRef.current;
+      if (!next) {
+        return;
+      }
+      if (draftDirtyRef.current) {
+        persistLive(next);
+      }
+      const editor = editorRef.current;
+      if (!editor || readOnlyRef.current) {
+        return;
+      }
+      void trySaveEditor(editor).then((body) => {
+        if (!body || pageRef.current?.id !== next.id) {
+          return;
+        }
+        const live = { ...next, body, title: titleFromBody(body), updatedAt: pageRef.current.updatedAt };
+        pageRef.current = { ...pageRef.current, body, title: live.title };
+        if (draftDirtyRef.current || !sameDocument(body, next.body)) {
+          draftDirtyRef.current = true;
+          persistLive(pageRef.current);
+        }
+      });
     };
     const onHide = () => {
       if (document.hidden) {
@@ -198,7 +218,7 @@ export function usePageActions({
       window.removeEventListener("pagehide", keep);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [draftDirtyRef, pageRef, sessionRef]);
+  }, [draftDirtyRef, editorRef, pageRef, readOnlyRef, sessionRef]);
 
   useEffect(() => {
     if (queuedDrop && editorReady && page) {

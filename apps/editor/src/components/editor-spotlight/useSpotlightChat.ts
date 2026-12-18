@@ -8,17 +8,19 @@ import {
   buildUserChatContent,
   currentBlockIndex,
   parseChatFiles,
+  revokeChatPreviews,
   toApiMessages,
   uid,
   type ChatBubble,
   type LocalAttachment,
 } from "@/lib/ai/chat";
 import { blocksToPreviewMarkdown, markdownToEditorBlocks } from "@/lib/document/markdown";
-import { loadWritingPage, saveWritingPage, writingTitle, type WritingThread } from "@/lib/ai/writingThread";
+import { loadWritingPage, saveWritingPage, writingTitle, type WritingThread } from "@/store/writingThreads";
 import {
   abortChatTurn,
   appendAssistantDelta,
   beginChatTurn,
+  createDeltaCoalescer,
   isAbortError,
   nextChatSignal,
   publishTurnAttachments,
@@ -75,6 +77,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
   threadIdRef.current = threadId;
   const pageIdRef = useRef(pageId);
   const skipSaveRef = useRef(true);
+  const saveTimerRef = useRef(0);
 
   const persistPage = (id: string, nextThreads: WritingThread[], activeId: string) => {
     threadsRef.current = nextThreads;
@@ -98,6 +101,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         saveWritingPage(prev, { activeId: currentId, threads: next });
       }
     }
+    revokeChatPreviews(attachmentsRef.current);
     pageIdRef.current = pageId;
     skipSaveRef.current = true;
     abortInFlight();
@@ -135,8 +139,31 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
       updatedAt: Date.now(),
       bubbles,
     });
-    persistPage(pageId, next, id);
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => persistPage(pageId, next, id), 400);
+    return () => window.clearTimeout(saveTimerRef.current);
   }, [pageId, bubbles]);
+
+  useEffect(() => {
+    return () => {
+      const id = pageIdRef.current;
+      const currentId = threadIdRef.current;
+      const currentBubbles = bubblesRef.current;
+      if (!id || !currentId || !currentBubbles.length) {
+        return;
+      }
+      window.clearTimeout(saveTimerRef.current);
+      saveWritingPage(id, {
+        activeId: currentId,
+        threads: upsertThread(threadsRef.current, {
+          id: currentId,
+          title: writingTitle(currentBubbles, t("wikiAsk.untitledChat")),
+          updatedAt: Date.now(),
+          bubbles: currentBubbles,
+        }),
+      });
+    };
+  }, []);
 
   const abortInFlight = () => abortChatTurn(abortRef);
 
@@ -214,6 +241,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     setSending(false);
     setInsertingId(null);
     setUploading(false);
+    revokeChatPreviews(attachmentsRef.current);
     setAttachments([]);
     setQuote("");
     setDraft(null);
@@ -271,6 +299,9 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     setSending(true);
 
     const signal = nextSignal();
+    const deltas = createDeltaCoalescer((delta) => {
+      setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
+    });
     try {
       const editorDocument = editor ? await saveEditor(editor) : undefined;
       if (signal.aborted) {
@@ -287,10 +318,11 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         signal,
         {
           onDelta: (delta) => {
-            setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
+            deltas.push(delta);
           },
         },
       );
+      deltas.flush();
       const finalText = result.reply.trim() || t("spotlight.emptyReply");
       setBubbles((prev) => replaceAssistantBubble(prev, assistantId, finalText));
     } catch (err) {
@@ -307,6 +339,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
         setAttachments(attach);
       }
     } finally {
+      deltas.flush();
       if (!signal.aborted) {
         setSending(false);
       }

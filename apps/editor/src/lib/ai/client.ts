@@ -267,11 +267,15 @@ export async function aiChat(
     const parts = buf.split("\n\n");
     buf = parts.pop() ?? "";
     for (const block of parts) {
-      const line = block.split("\n").find((item) => item.startsWith("data:"));
-      if (!line) {
+      const data = block
+        .split("\n")
+        .filter((item) => item.startsWith("data:"))
+        .map((item) => item.slice(5).trimStart())
+        .join("\n")
+        .trim();
+      if (!data) {
         continue;
       }
-      const data = line.slice(5).trim();
       if (data === "[DONE]") {
         return { reply: reply.trim() || reply, conversationId, ...(sources.length ? { sources } : {}) };
       }

@@ -1,7 +1,7 @@
 @import "./blockEditor.base.css";
 @import "./blockEditor.selection.css";
 @import "./blockEditor.toolbar.css";
-@import "./blockEditor.comments.css";
+@import "./comments/blockEditor.comments.css";
 @import "./blockEditor.table.css";
 @import "./blockEditor.image.css";
 @import "./blockEditor.todo.css";

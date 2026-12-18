@@ -4,7 +4,7 @@ import { Code2, Download, Eye, X } from "lucide-react";
 import { FileTypeIcon } from "@/components/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { codeLanguage, fileExtension, fileKind, formatFileSize, videoMime } from "@/lib/document/fileKinds";
 import { loadAttachment, type AttachmentData } from "@/store/fileStore";
 import type { RemoteSession } from "@/store/remoteStore";
@@ -276,7 +276,7 @@ function HtmlPreview({ blob, name }: { blob: Blob; name: string }) {
     setHtml(null);
     blob
       .text()
-      .then((text) => alive && setHtml(text))
+      .then((text) => alive && setHtml(text.length > MAX_CODE_CHARS ? text.slice(0, MAX_CODE_CHARS) : text))
       .catch((error: unknown) => alive && fail(error));
     return () => {
       alive = false;
@@ -405,12 +405,14 @@ function SheetPreview({ blob, name }: { blob: Blob; name: string }) {
   const { t } = useTranslation();
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [active, setActive] = useState(0);
+  const [scrollTop, setScrollTop] = useState(0);
   const [failed, fail] = useFailure();
 
   useEffect(() => {
     let alive = true;
     setSheets(null);
     setActive(0);
+    setScrollTop(0);
     (async () => {
       const XLSX = await import("xlsx");
       const workbook =
@@ -438,10 +440,16 @@ function SheetPreview({ blob, name }: { blob: Blob; name: string }) {
   }
   const sheet = sheets[active];
   const width = Math.max(1, ...(sheet?.rows.map((row) => row.length) ?? [1]));
+  const rowHeight = 28;
+  const visible = 40;
+  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - 8);
+  const end = Math.min(sheet?.rows.length ?? 0, start + visible + 16);
+  const padTop = start * rowHeight;
+  const padBottom = Math.max(0, ((sheet?.rows.length ?? 0) - end) * rowHeight);
 
   return (
     <div className="absolute inset-0 flex flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
         {sheet && sheet.rows.length > 0 ? (
           <table className="file-viewer-sheet">
             <thead>
@@ -453,14 +461,27 @@ function SheetPreview({ blob, name }: { blob: Blob; name: string }) {
               </tr>
             </thead>
             <tbody>
-              {sheet.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  <th>{rowIndex + 1}</th>
-                  {Array.from({ length: width }, (_, colIndex) => (
-                    <td key={colIndex}>{row[colIndex] ?? ""}</td>
-                  ))}
+              {padTop ? (
+                <tr aria-hidden="true">
+                  <td colSpan={width + 1} style={{ height: padTop, padding: 0, border: 0 }} />
                 </tr>
-              ))}
+              ) : null}
+              {sheet.rows.slice(start, end).map((row, offset) => {
+                const rowIndex = start + offset;
+                return (
+                  <tr key={rowIndex}>
+                    <th>{rowIndex + 1}</th>
+                    {Array.from({ length: width }, (_, colIndex) => (
+                      <td key={colIndex}>{row[colIndex] ?? ""}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+              {padBottom ? (
+                <tr aria-hidden="true">
+                  <td colSpan={width + 1} style={{ height: padBottom, padding: 0, border: 0 }} />
+                </tr>
+              ) : null}
             </tbody>
           </table>
         ) : (

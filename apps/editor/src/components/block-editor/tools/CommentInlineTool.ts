@@ -1,8 +1,8 @@
 import type { API } from "@editorjs/editorjs";
 import { t } from "@/i18n";
 import { lucideSvg } from "@/lib/lucideSvg";
-import { commentQuote, commentSelection, findCommentMark, sameCommentMark } from "../commentMark";
-import { closeCommentSidebar, openCommentSidebar } from "../commentPanel";
+import { commentQuote, commentSelection, findCommentMark, sameCommentMark } from "../comments/commentMark";
+import { closeCommentSidebar, openCommentSidebar } from "../comments/commentPanel";
 
 /** 选中一个词后写评论。评论存在这个词的标签里。 */
 export default class CommentInlineTool {

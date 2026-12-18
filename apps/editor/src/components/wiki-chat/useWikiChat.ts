@@ -7,10 +7,11 @@ import {
   listAgentConversations,
 } from "@/lib/ai/client";
 import { citePlain } from "@/lib/ai/citeMarks";
-import { aiErrorMessage, revokeChatPreview, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
+import { aiErrorMessage, revokeChatPreview, revokeChatPreviews, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 import {
   appendAssistantDelta,
   beginChatTurn,
+  createDeltaCoalescer,
   publishTurnAttachments,
   replaceAssistantBubble,
   startChatController,
@@ -66,6 +67,17 @@ export function useWikiChat({ open, loggedIn }: Options) {
   const copiedTimer = useRef(0);
   const sendingRef = useRef(false);
   sendingRef.current = sending;
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  const threadIdRef = useRef(threadId);
+  threadIdRef.current = threadId;
+  const bubblesRef = useRef(bubbles);
+  bubblesRef.current = bubbles;
+
+  const clearAttachments = () => {
+    revokeChatPreviews(attachmentsRef.current);
+    setAttachments([]);
+  };
 
   useEffect(() => {
     if (!open || !loggedIn) {
@@ -90,6 +102,9 @@ export function useWikiChat({ open, loggedIn }: Options) {
           return;
         }
         if (!list.some((item) => item.id === active)) {
+          return;
+        }
+        if (threadIdRef.current === active && bubblesRef.current.length) {
           return;
         }
         const detail = await getAgentConversation(active, untitled);
@@ -152,7 +167,7 @@ export function useWikiChat({ open, loggedIn }: Options) {
     setPendingSkills([]);
     setError("");
     setPrompt("");
-    setAttachments([]);
+    clearAttachments();
     setBubbles([]);
     setThreadId(null);
     saveActiveThreadId(null);
@@ -167,7 +182,7 @@ export function useWikiChat({ open, loggedIn }: Options) {
     setPendingSkills([]);
     setError("");
     setPrompt("");
-    setAttachments([]);
+    clearAttachments();
     if (isMobile) {
       setHistoryOpen(false);
     }
@@ -200,7 +215,7 @@ export function useWikiChat({ open, loggedIn }: Options) {
         setPendingSkills([]);
         setError("");
         setPrompt("");
-        setAttachments([]);
+        clearAttachments();
         setBubbles([]);
         setThreadId(null);
         saveActiveThreadId(null);
@@ -239,6 +254,9 @@ export function useWikiChat({ open, loggedIn }: Options) {
     setReplyingId(assistantId);
     setPendingSkills([]);
     const controller = startChatController(abortRef);
+    const deltas = createDeltaCoalescer((delta) => {
+      setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
+    });
     try {
       const uploadedFiles = await publishTurnAttachments(
         attach.filter((item) => (item.kind === "image" ? Boolean(item.file || item.url) : Boolean(item.text.trim()))),
@@ -275,10 +293,11 @@ export function useWikiChat({ open, loggedIn }: Options) {
         {
           onConversationId: (id) => rememberConversation(id),
           onDelta: (delta) => {
-            setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
+            deltas.push(delta);
           },
         },
       );
+      deltas.flush();
       const parsed = extractSkills(result.reply.trim() || tr("spotlight.emptyReply"));
       setBubbles((prev) =>
         replaceAssistantBubble(prev, assistantId, parsed.text || prev.find((item) => item.id === assistantId)?.content || "", {
@@ -298,6 +317,7 @@ export function useWikiChat({ open, loggedIn }: Options) {
       setError(aiErrorMessage(err instanceof Error ? err.message : tr("spotlight.failedToSend")));
       onFail();
     } finally {
+      deltas.flush();
       if (!controller.signal.aborted) {
         setSending(false);
         setReplyingId(null);

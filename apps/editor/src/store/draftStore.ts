@@ -36,27 +36,47 @@ function cloneDraft(draft: Omit<PageDraft, "key">): PageDraft {
   return JSON.parse(JSON.stringify(row)) as PageDraft;
 }
 
+/** 解析结果。localStorage 原文没变就直接用，避免每次打字都把整份草稿表再解析一遍。 */
+let mapMemory: Record<string, PageDraft> | null = null;
+let mapRaw: string | null = null;
+
 function readMap(): Record<string, PageDraft> {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(LOCAL_KEY);
-    if (!raw) {
-      return {};
-    }
-    const parsed = JSON.parse(raw) as Record<string, PageDraft>;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    raw = localStorage.getItem(LOCAL_KEY);
   } catch {
-    return {};
+    return mapMemory ? { ...mapMemory } : {};
   }
+  if (mapMemory && raw === mapRaw) {
+    return mapMemory;
+  }
+  mapRaw = raw;
+  if (!raw) {
+    mapMemory = {};
+    return mapMemory;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Record<string, PageDraft>;
+    mapMemory = parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    mapMemory = {};
+  }
+  return mapMemory;
 }
 
 function writeMap(map: Record<string, PageDraft>): void {
   const raw = JSON.stringify(map);
   try {
     localStorage.setItem(LOCAL_KEY, raw);
+    mapMemory = map;
+    mapRaw = raw;
   } catch {
     const dirtyOnly = Object.fromEntries(Object.entries(map).filter(([, row]) => row.dirty));
     try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(dirtyOnly));
+      const dirtyRaw = JSON.stringify(dirtyOnly);
+      localStorage.setItem(LOCAL_KEY, dirtyRaw);
+      mapMemory = dirtyOnly;
+      mapRaw = dirtyRaw;
     } catch {
       // 这一页超出本机配额时，仍交给 IndexedDB
     }
@@ -105,7 +125,7 @@ export function readDraftLocal(user: string, pageId: string): PageDraft | null {
  */
 export function writeDraftNow(draft: Omit<PageDraft, "key">): PageDraft {
   const incoming = cloneDraft(draft);
-  const map = readMap();
+  const map = { ...readMap() };
   const chosen = chooseDraft(map[incoming.key] ?? null, incoming) ?? incoming;
   map[chosen.key] = chosen;
   writeMap(map);
@@ -175,7 +195,7 @@ export async function writeDraft(draft: Omit<PageDraft, "key">): Promise<void> {
     stored = null;
   }
   const chosen = chooseDraft(chooseDraft(stored, readDraftLocal(draft.user, draft.pageId)), incoming) ?? incoming;
-  const map = readMap();
+  const map = { ...readMap() };
   map[chosen.key] = chosen;
   writeMap(map);
   try {

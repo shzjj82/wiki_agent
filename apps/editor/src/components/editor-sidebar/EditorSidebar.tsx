@@ -109,10 +109,13 @@ export function EditorSidebar({
     const startWidth = widthRef.current;
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
+    const aside = target.closest("aside");
     const move = (ev: PointerEvent) => {
       const next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + ev.clientX - startX));
       widthRef.current = next;
-      onWidth(next);
+      if (aside instanceof HTMLElement) {
+        aside.style.width = `${next}px`;
+      }
     };
     const stop = (ev: PointerEvent) => {
       if (target.hasPointerCapture(ev.pointerId)) {
@@ -121,6 +124,7 @@ export function EditorSidebar({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       localStorage.setItem(SIDEBAR_WIDTH_KEY, String(widthRef.current));
+      onWidth(widthRef.current);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);

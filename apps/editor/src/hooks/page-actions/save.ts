@@ -8,6 +8,52 @@ import { promoteDocument } from "@/store/fileStore";
 import { loadRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
 import type { PageActionHost } from "./types";
 
+function schedulePersist(host: PageActionHost, next: EditorPage) {
+  window.clearTimeout(host.saveTimer.current);
+  if (host.conflictRef.current) {
+    return;
+  }
+  host.setHint((prev) => (prev === host.t("app.saving") ? prev : host.t("app.saving")));
+  host.saveTimer.current = window.setTimeout(() => void host.persist(next), 700);
+}
+
+function showSavedPage(host: PageActionHost, saved: EditorPage) {
+  const current = host.page;
+  if (!current || current.id !== saved.id || current.title !== saved.title || current.updatedAt !== saved.updatedAt || current.parentId !== saved.parentId) {
+    host.setPage(saved);
+  }
+}
+
+async function keepNewerTyping(host: PageActionHost, next: EditorPage, saved: EditorPage): Promise<boolean> {
+  if (host.pageRef.current?.id !== next.id) {
+    host.patchSidebarNode(saved);
+    return false;
+  }
+  const live = (await trySaveEditor(host.editorRef.current)) ?? host.pageRef.current?.body ?? null;
+  if (!live || sameDocument(live, next.body) || sameDocument(live, saved.body)) {
+    return false;
+  }
+  const previousTitle = host.pageRef.current?.title;
+  const typed = { ...saved, body: live, title: titleFromBody(live) };
+  host.pageRef.current = typed;
+  host.draftDirtyRef.current = true;
+  try {
+    if (host.sessionRef.current) {
+      host.stashPage(typed, true);
+    } else {
+      saveLocal(typed);
+    }
+  } catch {
+    // 本机配额不足时，下一次防抖保存还会再写
+  }
+  if (typed.title !== previousTitle || host.page?.title !== typed.title) {
+    host.setPage(typed);
+  }
+  host.patchSidebarNode({ ...saved, title: typed.title });
+  schedulePersist(host, typed);
+  return true;
+}
+
 export function bindPageSave(host: PageActionHost) {
   host.stale = (nextSession) => host.sessionRef.current !== nextSession;
 
@@ -157,9 +203,12 @@ export function bindPageSave(host: PageActionHost) {
       if (!host.session) {
         const saved = saveLocal(next);
         if (host.pageRef.current?.id === viewingId && viewingId === next.id) {
+          if (await keepNewerTyping(host, next, saved)) {
+            return true;
+          }
           host.draftDirtyRef.current = false;
           host.pageRef.current = saved;
-          host.setPage(saved);
+          showSavedPage(host, saved);
         }
         host.patchSidebarNode(saved);
       } else {
@@ -175,6 +224,9 @@ export function bindPageSave(host: PageActionHost) {
             return true;
           }
           if (host.pageRef.current?.id === next.id) {
+            if (await keepNewerTyping(host, next, { ...next, body, title: titleFromBody(body), updatedAt })) {
+              return true;
+            }
             host.draftDirtyRef.current = false;
           }
           host.setHint(host.t("app.saved"));
@@ -213,10 +265,12 @@ export function bindPageSave(host: PageActionHost) {
               if (dirty) {
                 host.showRemote({ ...latest, body: shown, title: titleFromBody(shown) }, true);
                 host.onEdit(shown);
+              } else if (await keepNewerTyping(host, next, latest)) {
+                return true;
               } else {
                 host.draftDirtyRef.current = false;
                 host.pageRef.current = latest;
-                host.setPage(latest);
+                showSavedPage(host, latest);
                 host.patchSidebarNode(latest);
               }
             } else {
@@ -261,9 +315,12 @@ export function bindPageSave(host: PageActionHost) {
           return true;
         }
         if (host.pageRef.current?.id === next.id) {
+          if (await keepNewerTyping(host, next, saved)) {
+            return true;
+          }
           host.draftDirtyRef.current = false;
           host.pageRef.current = saved;
-          host.setPage(saved);
+          showSavedPage(host, saved);
         }
         host.patchSidebarNode(saved);
       }
@@ -481,11 +538,6 @@ export function bindPageSave(host: PageActionHost) {
       host.setPage(next);
       host.setNodes((prev) => prev.map((node) => (node.id === next.id ? { ...node, title: next.title } : node)));
     }
-    window.clearTimeout(host.saveTimer.current);
-    if (host.conflictRef.current) {
-      return;
-    }
-    host.setHint((prev) => (prev === host.t("app.saving") ? prev : host.t("app.saving")));
-    host.saveTimer.current = window.setTimeout(() => void host.persist(next), 700);
+    schedulePersist(host, next);
   };
 }

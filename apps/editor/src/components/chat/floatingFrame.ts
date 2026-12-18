@@ -47,7 +47,7 @@ export function useChatFrame(open: boolean, focusToken: number, spec: ChatFrameS
   }, [spec.minW, spec.minH]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || dragRef.current) {
       return;
     }
     saveChatFrame(spec.storageKey, frame);
@@ -79,6 +79,9 @@ export function useChatFrame(open: boolean, focusToken: number, spec: ChatFrameS
   const endDrag = (event: ReactPointerEvent) => {
     if (dragRef.current?.pointer === event.pointerId) {
       dragRef.current = null;
+      if (open) {
+        saveChatFrame(spec.storageKey, frame);
+      }
     }
   };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ocrBlocks, ocrPlainText, paragraphBlocks } from "@/components/block-editor/imagePaste";
+import { ocrBlocks, ocrPlainText, paragraphBlocks } from "@/components/block-editor/paste/imagePaste";
 
 describe("pasted image text", () => {
   it("keeps line breaks and escapes markup", () => {

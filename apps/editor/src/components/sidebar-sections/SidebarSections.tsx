@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import type { ExportFormat } from "@/lib/document/export";
 import { pageTitle } from "@/i18n";
 import type { PageNode } from "@/store/localStore";

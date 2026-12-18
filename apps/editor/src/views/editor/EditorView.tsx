@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type EditorJS from "@editorjs/editorjs";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import type { EditorHistoryApi } from "@/components/block-editor";
-import { EditorSpotlight, type SpotlightAction } from "@/components/editor-spotlight";
+import type { SpotlightAction } from "@/components/editor-spotlight";
 import { EditorWorkspace } from "@/components/editor-workspace";
-import { FileViewer } from "@/components/file-viewer";
-import { WikiChat } from "@/components/wiki-chat";
-import { WorkDesk } from "@/components/work-desk";
+
+const EditorSpotlight = lazy(() => import("@/components/editor-spotlight").then((m) => ({ default: m.EditorSpotlight })));
+const FileViewer = lazy(() => import("@/components/file-viewer").then((m) => ({ default: m.FileViewer })));
+const WikiChat = lazy(() => import("@/components/wiki-chat").then((m) => ({ default: m.WikiChat })));
+const WorkDesk = lazy(() => import("@/components/work-desk").then((m) => ({ default: m.WorkDesk })));
 import { ImportDialog } from "@/components/import-dialog";
 import { ConflictDialog } from "@/components/conflict-dialog";
 import { TodoDetailDialog, type TodoDetailTarget } from "@/components/notify-bell/TodoDetailDialog";
@@ -66,7 +68,9 @@ export function EditorView() {
   const importInputRef = useRef<HTMLInputElement>(null);
   const [todoDetail, setTodoDetail] = useState<TodoDetailTarget | null>(null);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightReady, setSpotlightReady] = useState(false);
   const [wikiOpen, setWikiOpen] = useState(false);
+  const [wikiReady, setWikiReady] = useState(false);
   const [wikiFocus, setWikiFocus] = useState(0);
   // 工作台还差得远，先不出现在界面上。
   const workEnabled = false;
@@ -104,7 +108,9 @@ export function EditorView() {
   const historyRef = useRef<EditorHistoryApi | null>(null);
   const bindHistory = useCallback((api: EditorHistoryApi | null) => {
     historyRef.current = api;
-    setHistoryState({ canUndo: api?.canUndo ?? false, canRedo: api?.canRedo ?? false });
+    const canUndo = api?.canUndo ?? false;
+    const canRedo = api?.canRedo ?? false;
+    setHistoryState((prev) => (prev.canUndo === canUndo && prev.canRedo === canRedo ? prev : { canUndo, canRedo }));
   }, []);
   const remote = session !== null;
 
@@ -230,6 +236,7 @@ export function EditorView() {
       insertIndex: index,
       selection: opts?.selection,
     });
+    setSpotlightReady(true);
     setSpotlightOpen(true);
   }, []);
 
@@ -242,6 +249,7 @@ export function EditorView() {
     setSpotlightOpen(false);
     setSpotlightLaunch(null);
     setWorkOpen(false);
+    setWikiReady(true);
     setWikiOpen(true);
     setWikiFocus((count) => count + 1);
   }, [session, openLogin, setViewing]);
@@ -263,7 +271,7 @@ export function EditorView() {
   }, [session, openLogin, setViewing]);
 
   const loadAskPages = useCallback(async () => {
-    const docs = await loadSearchDocs(session, nodes);
+    const docs = await loadSearchDocs(session, nodesRef.current);
     const current = pageRef.current;
     const editor = editorRef.current;
     if (!current || !editor) {
@@ -279,7 +287,7 @@ export function EditorView() {
     } catch {
       return docs;
     }
-  }, [session, nodes]);
+  }, [session]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -485,15 +493,19 @@ export function EditorView() {
         onClose={() => setTodoDetail(null)}
       />
       {viewing ? (
-        <FileViewer
-          key={viewing.data.fileId}
-          file={viewing.data}
-          session={session}
-          onLoaded={(blob) => void promoteViewing(blob)}
-          className="file-viewer-drawer fixed top-0 right-0 bottom-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.08)]"
-          onClose={() => setViewing(null)}
-        />
+        <Suspense fallback={null}>
+          <FileViewer
+            key={viewing.data.fileId}
+            file={viewing.data}
+            session={session}
+            onLoaded={(blob) => void promoteViewing(blob)}
+            className="file-viewer-drawer fixed top-0 right-0 bottom-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.08)]"
+            onClose={() => setViewing(null)}
+          />
+        </Suspense>
       ) : null}
+      {spotlightReady ? (
+      <Suspense fallback={null}>
       <EditorSpotlight
         open={spotlightOpen}
         onOpenChange={(open) => {
@@ -542,6 +554,10 @@ export function EditorView() {
         onAskWiki={openWiki}
         onAskWork={openWork}
       />
+      </Suspense>
+      ) : null}
+      {wikiReady ? (
+      <Suspense fallback={null}>
       <WikiChat
         open={wikiOpen}
         focusToken={wikiFocus}
@@ -557,7 +573,10 @@ export function EditorView() {
           }
         }}
       />
+      </Suspense>
+      ) : null}
       {workEnabled ? (
+        <Suspense fallback={null}>
         <WorkDesk
           open={workOpen}
           focusToken={workFocus}
@@ -587,6 +606,7 @@ export function EditorView() {
             void openPage(id);
           }}
         />
+        </Suspense>
       ) : null}
       <Dialog open={fileDeleteAsk !== null} onOpenChange={(open) => !open && answerDeleteFile(false)}>
         <DialogContent>

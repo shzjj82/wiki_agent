@@ -6,8 +6,8 @@ import { useParams } from "react-router";
 import { BlockEditor } from "@/components/block-editor";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
 import { Button } from "@/components/ui/button";
-import { useVisualViewport } from "@/lib/useKeyboardInset";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useVisualViewport } from "@/hooks/useKeyboardInset";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { ShareAccess } from "@/views/shared/ShareAccess";
 import { viewShare, type SharedPageNode, type SharedPageView } from "@/store/shareStore";
 

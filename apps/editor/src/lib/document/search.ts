@@ -142,6 +142,7 @@ async function toDoc(session: RemoteSession | null, id: string, updatedAt: strin
 }
 
 const remoteCache = new Map<string, SearchDoc>();
+const localCache = new Map<string, SearchDoc>();
 
 async function loadRemoteDocs(session: RemoteSession, nodes: PageNode[]): Promise<SearchDoc[]> {
   const key = (id: string) => `${session.username}:${id}:files`;
@@ -165,7 +166,18 @@ async function loadRemoteDocs(session: RemoteSession, nodes: PageNode[]): Promis
 /** 远程页面第一次检索时逐篇拉正文和附件文本，之后按 updatedAt 只刷新改过的。未登录不检索远程。 */
 export function loadSearchDocs(session: RemoteSession | null, nodes: PageNode[]): Promise<SearchDoc[]> {
   if (!session) {
-    return Promise.all(readAllLocal().map((page) => toDoc(null, page.id, page.updatedAt ?? "", page.body)));
+    return Promise.all(
+      readAllLocal().map(async (page) => {
+        const updatedAt = page.updatedAt ?? "";
+        const cached = localCache.get(page.id);
+        if (cached?.updatedAt === updatedAt) {
+          return cached;
+        }
+        const doc = await toDoc(null, page.id, updatedAt, page.body);
+        localCache.set(page.id, doc);
+        return doc;
+      }),
+    );
   }
   return loadRemoteDocs(session, nodes);
 }

@@ -3,9 +3,9 @@ import { act, createElement } from "react";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { CommentSidebar } from "@/components/block-editor/commentRail";
-import { applyComment, backfillCommentTimes, commentRecords, deleteCommentRecord, removeComment, updateCommentRecord } from "@/components/block-editor/commentMark";
-import { closeCommentSidebar, commitComment, openCommentSidebar } from "@/components/block-editor/commentPanel";
+import { CommentSidebar } from "@/components/block-editor/comments/commentRail";
+import { applyComment, backfillCommentTimes, commentRecords, deleteCommentRecord, removeComment, updateCommentRecord } from "@/components/block-editor/comments/commentMark";
+import { closeCommentSidebar, commitComment, openCommentSidebar } from "@/components/block-editor/comments/commentPanel";
 import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 
 function paragraph(text: string) {

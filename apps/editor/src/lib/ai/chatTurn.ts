@@ -18,6 +18,36 @@ export function appendAssistantDelta(bubbles: ChatBubble[], assistantId: string,
   return bubbles.map((item) => (item.id === assistantId ? { ...item, content: item.content + delta } : item));
 }
 
+/** 把连续到达的 token 合成一次更新，避免每个字都重排 Markdown。 */
+export function createDeltaCoalescer(apply: (delta: string) => void) {
+  let pending = "";
+  let frame = 0;
+  const flush = () => {
+    frame = 0;
+    if (!pending) {
+      return;
+    }
+    const delta = pending;
+    pending = "";
+    apply(delta);
+  };
+  return {
+    push(delta: string) {
+      pending += delta;
+      if (!frame) {
+        frame = window.requestAnimationFrame(flush);
+      }
+    },
+    flush() {
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      flush();
+    },
+  };
+}
+
 export function replaceAssistantBubble(
   bubbles: ChatBubble[],
   assistantId: string,

@@ -3,8 +3,8 @@ import { History, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import { useTranslation } from "react-i18next";
-import { useVisualViewport } from "@/lib/useKeyboardInset";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useVisualViewport } from "@/hooks/useKeyboardInset";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { HistoryPanel } from "@/components/chat/HistoryPanel";
 import { useFloatingFrame, windowBox } from "./frame";
@@ -12,7 +12,6 @@ import { locateInPage, type LocateTarget } from "@/lib/locate/target";
 import { ChatComposer, ChatMessages, PendingSkills, ResizeHandle } from "./parts";
 import { useWikiChat } from "./useWikiChat";
 import "@/components/chat/chat.css";
-import "@/components/editor-spotlight/spotlight.css";
 
 type Props = {
   open: boolean;

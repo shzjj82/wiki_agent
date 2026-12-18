@@ -17,7 +17,7 @@ type Props = {
 
 export function ChatMarkdown({ content, html: htmlOverride, className, compact, streaming, onCite }: Props) {
   const html = useMemo(
-    () => (streaming ? renderChatMarkdown(content, true) : htmlOverride ?? renderChatMarkdown(content)),
+    () => (htmlOverride ? htmlOverride : renderChatMarkdown(content, streaming)),
     [content, htmlOverride, streaming],
   );
   function onClickCapture(event: MouseEvent<HTMLDivElement>) {

@@ -7,9 +7,7 @@ import { restorePersistedSession } from "@/store/remoteStore";
 import { router } from "./router";
 import "./styles/index.css";
 
-void settleLocale()
-  .catch(() => undefined)
-  .then(() => restorePersistedSession())
+void Promise.all([settleLocale().catch(() => undefined), restorePersistedSession()])
   .then(() => {
     registerPwa();
     bindExternalLinks();

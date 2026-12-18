@@ -9,7 +9,7 @@ import { useSpotlightChat } from "./useSpotlightChat";
 import { pageTitle } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { useVisualViewport } from "@/lib/useKeyboardInset";
+import { useVisualViewport } from "@/hooks/useKeyboardInset";
 import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
 import "@/components/chat/chat.css";
 import "./spotlight.css";

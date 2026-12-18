@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AppUpdateProvider, useAppUpdateUi } from "@/components/app-update";
@@ -15,8 +15,8 @@ import { useTeamJoin } from "@/hooks/useTeamJoin";
 import { pageTitle } from "@/i18n";
 import type { ExportFormat } from "@/lib/document/export";
 import { appPagePath, loginPath } from "@/lib/route";
-import { useIsMobile } from "@/lib/useMediaQuery";
-import { useRevealCaret, useVisualViewport } from "@/lib/useKeyboardInset";
+import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useRevealCaret, useVisualViewport } from "@/hooks/useKeyboardInset";
 import { ensureLocalPages, listLocal, type PageNode } from "@/store/localStore";
 import { pageIdFromTodo, type NotifyTodo } from "@/store/notifyStore";
 import { changePasswordRemote, listRemote, loadSession, logoutRemote, subscribeSession, type RemoteSession } from "@/store/remoteStore";
@@ -25,6 +25,10 @@ import { WorkspaceContext, WorkspaceStatusContext, type PageCommands, type Works
 import { useLocalSync } from "./useLocalSync";
 
 const EMPTY_TEAMS: TeamInfo[] = [];
+
+const WorkspaceOutlet = memo(function WorkspaceOutlet() {
+  return <Outlet />;
+});
 
 /**
  * `/app` 下所有页面共用的外壳：左侧栏 + 右侧 `<Outlet />`。
@@ -319,7 +323,7 @@ function WorkspaceShell() {
           onOpenUpdate={() => appUpdate.openAvailable()}
           onLogin={() => openLogin()}
         />
-        <Outlet />
+        <WorkspaceOutlet />
 
         <TeamMembershipDialogs
           session={session}

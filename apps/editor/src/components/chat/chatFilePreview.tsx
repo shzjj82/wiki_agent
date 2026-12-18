@@ -6,7 +6,7 @@ import { FileViewer } from "@/components/file-viewer";
 import { downloadTextAttachment, isSafePreviewUrl, type LocalAttachment } from "@/lib/ai/chat";
 import { openImagePreview } from "@/components/block-editor/tools/image/dom";
 import type { AttachmentData } from "@/store/fileStore";
-import "./chat.css";
+import "@/components/file-viewer/preview.css";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

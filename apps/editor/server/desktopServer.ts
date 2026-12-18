@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
+import zlib from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { handleMergeConflict } from "./mergeConflict.ts";
@@ -242,12 +243,30 @@ function cacheControlFor(file: string): string {
 }
 
 /** 静态文件；支持 HEAD，并给出 Content-Length（下载进度、CDN 探测都需要） */
+const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".txt", ".map", ".webmanifest"]);
+
 function sendFile(req: IncomingMessage, res: ServerResponse, file: string): void {
   const stat = fs.statSync(file);
+  const ext = path.extname(file).toLowerCase();
   res.statusCode = 200;
-  res.setHeader("Content-Type", MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream");
-  res.setHeader("Content-Length", String(stat.size));
+  res.setHeader("Content-Type", MIME[ext] ?? "application/octet-stream");
   res.setHeader("Cache-Control", cacheControlFor(file));
+  const accept = String(req.headers["accept-encoding"] ?? "");
+  const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(accept);
+  if (gzip) {
+    const raw = fs.readFileSync(file);
+    const body = zlib.gzipSync(raw);
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Vary", "Accept-Encoding");
+    res.setHeader("Content-Length", String(body.length));
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    res.end(body);
+    return;
+  }
+  res.setHeader("Content-Length", String(stat.size));
   if (req.method === "HEAD") {
     res.end();
     return;

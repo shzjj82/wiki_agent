@@ -4,7 +4,7 @@ import { lucideSvg } from "@/lib/lucideSvg";
 import { cssColor } from "@/lib/document/inline";
 import { toolLabel } from "../editorI18n";
 import { PALETTE } from "../palette";
-import { raisePopoverLayer } from "../toolbarAnchor";
+import { raisePopoverLayer } from "../toolbar/toolbarConvert";
 import { bindToolHint } from "../toolHint";
 import { stripFakeHighlight } from "../selectionHighlight";
 import { readColorStyle, type ColorStyle, type Paint } from "../useColorStyle";

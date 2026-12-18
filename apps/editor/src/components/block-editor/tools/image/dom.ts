@@ -1,3 +1,5 @@
+import "@/components/file-viewer/preview.css";
+
 /** 正文栏宽度。图片块本身是收缩的，不能拿它的宽度当百分比基准 */
 export function columnWidth(wrapper: HTMLElement): number {
   const redactor = wrapper.closest(".codex-editor__redactor");

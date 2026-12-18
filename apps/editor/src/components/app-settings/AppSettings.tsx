@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { appLocale, setAppLocale, type AppLocale } from "@/i18n";
 import { APP_LOCALES, LOCALE_NATIVE } from "@/i18n/resolveLocale";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { readWidePage, subscribeWidePage, writeWidePage } from "@/store/pageWidth";
 import { readSpellcheck, subscribeSpellcheck, writeSpellcheck } from "@/store/spellcheck";

@@ -2,7 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useEffect, useState } from "react";
 import { Check, Paperclip, Send, X } from "lucide-react";
 import { HistoryPanel } from "@/components/chat/HistoryPanel";
-import type { WritingThread } from "@/lib/ai/writingThread";
+import type { WritingThread } from "@/store/writingThreads";
 import { BubbleAttachments, PendingAttachments } from "@/components/chat/ChatAttachments";
 import type { DraftInsert } from "./useSpotlightChat";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,10 @@ export function SpotlightChatPane({
     onPickingChange?.(picking);
   }, [picking, onPickingChange]);
   useEffect(() => {
-    setPicked((prev) => prev.filter((id) => bubbles.some((item) => item.id === id)));
+    setPicked((prev) => {
+      const next = prev.filter((id) => bubbles.some((item) => item.id === id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [bubbles]);
   useEffect(() => {
     if (draft) {

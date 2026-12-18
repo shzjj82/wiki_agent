@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { SoftScrollbar } from "@/components/soft-scrollbar";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { activeHeadingIndex, headingLabel, headingLevel, outlineFrame, tickGap, type OutlineLevel } from "./outline";
 

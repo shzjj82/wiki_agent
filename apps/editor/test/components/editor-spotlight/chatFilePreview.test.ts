@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { imagePreviewOpen } from "@/components/block-editor/tools/image/dom";
-import { closeChatFilePreview, openChatAttachmentPreview } from "@/components/editor-spotlight/chatFilePreview";
+import { closeChatFilePreview, openChatAttachmentPreview } from "@/components/chat/chatFilePreview";
 
 afterEach(() => {
   closeChatFilePreview();

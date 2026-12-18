@@ -4,6 +4,8 @@ import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
 import { isChatImageFile as isImageFile } from "@/lib/document/fileKinds";
 import { chatUid as uid } from "@/lib/uid";
+import { uploadChatImage } from "@/store/fileStore";
+import { loadSession } from "@/store/remoteStore";
 
 export type LocalAttachment =
   | { id: string; kind: "image"; name: string; url: string; file?: File }
@@ -230,6 +232,7 @@ export function withRemoteImageUrls(local: LocalAttachment[] | undefined, publis
         return item;
       }
       changed = true;
+      revokeChatPreview(item);
       return { id: item.id, kind: "image" as const, name: item.name, url };
     }
     if (item.kind === "text" && matched.kind === "text") {
@@ -286,6 +289,48 @@ function readDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error(`无法读取：${file.name}`));
     reader.readAsDataURL(file);
   });
+}
+
+function readCommentDataUrl(file: File): Promise<string> {
+  return readDataUrl(file);
+}
+
+/** 评论附件先用 blob 预览；写入正文前再换成可持久化的地址。 */
+export async function parseCommentFiles(files: File[]): Promise<LocalAttachment[]> {
+  return parseChatFiles(files);
+}
+
+/** 把评论图片收成能写进页面的地址：已上传的保留 https，否则退回 data URL，旧文档仍能打开。 */
+export async function persistCommentAttachments(list: LocalAttachment[]): Promise<LocalAttachment[]> {
+  const session = loadSession();
+  const out: LocalAttachment[] = [];
+  for (const item of list) {
+    if (item.kind !== "image") {
+      out.push(item);
+      continue;
+    }
+    if (isRemoteFileUrl(item.url) || item.url.startsWith("data:image/")) {
+      out.push({ id: item.id, kind: "image", name: item.name, url: item.url });
+      continue;
+    }
+    const file = item.file ?? null;
+    if (session && file) {
+      const remote = await uploadChatImage(session, file).catch(() => null);
+      if (remote) {
+        revokeChatPreview(item);
+        out.push({ id: item.id, kind: "image", name: item.name, url: remote });
+        continue;
+      }
+    }
+    if (file) {
+      const url = await readCommentDataUrl(file);
+      revokeChatPreview(item);
+      out.push({ id: item.id, kind: "image", name: item.name, url });
+      continue;
+    }
+    out.push({ id: item.id, kind: "image", name: item.name, url: item.url });
+  }
+  return out;
 }
 
 /** 评论附件会写进页面数据，图片继续用 data URL 预览。 */
@@ -346,5 +391,11 @@ export async function parseChatFiles(files: File[]): Promise<LocalAttachment[]> 
 export function revokeChatPreview(item: LocalAttachment) {
   if (item.kind === "image" && item.url.startsWith("blob:")) {
     URL.revokeObjectURL(item.url);
+  }
+}
+
+export function revokeChatPreviews(list: LocalAttachment[] | undefined) {
+  for (const item of list ?? []) {
+    revokeChatPreview(item);
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveStyleKey } from "@/components/block-editor/toolbarAnchor";
+import { resolveStyleKey } from "@/components/block-editor/toolbar/toolbarConvert";
 
 function holderWith(html: string) {
   const holder = document.createElement("div");

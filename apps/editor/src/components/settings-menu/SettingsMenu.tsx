@@ -6,7 +6,7 @@ import { CheckUpdateSlot } from "@/components/app-update";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverSeparator, PopoverTrigger } from "@/components/ui/popover";
 import { isDesktopApp } from "@/lib/ai/skills";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { normalizeAppVersion } from "@/lib/webVersion";
 
 const iconProps = { size: 16 };

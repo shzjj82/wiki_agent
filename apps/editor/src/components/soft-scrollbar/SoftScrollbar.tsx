@@ -12,8 +12,8 @@ import {
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useVisualViewport } from "@/lib/useKeyboardInset";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useVisualViewport } from "@/hooks/useKeyboardInset";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 
 type Props = {
   children: ReactNode;
