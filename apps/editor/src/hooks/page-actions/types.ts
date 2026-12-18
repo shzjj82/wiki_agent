@@ -3,7 +3,7 @@ import type EditorJS from "@editorjs/editorjs";
 import type { TFunction } from "i18next";
 import type { EditorJsDocument } from "@myblog/shared";
 import type { PageLinkData } from "@/components/editor/block-editor/tools/PageLinkTool";
-import type { ImportChoice } from "@/components/editor/import-dialog";
+import type { ImportChoice } from "@/components/editor/import";
 import type { ExportFormat } from "@/lib/document/export";
 import type { LocateTarget } from "@/lib/locate/target";
 import type { ConflictChoice, MergeResult } from "@/lib/document/merge";

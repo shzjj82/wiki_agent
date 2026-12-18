@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SoftScrollbar } from "@/components/soft-scrollbar";
+import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import type { ChatBubble } from "@/lib/ai/chat";
 import { historyGroup, plainTalk, threadPreview, type HistoryGroupId } from "@/lib/ai/wikiChatHistory";
 

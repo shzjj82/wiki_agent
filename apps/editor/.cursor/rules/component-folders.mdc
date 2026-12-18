@@ -1,20 +1,21 @@
 ---
-description: Editor components 按四域 + 业务子目录组织
+description: Editor components 按四域 + shared 组织；ui 固定在根下；域内文件夹对齐业务名
 globs: apps/editor/src/components/**/*
 alwaysApply: false
 ---
 
 # Component 文件夹约定
 
-## 顶层四域 + 根 primitive
+## 顶层：四域 + shared + ui
 
 ```text
 components/
-  settings/   # 系统设置：账号、语言、更新、PWA、分享、同步、冲突
-  agents/     # 智能体：chat 内核、wiki-chat、editor-spotlight、work-desk
-  editor/     # 编辑器：block-editor、workspace、侧栏、导入、预览、通知待办
-  team/       # 团队：shared 文案 + 各对话框 / 管理侧栏
-  ui/  soft-scrollbar/  file-type-icon/  empty-state/  locate/   # 根下 primitive
+  settings/   # app / menu / language / update / pwa / share / sync / conflict / change-password
+  agents/     # chat / spotlight / wiki / work
+  editor/     # block-editor / workspace / sidebar / sections / page-tree / outline / import / notify / todo / file-drop
+  team/       # dialog / invite / join-dialog / manage / membership / lib
+  shared/     # soft-scrollbar / file-type-icon / empty-state / locate / file-viewer / image-preview / attachments
+  ui/         # shadcn / Radix（必须留在根下，供 CLI 使用，勿迁入 shared）
 ```
 
 域内再按「业务功能 → 子能力 → 方法 / CSS」：
@@ -27,17 +28,26 @@ components/<域>/<业务>/
     *.css
 ```
 
-## 边界
+## 命名
 
-- **共享内核**（被 ≥2 个无关产品用）：独立业务文件夹。范例：`agents/chat/`。
-- **产品壳**：各自文件夹，只 import 内核，**不** re-export 内核文件。范例：`agents/wiki-chat/`、`agents/editor-spotlight/`。
-- **大模块内聚**：范例：`editor/block-editor/`（`comments/`、`paste/`、`format/`、`tools/<block>/`）。
-- **primitive**：留在 `components/` 根下，不并进四域。
+- 已有域名前缀时，**子文件夹不要再重复域名**（禁止 `editor/editor-sidebar`、`team/team-dialog`、`agents/editor-spotlight`）
+- 子文件夹名 = 该功能的业务短名：`sidebar`、`workspace`、`wiki`、`work`、`share` …
+
+## shared 准入
+
+- 被 ≥2 个无关业务域引用，或不属于任一业务域的应用级共用能力
+- **禁止**：业务特有逻辑进 shared；shared **不得**反向依赖四域
+- **禁止**：把 `ui/` 迁进 shared（会破坏 shadcn CLI 的 `@/components/ui` 约定）
+
+## 其它边界
+
+- **共享内核**：可留在域内。范例：`agents/chat/`
+- **产品壳**：只 import 内核 / shared / ui，**不** re-export 内核文件
+- **大模块内聚**：范例：`editor/block-editor/`
 
 ## 禁止
 
 - 为统一扩展名把 `.ts` 改成 `.tsx`
 - 新建全局 `utils/` 吞业务逻辑
-- 双路径兼容垫片（实现已迁走后仍留一行 `export *`）超过一个发布周期
-- 把产品专用 CSS 类名挂在共享内核文件上
-- 在根下再堆新的业务文件夹；新业务先归入四域之一
+- 双路径兼容垫片超过一个发布周期
+- 在根下再堆业务文件夹；新共用进 `shared/`（`ui` 除外），新业务进四域之一

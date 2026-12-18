@@ -1,11 +1,12 @@
 export { ChatMarkdown } from "./ChatMarkdown";
-export { BubbleAttachments, PendingAttachments } from "./ChatAttachments";
-export { HISTORY_SIDEBAR_W, HistoryPanel, type HistoryThread } from "./HistoryPanel";
 export {
+  BubbleAttachments,
+  PendingAttachments,
   chatFilePreviewOpen,
   closeChatFilePreview,
   openChatAttachmentPreview,
-} from "./chatFilePreview";
+} from "@/components/shared/attachments";
+export { HISTORY_SIDEBAR_W, HistoryPanel, type HistoryThread } from "./HistoryPanel";
 export {
   clampChatFrame,
   defaultChatFrame,

@@ -1,0 +1,1 @@
+export { WikiChat } from "./Wiki";

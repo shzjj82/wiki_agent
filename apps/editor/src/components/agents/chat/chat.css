@@ -1,48 +1,4 @@
-/* 聊天共享内核样式：Markdown 与附件芯片（类名 chat-*）。产品壳面板样式不放这里。 */
-.chat-bubble-attach {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-.chat-bubble-attach-item {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  min-height: 36px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in oklab, var(--border, #e7e5e4) 85%, transparent);
-  background: color-mix(in oklab, var(--background, #fff) 80%, transparent);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--foreground, #1c1917);
-  cursor: pointer;
-  text-align: left;
-  text-decoration: none;
-}
-
-.chat-bubble-attach-item:hover {
-  border-color: color-mix(in oklab, var(--foreground, #191919) 42%, var(--border, #e7e5e4));
-  background: color-mix(in oklab, var(--foreground, #191919) 8%, var(--background, #fff));
-}
-
-.chat-bubble-attach-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--foreground, #191919) 14%, transparent);
-  color: var(--foreground, #191919);
-}
-
+/* 聊天共享内核样式：Markdown（类名 chat-*）。附件气泡样式见 shared/attachments。产品壳面板样式不放这里。 */
 .chat-bubble-actions {
   display: flex;
   justify-content: flex-end;

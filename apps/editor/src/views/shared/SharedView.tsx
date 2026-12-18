@@ -4,7 +4,7 @@ import type { EditorJsDocument } from "@myblog/shared";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { BlockEditor } from "@/components/editor/block-editor";
-import { SoftScrollbar } from "@/components/soft-scrollbar";
+import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { Button } from "@/components/ui/button";
 import { useVisualViewport } from "@/hooks/useKeyboardInset";
 import { useIsMobile } from "@/hooks/useMediaQuery";

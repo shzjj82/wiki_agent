@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Upload } from "lucide-react";
-import { SoftScrollbar } from "@/components/soft-scrollbar";
+import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { cn } from "@/lib/utils";
 
 type Props = {

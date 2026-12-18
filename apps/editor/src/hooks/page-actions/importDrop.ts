@@ -1,6 +1,6 @@
 import type { EditorJsBlock } from "@myblog/shared";
 import { imageBlockData } from "@/components/editor/block-editor/tools/ImageBlockTool";
-import type { ImportChoice } from "@/components/editor/import-dialog";
+import type { ImportChoice } from "@/components/editor/import";
 import { fileKind, isImageFile } from "@/lib/document/fileKinds";
 import { importSpreadsheet, importVideo, importWord, mergeImported, readInsertable } from "@/lib/document/import";
 import { insertEditorBlocksAt, trySaveEditor } from "@/lib/document/insertBlocks";

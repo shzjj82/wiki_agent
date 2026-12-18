@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from "react";
 import { ArrowUpToLine, ChevronDown, ChevronRight, Ellipsis, FileText, Plus, Share2, Trash2 } from "lucide-react";
-import { AttachFileIcon, FileTypeIcon } from "@/components/file-type-icon";
-import { SoftScrollbar } from "@/components/soft-scrollbar";
+import { AttachFileIcon, FileTypeIcon } from "@/components/shared/file-type-icon";
+import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/useMediaQuery";

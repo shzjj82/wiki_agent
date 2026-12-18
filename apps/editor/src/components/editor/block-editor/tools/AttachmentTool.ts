@@ -1,6 +1,6 @@
 import type { API, BlockAPI, BlockTool, BlockToolConstructorOptions } from "@editorjs/editorjs";
 import { t } from "@/i18n";
-import { fileTypeSvg } from "@/components/file-type-icon";
+import { fileTypeSvg } from "@/components/shared/file-type-icon";
 import { ATTACHMENT_ACCEPT, fileKind, formatFileSize } from "@/lib/document/fileKinds";
 import type { AttachmentData } from "@/store/fileStore";
 import { lucideSvg } from "@/lib/lucideSvg";

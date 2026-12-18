@@ -20,12 +20,12 @@ import { blockIconKey } from "./toolbar/toolbarPlace";
 import { revealText } from "./revealText";
 import { useDocHistory, type HistoryApply, type HistoryCaret } from "./history/useDocHistory";
 import { useColorStyle } from "./format/useColorStyle";
-import { HeadingOutline } from "@/components/editor/heading-outline";
+import { HeadingOutline } from "@/components/editor/outline";
 import { CommentSidebar } from "./comments/commentRail";
 import { BlockRemovedToast, MobileBlockBar } from "./chrome/MobileBlockBar";
 import { readWidePage, subscribeWidePage } from "@/store/pageWidth";
 import { cn } from "@/lib/utils";
-import "@/components/editor/file-viewer/preview.css";
+import "@/components/shared/file-viewer/preview.css";
 import "./blockEditor.css";
 
 /** 撤销 / 重做的对外接口：顶栏按钮和快捷键都在 App 里，靠它调到编辑器内部的历史栈 */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imagePreviewOpen, openImagePreview } from "@/components/editor/block-editor/tools/image/dom";
+import { imagePreviewOpen, openImagePreview } from "@/components/shared/image-preview";
 
 describe("openImagePreview", () => {
   it("opens a dialog overlay and closes it with Escape", () => {
