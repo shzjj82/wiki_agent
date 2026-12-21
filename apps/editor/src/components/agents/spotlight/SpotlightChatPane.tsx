@@ -122,7 +122,7 @@ export function SpotlightChatPane({
   };
 
   return (
-    <div className="editor-spotlight-chat-body">
+    <div className="spotlight-chat-body">
       <div className="flex min-h-0 flex-1">
       {historyOpen ? (
         <HistoryPanel
@@ -135,11 +135,11 @@ export function SpotlightChatPane({
         />
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <SoftScrollbar ref={listRef as RefObject<HTMLDivElement>} className="editor-spotlight-chat" contentClassName="editor-spotlight-chat-inner" stickToBottom jumpToBottomLabel={t("common.scrollToBottom")}>
+      <SoftScrollbar ref={listRef as RefObject<HTMLDivElement>} className="spotlight-chat" contentClassName="spotlight-chat-inner" stickToBottom jumpToBottomLabel={t("common.scrollToBottom")}>
           {bubbles.length === 0 ? (
-            <div className="editor-spotlight-chat-empty">
+            <div className="spotlight-chat-empty">
               <p>{t("spotlight.chatHint")}</p>
-              {quote ? <p className="editor-spotlight-chat-quote-hint">{t("spotlight.selectionAttached")}</p> : null}
+              {quote ? <p className="spotlight-chat-quote-hint">{t("spotlight.selectionAttached")}</p> : null}
             </div>
           ) : (
             bubbles.map((item) => {
@@ -148,7 +148,7 @@ export function SpotlightChatPane({
               <div
                 key={item.id}
                 className={cn(
-                  "editor-spotlight-bubble",
+                  "spotlight-bubble",
                   item.role === "user" ? "is-user" : "is-assistant",
                   picking && on && "is-selected",
                 )}
@@ -156,7 +156,7 @@ export function SpotlightChatPane({
                 {picking ? (
                   <button
                     type="button"
-                    className={cn("editor-spotlight-pick", on && "is-on")}
+                    className={cn("spotlight-pick", on && "is-on")}
                     aria-pressed={on}
                     aria-label={on ? t("spotlight.deselect") : t("spotlight.select")}
                     onClick={() => toggle(item.id)}
@@ -164,11 +164,11 @@ export function SpotlightChatPane({
                     {on ? <Check size={12} /> : null}
                   </button>
                 ) : null}
-                <div className="editor-spotlight-bubble-main">
-                {item.quote ? <blockquote className="editor-spotlight-quote">{item.quote}</blockquote> : null}
+                <div className="spotlight-bubble-main">
+                {item.quote ? <blockquote className="spotlight-quote">{item.quote}</blockquote> : null}
                 <ChatMarkdown
                   content={item.content}
-                  className="editor-spotlight-bubble-text"
+                  className="spotlight-bubble-text"
                   compact={item.role === "user"}
                   streaming={item.id === streamingId}
                 />
@@ -192,7 +192,7 @@ export function SpotlightChatPane({
             })
           )}
           {sending ? (
-            <div className="editor-spotlight-typing" aria-label={t("spotlight.replying")}>
+            <div className="spotlight-typing" aria-label={t("spotlight.replying")}>
               <span className="ai-dot size-1.5 rounded-full bg-muted-foreground/70" />
               <span className="ai-dot ai-dot-delay-1 size-1.5 rounded-full bg-muted-foreground/70" />
               <span className="ai-dot ai-dot-delay-2 size-1.5 rounded-full bg-muted-foreground/70" />
@@ -202,13 +202,13 @@ export function SpotlightChatPane({
       </SoftScrollbar>
 
       {draft ? (
-        <div className="editor-spotlight-draft">
-          <div className="editor-spotlight-draft-head">
+        <div className="spotlight-draft">
+          <div className="spotlight-draft-head">
             <div>
-              <p className="editor-spotlight-draft-label">{t("spotlight.combinedPreviewConfirmToInsert")}</p>
-              {draft.note ? <p className="editor-spotlight-draft-note">{draft.note}</p> : null}
+              <p className="spotlight-draft-label">{t("spotlight.combinedPreviewConfirmToInsert")}</p>
+              {draft.note ? <p className="spotlight-draft-note">{draft.note}</p> : null}
             </div>
-            <div className="editor-spotlight-draft-actions">
+            <div className="spotlight-draft-actions">
               <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
                 {t("common.cancel")}
               </Button>
@@ -222,8 +222,8 @@ export function SpotlightChatPane({
               </Button>
             </div>
           </div>
-          <div className="editor-spotlight-draft-body">
-            <ChatMarkdown content={draft.markdown} className="editor-spotlight-draft-md" />
+          <div className="spotlight-draft-body">
+            <ChatMarkdown content={draft.markdown} className="spotlight-draft-md" />
           </div>
         </div>
       ) : null}
@@ -231,12 +231,12 @@ export function SpotlightChatPane({
       </div>
 
       {quote ? (
-        <div className="editor-spotlight-selection">
-          <span className="editor-spotlight-selection-label">{t("spotlight.selection")}</span>
-          <p className="editor-spotlight-selection-text">{quote}</p>
+        <div className="spotlight-selection">
+          <span className="spotlight-selection-label">{t("spotlight.selection")}</span>
+          <p className="spotlight-selection-text">{quote}</p>
           <button
             type="button"
-            className="editor-spotlight-selection-clear"
+            className="spotlight-selection-clear"
             aria-label={t("spotlight.clearSelection")}
             onClick={() => setQuote("")}
           >

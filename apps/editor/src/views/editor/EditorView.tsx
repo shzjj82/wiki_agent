@@ -12,6 +12,7 @@ const WikiChat = lazy(() => import("@/components/agents/wiki").then((m) => ({ de
 const WorkDesk = lazy(() => import("@/components/agents/work").then((m) => ({ default: m.WorkDesk })));
 import { ImportDialog } from "@/components/editor/import";
 import { ConflictDialog } from "@/components/settings/conflict";
+import { LanguageSwitch } from "@/components/settings/language";
 import { TodoDetailDialog, type TodoDetailTarget } from "@/components/editor/todo";
 import { isDesktopApp } from "@/lib/ai/skills";
 import { Button } from "@/components/ui/button";
@@ -453,7 +454,7 @@ export function EditorView() {
         onOpenWiki={openWiki}
         workEnabled={workEnabled}
         onOpenWork={openWork}
-        onSwitchLocale={(locale) => void switchLocale(locale)}
+        languageSwitch={<LanguageSwitch onChange={(locale) => void switchLocale(locale)} />}
         mobileMenuOpen={mobileMenuOpen}
         onMobileMenu={setMobileMenuOpen}
         onDrop={(files, point) => void dropFiles(files, point)}

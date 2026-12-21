@@ -8,10 +8,9 @@ import { BlockEditor, type EditorHistoryApi } from "@/components/editor/block-ed
 import { MobileIoSheet } from "@/components/editor/block-editor/chrome/MobileBlockBar";
 import type { PageLinkData } from "@/components/editor/block-editor/tools/PageLinkTool";
 import type { TodoBlockDetailRequest } from "@/components/editor/block-editor/tools/TodoBlockTool";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState } from "@/components/editor/empty-state";
 import { FileDropZone } from "@/components/editor/file-drop";
 import { AttachFileIcon, FileTypeIcon } from "@/components/shared/file-type-icon";
-import { LanguageSwitch } from "@/components/settings/language";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
@@ -21,7 +20,6 @@ import { useWorkspaceStatus } from "@/layouts/workspace/context";
 import { isImportImage, partitionImportFiles } from "@/lib/document/fileKinds";
 import { IMPORT_ACCEPT, IMPORT_WORD_OR_IMAGE_ACCEPT } from "@/lib/document/import";
 import type { ExportFormat } from "@/lib/document/export";
-import type { AppLocale } from "@/i18n";
 import type { AttachmentData } from "@/store/fileStore";
 import type { EditorPage, PageNode } from "@/store/localStore";
 
@@ -120,7 +118,7 @@ type Props = {
   onOpenWiki: () => void;
   workEnabled: boolean;
   onOpenWork: () => void;
-  onSwitchLocale: (locale: AppLocale) => void;
+  languageSwitch: ReactNode;
   mobileMenuOpen: boolean;
   onMobileMenu: (open: boolean) => void;
   onDrop: (files: File[], point: { x: number; y: number } | null) => void;
@@ -175,7 +173,7 @@ export function EditorWorkspace(props: Props) {
     onOpenWiki,
     workEnabled,
     onOpenWork,
-    onSwitchLocale,
+    languageSwitch,
     mobileMenuOpen,
     onMobileMenu,
     onDrop,
@@ -406,7 +404,7 @@ export function EditorWorkspace(props: Props) {
                     <div className="mx-3 my-1 h-px bg-border" />
                     <div className="flex h-11 items-center justify-between gap-2 px-3">
                       <span className="text-sm text-muted-foreground">{t("common.language")}</span>
-                      <LanguageSwitch onChange={onSwitchLocale} />
+                      {languageSwitch}
                     </div>
                   </div>
                 </SheetContent>

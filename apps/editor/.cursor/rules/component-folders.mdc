@@ -12,9 +12,9 @@ alwaysApply: false
 components/
   settings/   # app / menu / language / update / pwa / share / sync / conflict / change-password
   agents/     # chat / spotlight / wiki / work
-  editor/     # block-editor / workspace / sidebar / sections / page-tree / outline / import / notify / todo / file-drop
-  team/       # dialog / invite / join-dialog / manage / membership / lib
-  shared/     # soft-scrollbar / file-type-icon / empty-state / locate / file-viewer / image-preview / attachments
+  editor/     # block-editor / workspace / sidebar / sections / page-tree / outline / import / notify / todo / file-drop / empty-state / locate
+  team/       # dialog / invite / join / manage / membership / lib
+  shared/     # soft-scrollbar / file-type-icon / file-viewer / image-preview / attachments
   ui/         # shadcn / Radix（必须留在根下，供 CLI 使用，勿迁入 shared）
 ```
 

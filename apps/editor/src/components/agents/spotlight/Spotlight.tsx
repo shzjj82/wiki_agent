@@ -275,7 +275,7 @@ export function EditorSpotlight({
 
   return createPortal(
     <div
-      className="editor-spotlight-root"
+      className="spotlight-root"
       role="presentation"
       /* 跟随可视视口（top + height）：键盘弹出 / iOS 平移可视视口时都精确覆盖可见区域；
          键盘弹出时去掉底部安全距离，贴住键盘上沿 */
@@ -287,23 +287,23 @@ export function EditorSpotlight({
     >
       <button
         type="button"
-        className="editor-spotlight-scrim"
+        className="spotlight-scrim"
         aria-label={t("spotlight.closeCommandPalette")}
         onClick={closeAll}
       />
       <div
-        className={cn("editor-spotlight-panel", inChat && "is-chat")}
+        className={cn("spotlight-panel", inChat && "is-chat")}
         role="dialog"
         aria-label={inChat ? action?.chip || action?.title || t("spotlight.aiChat") : t("spotlight.commandPalette")}
       >
-        <div className="editor-spotlight-search">
+        <div className="spotlight-search">
           {inChat && action ? (
-            <span className="editor-spotlight-chip">
+            <span className="spotlight-chip">
               <PenLine size={14} aria-hidden />
               <span>{action.chip || action.title}</span>
               <button
                 type="button"
-                className="editor-spotlight-chip-clear"
+                className="spotlight-chip-clear"
                 aria-label={t("spotlight.exitCommand")}
                 onClick={clearAction}
               >
@@ -312,10 +312,10 @@ export function EditorSpotlight({
             </span>
           ) : (
             <>
-              <Search size={18} className="editor-spotlight-search-icon" aria-hidden />
+              <Search size={18} className="spotlight-search-icon" aria-hidden />
               <input
                 ref={searchRef}
-                className="editor-spotlight-input"
+                className="spotlight-input"
                 value={query}
                 placeholder={t("spotlight.searchPlaceholder")}
                 aria-label={t("spotlight.searchLabel")}
@@ -348,11 +348,11 @@ export function EditorSpotlight({
               />
             </>
           )}
-          <div className="editor-spotlight-search-end">
+          <div className="spotlight-search-end">
             {inChat ? (
               <button
                 type="button"
-                className={cn("editor-spotlight-close", historyOpen && "is-on")}
+                className={cn("spotlight-close", historyOpen && "is-on")}
                 aria-pressed={historyOpen}
                 aria-label={t("wikiAsk.history")}
                 onClick={() => setHistoryOpen((open) => !open)}
@@ -360,8 +360,8 @@ export function EditorSpotlight({
                 <History size={14} />
               </button>
             ) : null}
-            <kbd className="editor-spotlight-kbd">esc</kbd>
-            <button type="button" className="editor-spotlight-close" aria-label={t("spotlight.close")} onClick={closeAll}>
+            <kbd className="spotlight-kbd">esc</kbd>
+            <button type="button" className="spotlight-close" aria-label={t("spotlight.close")} onClick={closeAll}>
               <X size={14} />
             </button>
           </div>

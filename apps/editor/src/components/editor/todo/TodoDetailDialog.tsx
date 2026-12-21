@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { emptyEditorDocument, type EditorJsDocument } from "@myblog/shared";
 import { ChevronDown, FileText } from "lucide-react";
 import { BlockEditor } from "@/components/editor/block-editor";
-import { Locate } from "@/components/shared/locate";
+import { Locate } from "@/components/editor/locate";
 import { pageTarget } from "@/lib/locate/target";
 import { imageBlockData } from "@/components/editor/block-editor/tools/ImageBlockTool";
 import { Button } from "@/components/ui/button";

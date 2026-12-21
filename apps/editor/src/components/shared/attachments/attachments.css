@@ -1,5 +1,5 @@
-/* 跨域附件气泡芯片（类名保留 chat-bubble-attach* 减 diff） */
-.chat-bubble-attach {
+/* 跨域附件气泡芯片 */
+.attachment-bubble {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -7,7 +7,7 @@
   margin-top: 2px;
 }
 
-.chat-bubble-attach-item {
+.attachment-bubble-item {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
@@ -27,12 +27,12 @@
   text-decoration: none;
 }
 
-.chat-bubble-attach-item:hover {
+.attachment-bubble-item:hover {
   border-color: color-mix(in oklab, var(--foreground, #191919) 42%, var(--border, #e7e5e4));
   background: color-mix(in oklab, var(--foreground, #191919) 8%, var(--background, #fff));
 }
 
-.chat-bubble-attach-icon {
+.attachment-bubble-icon {
   display: inline-grid;
   place-items: center;
   width: 24px;

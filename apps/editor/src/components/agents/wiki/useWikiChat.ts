@@ -38,7 +38,7 @@ import {
 import { t } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { capImages, readUpload, skillErrorMessage, userContent } from "@/lib/ai/wikiChatPrompt";
-import { skillLabel } from "./parts";
+import { skillLabel } from "./skills";
 
 type Options = {
   open: boolean;

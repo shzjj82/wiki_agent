@@ -35,38 +35,38 @@ export function SpotlightCommandList({ items, active, loading, onActiveChange, o
   const { t } = useTranslation();
   return (
     <>
-      <ul className="editor-spotlight-list" role="listbox">
+      <ul className="spotlight-list" role="listbox">
         {items.length === 0 ? (
-          <li className="editor-spotlight-empty">
+          <li className="spotlight-empty">
             {loading ? t("spotlight.searchingPages") : t("spotlight.noMatchingCommandsOrPages")}
           </li>
         ) : (
           items.map((item, index) => (
             <li key={`${item.kind}:${item.id}`}>
               {index === 0 || items[index - 1].kind !== item.kind ? (
-                <p className="editor-spotlight-group">{t(GROUP_LABEL[item.kind])}</p>
+                <p className="spotlight-group">{t(GROUP_LABEL[item.kind])}</p>
               ) : null}
               <button
                 type="button"
                 role="option"
                 aria-selected={index === active}
-                className={cn("editor-spotlight-item", item.kind === "page" && "is-page", index === active && "is-active")}
+                className={cn("spotlight-item", item.kind === "page" && "is-page", index === active && "is-active")}
                 onMouseEnter={() => onActiveChange(index)}
                 onClick={() => onSelect(item)}
               >
-                <span className="editor-spotlight-item-icon" aria-hidden>
+                <span className="spotlight-item-icon" aria-hidden>
                   {item.kind === "page" ? <FileText size={18} /> : <ActionIcon icon={item.icon} />}
                 </span>
-                <span className="editor-spotlight-item-copy">
-                  <span className="editor-spotlight-item-title">{item.title}</span>
-                  {item.subtitle ? <span className="editor-spotlight-item-sub">{item.subtitle}</span> : null}
+                <span className="spotlight-item-copy">
+                  <span className="spotlight-item-title">{item.title}</span>
+                  {item.subtitle ? <span className="spotlight-item-sub">{item.subtitle}</span> : null}
                 </span>
               </button>
             </li>
           ))
         )}
       </ul>
-      <p className="editor-spotlight-foot">{t("spotlight.keyboardHint")}</p>
+      <p className="spotlight-foot">{t("spotlight.keyboardHint")}</p>
     </>
   );
 }

@@ -9,17 +9,14 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import {
   cachedTodoTasks,
-  fineTodoStatus,
   loadNotifySnapshot,
   refreshUnreadNoticeCount,
   markAllNoticesRead,
   markNoticeRead,
-  noticeKind,
   pageIdFromNotice,
   peekNotifySnapshot,
   subscribeNotifySnapshot,
   subscribeTodoTasks,
-  todoContentPreview,
   type NotifyNotice,
   type NotifySnapshot,
   type NotifyTodo,
@@ -27,12 +24,13 @@ import {
 import { retainNotifySocket } from "@/store/notifySocket";
 import type { RemoteSession } from "@/store/remoteStore";
 import { TodoDetailDialog, type TodoDetailTarget } from "@/components/editor/todo";
+import { NoticeList } from "./notice-list";
+import { TodoList } from "./todo-list";
+import { todoDue } from "./time";
 
 type Tab = "unread" | "read" | "todos";
-type EmptyKind = "unread" | "read" | "todos";
 
-/** 单卡固定高；列表视口 = 4 卡 + 3 间距(space-y-1.5) + 内边距(p-2) */
-const NOTIFY_CARD_H = "h-[4.5rem]";
+/** 列表视口 = 4 卡 + 3 间距(space-y-1.5) + 内边距(p-2) */
 const NOTIFY_LIST_H = "h-[calc(4*4.5rem+3*0.375rem+1rem)]";
 
 type Props = {
@@ -41,55 +39,6 @@ type Props = {
   onWriteTodo?: (todo: NotifyTodo) => void | Promise<void>;
   onOpenPage?: (pageId: string) => void | Promise<void>;
 };
-
-function formatDay(value: string, locale: string): string {
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
-}
-
-function formatWhen(value: string | null, locale: string): string {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-function todoDue(todo: NotifyTodo, locale: string): string {
-  const start =
-    (typeof todo.startsAt === "string" && todo.startsAt) ||
-    (typeof todo.data?.start === "string" ? todo.data.start : "");
-  const end = typeof todo.data?.end === "string" ? todo.data.end : "";
-  if (start && end && start !== end) {
-    const a = formatDay(start, locale);
-    const b = formatDay(end, locale);
-    return a && b ? `${a} – ${b}` : a || b;
-  }
-  if (end) {
-    return formatDay(end, locale);
-  }
-  return formatWhen(todo.dueAt, locale);
-}
-
-function todoStatusKey(todo: NotifyTodo): "notify.statusInProgress" | "notify.statusPending" {
-  return fineTodoStatus(todo) === "in_progress" ? "notify.statusInProgress" : "notify.statusPending";
-}
-
-function noticeKindKey(
-  notice: NotifyNotice,
-): "notify.noticeStarted" | "notify.noticeProgress" | "notify.noticeOverdue" | null {
-  const kind = noticeKind(notice);
-  if (kind === "todo.started") return "notify.noticeStarted";
-  if (kind === "todo.progress") return "notify.noticeProgress";
-  if (kind === "todo.overdue" || kind === "todo.due") return "notify.noticeOverdue";
-  return null;
-}
 
 export function NotifyBell({ session, className, onWriteTodo, onOpenPage }: Props) {
   const { t, i18n } = useTranslation();
@@ -400,185 +349,5 @@ function LineTab({
         )}
       />
     </button>
-  );
-}
-
-function TodoList({
-  todos,
-  locale,
-  onOpen,
-}: {
-  todos: NotifyTodo[];
-  locale: string;
-  onOpen: (todo: NotifyTodo) => void;
-}) {
-  const { t } = useTranslation();
-  if (todos.length === 0) {
-    return <Empty kind="todos" label={t("notify.emptyTodos")} />;
-  }
-  return (
-    <>
-      {todos.map((todo, index) => {
-        const due = todoDue(todo, locale);
-        const inProgress = fineTodoStatus(todo) === "in_progress";
-        const status = t(todoStatusKey(todo));
-        const preview = todoContentPreview(todo);
-        const title = todo.title.trim() || t("notify.untitled");
-        return (
-          <button
-            key={todo.id}
-            type="button"
-            className={cn(
-              NOTIFY_CARD_H,
-              "group relative flex w-full flex-col overflow-hidden rounded-xl border bg-background pl-4 pr-3 pt-2.5 pb-2 text-left shadow-sm",
-              "border-border/55 transition-[box-shadow,border-color] duration-200 ease-out",
-              "hover:border-border hover:shadow-md",
-              "focus-visible:border-foreground/30 focus-visible:outline-none",
-              "motion-reduce:transition-none",
-            )}
-            style={{ animation: "notify-card-in 220ms ease-out backwards", animationDelay: `${Math.min(index, 6) * 35}ms` }}
-            onClick={() => onOpen(todo)}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "absolute inset-y-2.5 left-2 w-0.5 rounded-full",
-                inProgress ? "bg-[#2f5fad]/80" : "bg-muted-foreground/25",
-              )}
-            />
-            <span className="block truncate text-[13px] font-medium leading-5 tracking-tight text-foreground">{title}</span>
-            {preview ? (
-              <span className="mt-0.5 line-clamp-1 text-[11px] leading-4 text-muted-foreground">{preview}</span>
-            ) : null}
-            <span className="mt-auto flex items-center gap-2 pt-1.5">
-              <span
-                className={cn(
-                  "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none",
-                  inProgress ? "bg-[#e7f0ff] text-[#2f5fad]" : "bg-[#ebeae6] text-[#6f6e69]",
-                )}
-              >
-                {status}
-              </span>
-              {due ? (
-                <span className="ml-auto min-w-0 truncate text-right text-[10px] leading-none tabular-nums text-muted-foreground/85">
-                  {due}
-                </span>
-              ) : null}
-            </span>
-          </button>
-        );
-      })}
-    </>
-  );
-}
-
-function NoticeList({
-  notices,
-  busyId,
-  locale,
-  emptyKind,
-  empty,
-  unread,
-  onOpen,
-}: {
-  notices: NotifyNotice[];
-  busyId: string | null;
-  locale: string;
-  emptyKind: EmptyKind;
-  empty: string;
-  unread: boolean;
-  onOpen: (notice: NotifyNotice) => void;
-}) {
-  const { t } = useTranslation();
-  if (notices.length === 0) {
-    return <Empty kind={emptyKind} label={empty} />;
-  }
-  return (
-    <>
-      {notices.map((notice) => {
-        const line = notice.title.trim() || notice.content.trim() || t("notify.untitled");
-        const when = formatWhen(notice.createdAt, locale);
-        const kindKey = noticeKindKey(notice);
-        const kind = kindKey ? t(kindKey) : "";
-        const reading = busyId === notice.id;
-        return (
-          <button
-            key={notice.id}
-            type="button"
-            className={cn(
-              "flex h-10 w-full items-center gap-2 border-b border-border/40 px-3 text-left transition-colors duration-150 last:border-b-0 motion-reduce:transition-none",
-              reading ? "pointer-events-none opacity-40" : "hover:bg-muted/50",
-              !unread && "opacity-80",
-            )}
-            disabled={reading}
-            onClick={() => onOpen(notice)}
-          >
-            {unread ? <span className="size-1.5 shrink-0 rounded-full bg-red-500" /> : <span className="size-1.5 shrink-0" />}
-            {kindKey === "notify.noticeOverdue" ? (
-              <span className="shrink-0 rounded-full bg-[#fde8e4] px-1.5 py-0.5 text-[10px] leading-none text-[#c2410c]">
-                {kind}
-              </span>
-            ) : kind ? (
-              <span className="shrink-0 text-[11px] leading-none text-muted-foreground">{kind}</span>
-            ) : null}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">{line}</span>
-            {when ? <span className="shrink-0 text-[11px] leading-none tabular-nums text-muted-foreground">{when}</span> : null}
-          </button>
-        );
-      })}
-    </>
-  );
-}
-
-function EmptyIllustration({ kind }: { kind: EmptyKind }) {
-  if (kind === "todos") {
-    return (
-      <svg width="120" height="88" viewBox="0 0 120 88" fill="none" aria-hidden="true">
-        <ellipse cx="60" cy="78" rx="36" ry="5" fill="#f1f1ef" />
-        <g stroke="#191919" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="28" y="14" width="64" height="54" rx="8" fill="#fff" />
-          <circle cx="42" cy="30" r="5" fill="#fff" />
-          <path d="M40 30h4M42 28v4" />
-          <path d="M54 30h26" />
-          <circle cx="42" cy="46" r="5" fill="#fff" />
-          <path d="M39.5 46.5 41.2 48.2 45 44.4" />
-          <path d="M54 46h22" />
-          <path d="M54 60h16" opacity="0.45" />
-        </g>
-      </svg>
-    );
-  }
-  if (kind === "read") {
-    return (
-      <svg width="120" height="88" viewBox="0 0 120 88" fill="none" aria-hidden="true">
-        <ellipse cx="60" cy="78" rx="36" ry="5" fill="#f1f1ef" />
-        <g stroke="#191919" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M30 28h60v36a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6V28Z" fill="#fff" />
-          <path d="M30 28 60 48l30-20" fill="#f7f7f5" />
-          <path d="M44 58h20" opacity="0.45" />
-          <circle cx="86" cy="58" r="10" fill="#fff" />
-          <path d="m81.5 58.5 3 3 6.5-7" />
-        </g>
-      </svg>
-    );
-  }
-  return (
-    <svg width="120" height="88" viewBox="0 0 120 88" fill="none" aria-hidden="true">
-      <ellipse cx="60" cy="78" rx="36" ry="5" fill="#f1f1ef" />
-      <g stroke="#191919" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M30 28h60v36a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6V28Z" fill="#fff" />
-        <path d="M30 28 60 48l30-20" fill="#f7f7f5" />
-        <path d="M44 58h32" opacity="0.45" />
-      </g>
-    </svg>
-  );
-}
-
-function Empty({ kind, label }: { kind: EmptyKind; label: string }) {
-  return (
-    <div className="flex h-[calc(4*4.5rem+3*0.375rem)] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/70 bg-background/70 px-4 text-center">
-      <EmptyIllustration kind={kind} />
-      <p className="text-muted-foreground max-w-[12rem] text-xs leading-5">{label}</p>
-    </div>
   );
 }

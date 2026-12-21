@@ -1,10 +1,9 @@
-import type { MutableRefObject, PointerEvent as ReactPointerEvent } from "react";
+import type { MutableRefObject, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CircleArrowUp, Search, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NotifyBell } from "@/components/editor/notify";
-import { SettingsMenu } from "@/components/settings/menu";
 import { SidebarSections } from "@/components/editor/sections";
 import { cn } from "@/lib/utils";
 import type { ExportFormat } from "@/lib/document/export";
@@ -56,8 +55,7 @@ type Props = {
   onReparent: (id: string, parentId: string | null) => void;
   onExport: (id: string, format: ExportFormat) => void;
   onShare?: (id: string) => void;
-  onLogout: () => void;
-  onChangePassword: () => void;
+  accountMenu?: ReactNode;
   onWriteTodo: (todo: NotifyTodo) => Promise<void>;
   updateAvailable: boolean;
   onOpenUpdate: () => void;
@@ -94,8 +92,7 @@ export function EditorSidebar({
   onReparent,
   onExport,
   onShare,
-  onLogout,
-  onChangePassword,
+  accountMenu,
   onWriteTodo,
   updateAvailable,
   onOpenUpdate,
@@ -197,15 +194,7 @@ export function EditorSidebar({
       <div className="mt-3 flex items-center gap-0.5 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
         {session ? (
           <>
-            <div className="min-w-0 flex-1">
-              <SettingsMenu
-                label={session.username}
-                onLogout={onLogout}
-                onChangePassword={onChangePassword}
-                onCreateTeam={onCreateTeam ?? (() => undefined)}
-                onJoinTeam={onJoinTeam ?? (() => undefined)}
-              />
-            </div>
+            <div className="min-w-0 flex-1">{accountMenu}</div>
             <NotifyBell session={session} onWriteTodo={onWriteTodo} onOpenPage={onOpenPage} />
           </>
         ) : (

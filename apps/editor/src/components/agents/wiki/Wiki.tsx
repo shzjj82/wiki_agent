@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils";
 import { HistoryPanel } from "@/components/agents/chat/HistoryPanel";
 import { useFloatingFrame, windowBox } from "./frame";
 import { locateInPage, type LocateTarget } from "@/lib/locate/target";
-import { ChatComposer, ChatMessages, PendingSkills, ResizeHandle } from "./parts";
+import { ChatComposer } from "./composer";
+import { ChatMessages } from "./messages";
+import { ResizeHandle } from "./resize";
+import { PendingSkills } from "./skills";
 import { useWikiChat } from "./useWikiChat";
 import "@/components/agents/chat/chat.css";
 

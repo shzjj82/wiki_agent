@@ -3,12 +3,13 @@ import { Outlet, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AppUpdateProvider, useAppUpdateUi } from "@/components/settings/update";
 import { ChangePasswordDialog } from "@/components/settings/change-password";
+import { SettingsMenu } from "@/components/settings/menu";
 import { EditorSidebar, readSidebarWidth } from "@/components/editor/sidebar";
 import { ShareDialog } from "@/components/settings/share";
 import { SyncChecklistDialog, SyncSummaryDialog } from "@/components/settings/sync";
 import { TeamDialog } from "@/components/team/dialog";
 import { TeamInviteDialog } from "@/components/team/invite";
-import { TeamJoinDialog } from "@/components/team/join-dialog";
+import { TeamJoinDialog } from "@/components/team/join";
 import { TeamManageSidebar } from "@/components/team/manage";
 import { TeamMembershipDialogs } from "@/components/team/membership";
 import { useTeamJoin } from "@/hooks/useTeamJoin";
@@ -316,8 +317,23 @@ function WorkspaceShell() {
           onReparent={onSidebarReparent}
           onExport={onSidebarExport}
           onShare={session ? onSidebarShare : undefined}
-          onLogout={logout}
-          onChangePassword={() => setPasswordOpen(true)}
+          accountMenu={
+            session ? (
+              <SettingsMenu
+                label={session.username}
+                onLogout={logout}
+                onChangePassword={() => setPasswordOpen(true)}
+                onCreateTeam={() => {
+                  setTeamPanel("create");
+                  setTeamOpen(true);
+                }}
+                onJoinTeam={() => {
+                  setTeamPanel("join");
+                  setTeamOpen(true);
+                }}
+              />
+            ) : null
+          }
           onWriteTodo={writeTodoPage}
           updateAvailable={appUpdate.available}
           onOpenUpdate={() => appUpdate.openAvailable()}

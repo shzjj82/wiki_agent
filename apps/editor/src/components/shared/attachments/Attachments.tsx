@@ -97,13 +97,13 @@ export function BubbleAttachments({ items }: BubbleProps) {
     return null;
   }
   return (
-    <div className="chat-bubble-attach">
+    <div className="attachment-bubble">
       {items.map((file) =>
         file.kind === "image" ? (
           <button
             key={file.id}
             type="button"
-            className="chat-bubble-attach-item"
+            className="attachment-bubble-item"
             title={t("image.preview")}
             aria-label={t("image.preview")}
             onClick={() => openChatAttachmentPreview(file)}
@@ -118,7 +118,7 @@ export function BubbleAttachments({ items }: BubbleProps) {
           <button
             key={file.id}
             type="button"
-            className="chat-bubble-attach-item"
+            className="attachment-bubble-item"
             title={t("attachment.previewFile", { name: file.name })}
             aria-label={t("attachment.previewFile", { name: file.name })}
             onClick={() => openChatAttachmentPreview(file)}
