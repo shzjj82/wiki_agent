@@ -254,12 +254,46 @@ export function syncCurrentBlock(editor: EditorJS, holder: HTMLElement) {
   }
 }
 
+const slashPins = new WeakMap<HTMLElement, HTMLElement>();
+
+/** `/` 打开块菜单时钉住触发块，鼠标滑过别的块也不把菜单带走。 */
+export function pinSlashBlock(holder: HTMLElement, block: HTMLElement | null) {
+  if (block && holder.contains(block)) {
+    slashPins.set(holder, block);
+    return;
+  }
+  slashPins.delete(holder);
+}
+
+export function slashPinnedBlock(holder: HTMLElement): HTMLElement | null {
+  const block = slashPins.get(holder);
+  return block?.isConnected ? block : null;
+}
+
+export function toolboxOpened(holder: HTMLElement): boolean {
+  return Boolean(holder.querySelector(".codex-editor--toolbox-opened"));
+}
+
 export function bindToolbarAnchor(holder: HTMLElement): () => void {
   let pointerBlock: HTMLElement | null = null;
   let frame = 0;
+  let lockedTop: string | null = null;
 
   const align = () => {
     frame = 0;
+    const toolbar = holder.querySelector<HTMLElement>(".ce-toolbar");
+    if (toolboxOpened(holder)) {
+      const pinned = slashPinnedBlock(holder);
+      if (pinned && lockedTop === null) {
+        placeToolbar(holder, pinned);
+        lockedTop = toolbar?.style.top ?? "";
+      } else if (lockedTop !== null && toolbar && toolbar.style.top !== lockedTop) {
+        toolbar.style.top = lockedTop;
+      }
+      dressSlashColorGroups(holder);
+      return;
+    }
+    lockedTop = null;
     const block = pointerBlock?.isConnected ? pointerBlock : caretBlock(holder);
     if (block) {
       placeToolbar(holder, block);
@@ -274,7 +308,7 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
   };
 
   const onMove = (event: MouseEvent) => {
-    if (holder.dataset.blockDragging === "1") {
+    if (holder.dataset.blockDragging === "1" || toolboxOpened(holder)) {
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
@@ -308,6 +342,7 @@ export function bindToolbarAnchor(holder: HTMLElement): () => void {
   const toolbar = holder.querySelector(".ce-toolbar");
   const observer = new MutationObserver(schedule);
   const observe = (node: Element) => observer.observe(node, { attributes: true, childList: true, subtree: true, attributeFilter: ["class"] });
+  observe(holder);
   if (toolbar) {
     observe(toolbar);
   }

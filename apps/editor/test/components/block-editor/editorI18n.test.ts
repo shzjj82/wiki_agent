@@ -10,7 +10,10 @@ describe("editorI18n", () => {
   it("maps slash labels from the global chinese locale", async () => {
     await setAppLocale("zh");
     const messages = editorI18n().messages;
-    expect(messages.toolNames["Heading 1"]).toBe(i18n.t("editorJs.heading1"));
+    expect(messages.toolNames["Heading 1"]).toBe("一级标题 · H1");
+    expect(messages.toolNames["Unordered List"]).toBe("无序列表");
+    expect(messages.toolNames["Todo · todo"]).toBe("待办");
+    expect(messages.toolNames["Code · code"]).toBe("代码");
     expect(messages.toolNames.Red).toBe(i18n.t("blockEditor.colorRed"));
     expect(messages.toolNames["Red background"]).toBe(i18n.t("blockEditor.colorBackgroundName", { color: i18n.t("blockEditor.colorRed") }));
     expect(toolLabel("Clear formatting")).toBe(i18n.t("editorJs.clearFormatting"));
@@ -19,8 +22,9 @@ describe("editorI18n", () => {
   it("keeps english toolbox titles from the global english locale", async () => {
     await setAppLocale("en");
     const messages = editorI18n().messages;
-    expect(messages.toolNames["Todo · todo"]).toBe("Todo · todo");
-    expect(messages.toolNames["AI Chat · ai"]).toBe("AI Chat · ai");
+    expect(messages.toolNames["Todo · todo"]).toBe("Todo");
+    expect(messages.toolNames["AI Chat · ai"]).toBe("AI Chat");
+    expect(messages.toolNames["Heading 1"]).toBe("Heading 1");
     expect(messages.ui.popover.Filter).toBe("Filter");
   });
 });

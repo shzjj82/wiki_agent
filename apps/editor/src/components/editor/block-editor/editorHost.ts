@@ -11,7 +11,7 @@ import type { HistoryCaret } from "./history/useDocHistory";
 import { bindSpellcheck } from "./spell/spellcheck";
 import { bindSelectionHighlight } from "./format/selectionHighlight";
 import { bindToolbarAnchor } from "./toolbar/toolbarPlace";
-import { bindSettingsDragGuard } from "./toolbar/toolbarSlash";
+import { bindSettingsDragGuard, bindSlashMenu } from "./toolbar/toolbarSlash";
 import { bindInlineToolbarLayout } from "./toolbar/toolbarConvert";
 import { revealText } from "./revealText";
 import { bindPaste, type PastePlace } from "./paste/paste";
@@ -214,6 +214,7 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
   holder.addEventListener("keydown", onBeforeEditKey, true);
   holder.addEventListener("compositionstart", onCompositionStart, true);
   const unbindToolbar = bindToolbarAnchor(holder);
+  const unbindSlashMenu = bindSlashMenu(holder, editor);
   const unbindSettingsDrag = bindSettingsDragGuard(holder, editor);
   const unbindInlineLayout = bindInlineToolbarLayout(holder, () => editor.inlineToolbar.close());
   const unbindClearFormat = bindClearFormattingShortcut(holder);
@@ -277,6 +278,7 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
     alive = false;
     unbindGuards();
     unbindToolbar();
+    unbindSlashMenu();
     unbindSettingsDrag();
     unbindInlineLayout();
     unbindClearFormat();

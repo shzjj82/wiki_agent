@@ -1,6 +1,114 @@
 import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
-import { syncCurrentBlock, toolbarTargetBlock, topBlocks } from "./toolbarPlace";
+import { pinSlashBlock, syncCurrentBlock, toolbarTargetBlock, toolboxOpened, topBlocks } from "./toolbarPlace";
+
+const GHOST = /[\u200b\ufeff]/g;
+
+/** 块里只有斜杠时，视为 `/` 快捷键留下的触发符。 */
+export function isSlashTrigger(text: string): boolean {
+  return /^\/+$/.test(text.replace(GHOST, "").trim());
+}
+
+function visibleText(node: HTMLElement): string {
+  return (node.textContent ?? "").replace(GHOST, "");
+}
+
+function editableOf(holder: HTMLElement, target: EventTarget | null): HTMLElement | null {
+  const node = target instanceof Node ? target : null;
+  const element = node instanceof Element ? node : node?.parentElement;
+  const editable = element?.closest<HTMLElement>("[contenteditable='true']");
+  if (!editable || !holder.contains(editable) || editable.closest(".ce-popover, .ce-toolbox, .ce-inline-toolbar")) {
+    return null;
+  }
+  return editable;
+}
+
+function placeCaret(editable: HTMLElement, atEnd: boolean) {
+  const selection = window.getSelection();
+  if (!selection) {
+    return;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(editable);
+  range.collapse(!atEnd);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function notifyInput(editable: HTMLElement) {
+  editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+}
+
+function normalizeSlash(editable: HTMLElement) {
+  if (visibleText(editable).trim() === "/") {
+    return;
+  }
+  editable.textContent = "/";
+  placeCaret(editable, true);
+  notifyInput(editable);
+}
+
+/**
+ * `/` 唤起块菜单：块里已经是斜杠时不再叠成 `//`，取消后仍只留一个 `/`。
+ */
+export function bindSlashMenu(holder: HTMLElement, editor: EditorJS): () => void {
+  let open = toolboxOpened(holder);
+
+  const remember = (editable: HTMLElement) => {
+    pinSlashBlock(holder, editable.closest<HTMLElement>(".ce-block"));
+  };
+
+  const release = () => {
+    pinSlashBlock(holder, null);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) {
+      return;
+    }
+    const editable = editableOf(holder, event.target);
+    if (!editable) {
+      return;
+    }
+    const text = visibleText(editable).trim();
+    if (text !== "" && !isSlashTrigger(text)) {
+      return;
+    }
+    remember(editable);
+    if (!isSlashTrigger(text)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    normalizeSlash(editable);
+    if (toolboxOpened(holder)) {
+      return;
+    }
+    try {
+      editor.toolbar.toggleToolbox(true);
+    } catch {
+      /* 菜单打不开时仍挡住第二个斜杠 */
+    }
+  };
+
+  const sync = () => {
+    const next = toolboxOpened(holder);
+    if (open && !next) {
+      release();
+    }
+    open = next;
+  };
+
+  const observer = new MutationObserver(sync);
+  observer.observe(holder, { attributes: true, subtree: true, attributeFilter: ["class"] });
+  holder.addEventListener("keydown", onKeyDown, true);
+
+  return () => {
+    observer.disconnect();
+    holder.removeEventListener("keydown", onKeyDown, true);
+    pinSlashBlock(holder, null);
+  };
+}
 
 export function dressSlashColorGroups(holder: HTMLElement) {
   const items = holder.querySelector<HTMLElement>(".ce-toolbox .ce-popover__items");
