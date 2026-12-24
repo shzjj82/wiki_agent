@@ -77,6 +77,7 @@ export type PageActionHost = {
   stale: (nextSession: RemoteSession) => boolean;
   revealDocument: () => void;
   patchSidebarNode: (next: EditorPage) => void;
+  refreshSidebar: (active: RemoteSession) => Promise<void>;
   mirrorParentLink: (active: RemoteSession, child: EditorPage) => Promise<void>;
   showRemote: (next: EditorPage, dirty: boolean) => void;
   stashPage: (next: EditorPage, dirty: boolean) => void;

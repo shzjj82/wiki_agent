@@ -64,6 +64,30 @@ function readMap(): Record<string, PageDraft> {
   return mapMemory;
 }
 
+/** 写入前丢掉缓存，避免另一个页签刚写下的草稿被整表盖掉。 */
+function readMapFresh(): Record<string, PageDraft> {
+  mapMemory = null;
+  mapRaw = null;
+  return { ...readMap() };
+}
+
+function putLocalRow(row: PageDraft): PageDraft {
+  const map = readMapFresh();
+  const chosen = chooseDraft(map[row.key] ?? null, row) ?? row;
+  map[chosen.key] = chosen;
+  writeMap(map);
+  return chosen;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === LOCAL_KEY) {
+      mapMemory = null;
+      mapRaw = null;
+    }
+  });
+}
+
 function writeMap(map: Record<string, PageDraft>): void {
   const raw = JSON.stringify(map);
   try {
@@ -124,12 +148,7 @@ export function readDraftLocal(user: string, pageId: string): PageDraft | null {
  * 同一页只保留一份，后一次盖掉前一次。
  */
 export function writeDraftNow(draft: Omit<PageDraft, "key">): PageDraft {
-  const incoming = cloneDraft(draft);
-  const map = { ...readMap() };
-  const chosen = chooseDraft(map[incoming.key] ?? null, incoming) ?? incoming;
-  map[chosen.key] = chosen;
-  writeMap(map);
-  return chosen;
+  return putLocalRow(cloneDraft(draft));
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -188,16 +207,9 @@ export async function readDraft(user: string, pageId: string): Promise<PageDraft
 
 export async function writeDraft(draft: Omit<PageDraft, "key">): Promise<void> {
   const incoming = cloneDraft(draft);
-  let stored: PageDraft | null = null;
-  try {
-    stored = await readDraftDb(draft.user, draft.pageId);
-  } catch {
-    stored = null;
-  }
+  const stored = await readDraftDb(draft.user, draft.pageId).catch(() => null);
   const chosen = chooseDraft(chooseDraft(stored, readDraftLocal(draft.user, draft.pageId)), incoming) ?? incoming;
-  const map = { ...readMap() };
-  map[chosen.key] = chosen;
-  writeMap(map);
+  putLocalRow(chosen);
   try {
     await withStore("readwrite", (store) => store.put(chosen));
   } catch {

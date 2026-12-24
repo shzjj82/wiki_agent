@@ -5,7 +5,7 @@ import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } 
 import { draftUser, listDirtyDrafts, readDraft, readDraftLocal, writeDraft, writeDraftNow, type PageDraft } from "@/store/draftStore";
 import { retitlePageLink, titleFromBody, saveLocal, type EditorPage } from "@/store/localStore";
 import { promoteDocument } from "@/store/fileStore";
-import { loadRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
+import { listRemote, loadRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
 import type { PageActionHost } from "./types";
 
 function schedulePersist(host: PageActionHost, next: EditorPage) {
@@ -87,6 +87,17 @@ export function bindPageSave(host: PageActionHost) {
       });
       return changed ? mapped : prev;
     });
+  };
+
+  host.refreshSidebar = async (active) => {
+    try {
+      const list = await listRemote(active);
+      if (!host.stale(active)) {
+        host.setNodes(list);
+      }
+    } catch {
+      // 列表刷新失败时，正文同步仍然继续
+    }
   };
 
   host.mirrorParentLink = async (active, child) => {
@@ -218,7 +229,41 @@ export function bindPageSave(host: PageActionHost) {
         let merged = false;
         const base = host.baseRef.current;
         if (host.sameAsOpened(body)) {
-          const updatedAt = base?.id === next.id ? base.updatedAt : next.updatedAt;
+          if (base?.id === next.id) {
+            let latest: EditorPage;
+            try {
+              latest = await loadRemote(host.session, next.id);
+            } catch (err) {
+              if (host.noteRetryable(err, next.id)) {
+                return false;
+              }
+              throw err;
+            }
+            if (host.stale(host.session)) {
+              return true;
+            }
+            if (!sameDocument(latest.body, body)) {
+              await host.rememberClean(host.session, latest);
+              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+              if (host.pageRef.current?.id === next.id) {
+                if (await keepNewerTyping(host, next, latest)) {
+                  return true;
+                }
+                host.draftDirtyRef.current = false;
+                host.showRemote(latest, false);
+              } else {
+                host.patchSidebarNode(latest);
+              }
+              await host.refreshSidebar(host.session);
+              host.setHint(host.t(next.teamId ? "collab.pulled" : "collab.mergedOwn"));
+              host.setError("");
+              return true;
+            }
+            if (latest.updatedAt !== base.updatedAt) {
+              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+            }
+          }
+          const updatedAt = host.baseRef.current?.id === next.id ? host.baseRef.current.updatedAt : next.updatedAt;
           await host.rememberClean(host.session, { ...next, body, title: titleFromBody(body), updatedAt });
           if (host.stale(host.session)) {
             return true;
@@ -233,7 +278,7 @@ export function bindPageSave(host: PageActionHost) {
           host.setError("");
           return true;
         }
-        if (base?.id === next.id && next.teamId) {
+        if (base?.id === next.id) {
           let latest: EditorPage;
           try {
             latest = await loadRemote(host.session, next.id);
@@ -276,6 +321,7 @@ export function bindPageSave(host: PageActionHost) {
             } else {
               host.patchSidebarNode(latest);
             }
+            await host.refreshSidebar(host.session);
             host.setHint(host.t("app.saved"));
             host.setError("");
             return true;
@@ -310,6 +356,7 @@ export function bindPageSave(host: PageActionHost) {
           if (dirty) {
             host.onEdit(shown);
           }
+          await host.refreshSidebar(host.session);
           host.setHint(host.t(next.teamId ? "collab.merged" : "collab.mergedOwn"));
           host.setError("");
           return true;
@@ -323,6 +370,9 @@ export function bindPageSave(host: PageActionHost) {
           showSavedPage(host, saved);
         }
         host.patchSidebarNode(saved);
+        if (merged) {
+          await host.refreshSidebar(host.session);
+        }
       }
       host.setHint(host.t("app.saved"));
       host.setError("");
@@ -508,6 +558,7 @@ export function bindPageSave(host: PageActionHost) {
       host.setHint(host.t("app.saved"));
       host.setError("");
     }
+    await host.refreshSidebar(active);
   };
 
   host.onEdit = (body) => {

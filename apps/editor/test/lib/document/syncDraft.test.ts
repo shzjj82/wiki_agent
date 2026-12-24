@@ -51,6 +51,21 @@ describe("planDraftSync", () => {
     }
   });
 
+  it("别处给父页面加了子页面链接时，旧稿保存要把链接合回来", () => {
+    const link = { id: "child", type: "pageLink", data: { pageId: "child-1", title: "子页面" } };
+    const plan = planDraftSync({
+      baseBody: base,
+      localBody: doc(p("a", "A1"), p("b", "B")),
+      latestBody: { blocks: [...base.blocks, link] },
+      personal: true,
+    });
+    expect(plan.kind).toBe("upload");
+    if (plan.kind === "upload") {
+      expect(plan.body.blocks.map((block) => block.id)).toEqual(["a", "b", "child"]);
+      expect(texts({ blocks: plan.body.blocks.filter((block) => block.type === "paragraph") })).toEqual(["A1", "B"]);
+    }
+  });
+
   it("团队文章同一块冲突时交回界面", () => {
     const plan = planDraftSync({
       baseBody: base,

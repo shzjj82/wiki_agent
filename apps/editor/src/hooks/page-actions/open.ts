@@ -16,7 +16,8 @@ import {
 import { createRemote, listRemote, loadRemote, removeRemote, reparentRemote, saveRemote } from "@/store/remoteStore";
 import { canWriteTeam, writeActiveTeamId } from "@/store/teamStore";
 import { draftUser, readDraft } from "@/store/draftStore";
-import { isMissingPageError, isRetryableSaveError } from "@/lib/document/syncDraft";
+import { mergeDocuments } from "@/lib/document/merge";
+import { isMissingPageError, isRetryableSaveError, planDraftSync } from "@/lib/document/syncDraft";
 import type { PageActionHost } from "./types";
 
 export function bindPageOpen(host: PageActionHost) {
@@ -191,8 +192,35 @@ export function bindPageOpen(host: PageActionHost) {
       }
       return;
     }
-    const parent = current ?? (await loadRemote(host.session, parentId));
-    await saveRemote(host.session, { ...parent, body: { ...(body ?? parent.body), blocks: [...(body ?? parent.body).blocks, block] } });
+    const latest = await loadRemote(host.session, parentId);
+    let nextBody = body ?? latest.body;
+    const base = host.baseRef.current;
+    if (current && base?.id === parentId) {
+      const decision = planDraftSync({
+        baseBody: base.body,
+        localBody: nextBody,
+        latestBody: latest.body,
+        personal: !latest.teamId,
+      });
+      if (decision.kind === "upload") {
+        nextBody = decision.body;
+      } else if (decision.kind === "unchanged") {
+        nextBody = latest.body;
+      } else {
+        nextBody = mergeDocuments(base.body, nextBody, latest.body).build({}, latest.teamId ? "theirs" : "ours");
+      }
+    } else if (!current) {
+      nextBody = latest.body;
+    }
+    const linked = nextBody.blocks.some((item) => item.type === "pageLink" && String(item.data.pageId ?? "") === link.pageId);
+    const saved = await saveRemote(host.session, {
+      ...latest,
+      body: linked ? nextBody : { ...nextBody, blocks: [...nextBody.blocks, block] },
+    });
+    await host.rememberClean(host.session, saved).catch(() => undefined);
+    if (host.pageRef.current?.id === parentId) {
+      host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
+    }
   };
 
   host.createPage = async (parentId, teamId) => {

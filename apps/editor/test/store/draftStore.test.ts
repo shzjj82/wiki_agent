@@ -55,6 +55,20 @@ describe("page draft local copy", () => {
     expect(readDraftLocal("user-1", "page-1")?.title).toBe("新正文");
   });
 
+  it("另一个页签写下的其他页草稿不会被整表盖掉", () => {
+    writeDraftNow(row("page-1", "父页面"));
+    const other = {
+      ...row("page-2", "子页面正文"),
+      key: "user-1\u0000page-2",
+    };
+    const stored = JSON.parse(localStorage.getItem("editor:page-drafts") ?? "{}") as Record<string, PageDraft>;
+    stored[other.key] = other;
+    localStorage.setItem("editor:page-drafts", JSON.stringify(stored));
+    writeDraftNow({ ...row("page-1", "父页面又改了"), savedAt: "2026-11-30T00:00:03.000Z" });
+    expect(readDraftLocal("user-1", "page-2")?.title).toBe("子页面正文");
+    expect(readDraftLocal("user-1", "page-1")?.title).toBe("父页面又改了");
+  });
+
   it("正文一样时留服务器更新时间更新的那份", () => {
     const body = doc(p("a", "同一份"));
     const older = { ...row("page-1", "同一份"), body, baseBody: body, baseUpdatedAt: "2026-11-30T00:00:01.000Z", savedAt: "2026-11-30T00:00:09.000Z", dirty: true };

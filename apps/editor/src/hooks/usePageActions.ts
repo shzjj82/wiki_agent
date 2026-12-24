@@ -3,7 +3,7 @@ import type EditorJS from "@editorjs/editorjs";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "@/layouts/workspace/context";
 import { trySaveEditor } from "@/lib/document/insertBlocks";
-import { loadRemote, type RemoteSession } from "@/store/remoteStore";
+import { listRemote, loadRemote, type RemoteSession } from "@/store/remoteStore";
 import { saveLocal, titleFromBody, type EditorPage, type PageNode } from "@/store/localStore";
 import { sameDocument } from "@/lib/document/merge";
 import { bindPageConflict } from "./page-actions/conflict";
@@ -229,36 +229,48 @@ export function usePageActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedDrop, editorReady, page?.id]);
 
-  /** 团队文章：没有未保存的改动、也没在编辑器里输入时，切回窗口或定时拉一次远端，有新版本就换进来 */
+  /** 没有未保存的改动时，切回窗口或定时拉一次远端和侧栏，避免旧页签盖掉别处新建的子页面 */
   useEffect(() => {
     const id = page?.id;
-    if (!session || !id || !page?.teamId) {
+    if (!session || !id) {
       return;
     }
     let busy = false;
-    const pull = async () => {
+    const pull = async (force = false) => {
       const base = baseRef.current;
-      if (busy || document.hidden || conflictRef.current || draftDirtyRef.current || base?.id !== id) {
-        return;
-      }
-      if (!readOnlyRef.current && document.activeElement?.closest(".notion-editor")) {
+      if (busy || document.hidden || conflictRef.current) {
         return;
       }
       busy = true;
-      const latest = await loadRemote(session, id).catch(() => null);
-      busy = false;
-      if (!latest || host.stale(session) || draftDirtyRef.current || pageRef.current?.id !== id || baseRef.current !== base) {
-        return;
+      try {
+        const list = await listRemote(session).catch(() => null);
+        if (list && !host.stale(session)) {
+          setNodes(list);
+        }
+        if (draftDirtyRef.current || base?.id !== id) {
+          return;
+        }
+        if (!force && !readOnlyRef.current && document.activeElement?.closest(".notion-editor")) {
+          return;
+        }
+        const latest = await loadRemote(session, id).catch(() => null);
+        if (!latest || host.stale(session) || draftDirtyRef.current || pageRef.current?.id !== id || baseRef.current !== base) {
+          return;
+        }
+        if (latest.updatedAt === base.updatedAt) {
+          return;
+        }
+        if (sameDocument(latest.body, base.body)) {
+          baseRef.current = { ...base, updatedAt: latest.updatedAt };
+          return;
+        }
+        host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+        await host.rememberClean(session, latest).catch(() => undefined);
+        host.showRemote(latest, false);
+        setHint(t(latest.teamId ? "collab.pulled" : "collab.mergedOwn"));
+      } finally {
+        busy = false;
       }
-      if (latest.updatedAt === base.updatedAt) {
-        return;
-      }
-      if (sameDocument(latest.body, base.body)) {
-        baseRef.current = { ...base, updatedAt: latest.updatedAt };
-        return;
-      }
-      host.showRemote(latest, false);
-      setHint(t("collab.pulled"));
     };
     let queued = false;
     const onVisible = () => {
@@ -269,7 +281,7 @@ export function usePageActions({
       queueMicrotask(() => {
         queued = false;
         if (!document.hidden) {
-          void pull();
+          void pull(true);
         }
       });
     };
@@ -281,9 +293,9 @@ export function usePageActions({
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-    // 只跟着打开的团队文章走，其余都从 ref 取
+    // 只跟着打开的文章走，其余都从 ref 取
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, page?.id, page?.teamId]);
+  }, [session, page?.id]);
 
   return {
     openPageRef,
