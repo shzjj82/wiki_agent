@@ -44,7 +44,7 @@ export type BlockEditorVariant = "page" | "embed";
 type Props = {
   doc: EditorJsDocument;
   pageId?: string;
-  onChange: (document: EditorJsDocument) => void;
+  onChange: (document: EditorJsDocument, pageId?: string) => void;
   onOpenPage?: (pageId: string) => void;
   onCreateChild?: () => Promise<PageLinkData>;
   resolvePageTitle?: (pageId: string) => string | undefined;
@@ -447,7 +447,7 @@ export function BlockEditor({
       if (didFullRender && holder) {
         normalizeColorMarks(holder);
       }
-      onChangeRef.current(body);
+      onChangeRef.current(body, pageIdRef.current);
       blockCountRef.current = body.blocks.length;
       // update/replace 后要等一帧 DOM 挂稳，再按记录的偏移写选区
       requestAnimationFrame(() => {

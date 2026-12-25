@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { hideWindowsConsole } from "./hide-windows-console.mjs";
 
 /**
  * Windows 便携版压缩包：exe + node.exe + 本地服务脚本 + 前端产物，解压即用。
@@ -56,6 +57,8 @@ fs.mkdirSync(runtime, { recursive: true });
 fs.copyFileSync(nodeSrc, path.join(runtime, "wiki-agent-service.exe"));
 // 保留 node.exe 别名：部分杀软对「改名后的 node」更敏感
 fs.copyFileSync(nodeSrc, path.join(runtime, "node.exe"));
+hideWindowsConsole(path.join(runtime, "wiki-agent-service.exe"));
+hideWindowsConsole(path.join(runtime, "node.exe"));
 fs.copyFileSync(serverSrc, path.join(runtime, "desktop-server.mjs"));
 fs.cpSync(distSrc, path.join(runtime, "dist"), { recursive: true });
 

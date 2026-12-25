@@ -197,13 +197,15 @@ function WorkspaceShell() {
     (id: string) => {
       const commands = commandsRef.current;
       if (commands) {
+        setSelectedPageId(id);
         void commands.openPage(id);
         return;
       }
+      setSelectedPageId(id);
       setSidebarOpen(false);
       navigate(appPagePath(id));
     },
-    [navigate],
+    [navigate, setSelectedPageId],
   );
   const onSidebarCreateChild = useCallback((parentId: string) => void commandsRef.current?.createPage(parentId), []);
   const onSidebarCreateInSection = useCallback((teamId: string | null) => void commandsRef.current?.createPage(null, teamId), []);

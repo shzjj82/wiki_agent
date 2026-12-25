@@ -19,9 +19,11 @@ import { draftUser, readDraft } from "@/store/draftStore";
 import { mergeDocuments } from "@/lib/document/merge";
 import { isMissingPageError, isRetryableSaveError, planDraftSync } from "@/lib/document/syncDraft";
 import type { PageActionHost } from "./types";
+import { isCurrentOpen } from "@/lib/document/editorChange";
 
 export function bindPageOpen(host: PageActionHost) {
   host.openPage = async (id, history = "push", options) => {
+    const ticket = ++host.openSeqRef.current;
     rememberPageVisit(id);
     host.setSidebarOpen(false);
     if (history !== "none") {
@@ -31,6 +33,9 @@ export function bindPageOpen(host: PageActionHost) {
     host.setReveal(null);
     if (host.pageRef.current?.id !== id) {
       await host.flushEditing();
+    }
+    if (!isCurrentOpen(ticket, host.openSeqRef.current)) {
+      return;
     }
     if (!host.session) {
       const loaded = loadLocal(id);
@@ -44,6 +49,9 @@ export function bindPageOpen(host: PageActionHost) {
     }
     const user = draftUser(host.session);
     const draft = await readDraft(user, id).catch(() => null);
+    if (!isCurrentOpen(ticket, host.openSeqRef.current)) {
+      return;
+    }
     const cachedList = !options?.freshList && host.nodes.some((node) => node.id === id);
     let list: Awaited<ReturnType<typeof listRemote>>;
     let loaded: EditorPage;
@@ -52,7 +60,7 @@ export function bindPageOpen(host: PageActionHost) {
         list = host.nodes;
       } else {
         list = await listRemote(host.session);
-        if (host.stale(host.session)) {
+        if (host.stale(host.session) || !isCurrentOpen(ticket, host.openSeqRef.current)) {
           return;
         }
         if (!list.some((node) => node.id === id)) {
@@ -67,7 +75,7 @@ export function bindPageOpen(host: PageActionHost) {
           throw err;
         }
         list = await listRemote(host.session);
-        if (host.stale(host.session)) {
+        if (host.stale(host.session) || !isCurrentOpen(ticket, host.openSeqRef.current)) {
           return;
         }
         if (!list.some((node) => node.id === id)) {
@@ -77,6 +85,9 @@ export function bindPageOpen(host: PageActionHost) {
         loaded = await loadRemote(host.session, id);
       }
     } catch (err) {
+      if (!isCurrentOpen(ticket, host.openSeqRef.current)) {
+        return;
+      }
       if (draft && isRetryableSaveError(err)) {
         host.showStoredDraft(draft);
         if (draft.dirty) {
@@ -87,7 +98,7 @@ export function bindPageOpen(host: PageActionHost) {
       host.setError(err instanceof Error ? err.message : host.t("app.failedToLoadRemotePages"));
       return;
     }
-    if (host.stale(host.session)) {
+    if (host.stale(host.session) || !isCurrentOpen(ticket, host.openSeqRef.current)) {
       return;
     }
     if (draft && (draft.dirty || draft.baseUpdatedAt > loaded.updatedAt)) {
@@ -226,6 +237,7 @@ export function bindPageOpen(host: PageActionHost) {
   host.createPage = async (parentId, teamId) => {
     host.setError("");
     try {
+      await host.flushEditing();
       const inherited = parentId ? (host.nodes.find((node) => node.id === parentId)?.teamId ?? null) : null;
       const preferredTeam = teamId !== undefined ? teamId : host.activeTeamId;
       const writingTeam =

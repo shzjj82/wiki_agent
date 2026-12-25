@@ -10,6 +10,7 @@ import { useVisualViewport } from "@/hooks/useKeyboardInset";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { ShareAccess } from "@/views/shared/ShareAccess";
 import { viewShare, type SharedPageNode, type SharedPageView } from "@/store/shareStore";
+import { hideBootSplash } from "@/lib/bootSplash";
 
 const iconProps = { size: 16 };
 
@@ -46,6 +47,10 @@ export function SharedView() {
   const [page, setPage] = useState<SharedPageView | null>(null);
   const [missing, setMissing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    hideBootSplash();
+  }, []);
 
   useEffect(() => {
     let gone = false;

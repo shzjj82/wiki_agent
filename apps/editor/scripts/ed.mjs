@@ -348,7 +348,7 @@ function cmdRelease(ver, flags) {
   run("git", ["push", ...(flags.force ? ["--force"] : []), "origin", tag]);
 
   ok(`已触发打包：https://github.com/${CONFIG.repo}/actions/workflows/desktop-release.yml`);
-  info(`等 CI 跑完（约 8~15 分钟）后执行 ${bold("pnpm ed ship")} 同步产物并部署`);
+  info(`CI 会打安装包、传到 OSS，并部署网页。本机仍可用 ${bold("pnpm ed ship")} / ${bold("pnpm ed deploy")}`);
   if (hasGithubCli()) info(`盯进度：${dim(`gh run watch --workflow=desktop-release.yml`)}`);
 }
 
@@ -858,8 +858,8 @@ ${bold("环境变量")}
   ${dim("本地从仓库根 .env 读取；CI 里用 Secrets 注入，进程环境优先")}
 
 ${bold("典型流程")}
-  pnpm ed release 0.0.3     ${dim("# 改版本号并推 tag，CI 开始构建并上传 OSS")}
-  pnpm ed ship              ${dim("# 等 CI 完成后：传 OSS + 部署 web + 校验")}
+  pnpm ed release 0.0.3     ${dim("# 改版本号并推 tag；CI 构建、上传 OSS、部署网页")}
+  pnpm ed ship              ${dim("# 本机收尾：传 OSS + 部署 web + 校验（CI 失败或未配密钥时用）")}
 `);
 }
 

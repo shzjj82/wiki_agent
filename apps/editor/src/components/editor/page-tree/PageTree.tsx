@@ -410,7 +410,7 @@ function PageTreeInner({
             <button
               type="button"
               draggable
-              title={t("pageTree.dragToMove")}
+              title={pageTitle(node.title)}
               className={
                 selected
                   ? "flex h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md bg-sidebar-accent px-2 text-left text-sm font-medium active:cursor-grabbing"

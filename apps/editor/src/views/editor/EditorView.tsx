@@ -30,6 +30,7 @@ import { correctedAppPath, readAppLocation } from "@/lib/route";
 import { usePageCatalog } from "@/hooks/usePageCatalog";
 import { usePageActions } from "@/hooks/usePageActions";
 import { usePageCommands, useWorkspace } from "@/layouts/workspace/context";
+import { hideBootSplash, showBootSplash } from "@/lib/bootSplash";
 
 function importKind(file: File | undefined): "word" | "excel" | "video" {
   const kind = file ? fileKind(file.name) : null;
@@ -46,6 +47,7 @@ export function EditorView() {
     nodes,
     setNodes,
     setPagesReady,
+    pagesReady,
     teams,
     teamsReady,
     activeTeamId,
@@ -84,6 +86,7 @@ export function EditorView() {
     selection?: string;
   } | null>(null);
   const [editorReady, setEditorReady] = useState(false);
+  const bootCoverRef = useRef(true);
   const editorRef = useRef<EditorJS | null>(null);
   const nodesRef = useRef<PageNode[]>([]);
   nodesRef.current = nodes;
@@ -318,6 +321,8 @@ export function EditorView() {
     setEmptyTeamId(null);
     setWikiOpen(false);
     setWorkOpen(false);
+    bootCoverRef.current = true;
+    setEditorReady(false);
     if (!session) {
       ensureLocalPages();
       refreshLocal(readAppLocation().pageId);
@@ -357,6 +362,32 @@ export function EditorView() {
       alive = false;
     };
   }, [session, refreshLocal, refreshRemote, setPagesReady]);
+
+  /** 登录态要等目录、正文和编辑器都就绪，再拿掉整屏启动遮罩。 */
+  useEffect(() => {
+    if (!bootCoverRef.current) {
+      return;
+    }
+    if (!session) {
+      if (booted) {
+        hideBootSplash();
+        bootCoverRef.current = false;
+      } else {
+        showBootSplash();
+      }
+      return;
+    }
+    if (!booted || !pagesReady) {
+      showBootSplash();
+      return;
+    }
+    if (page && !editorReady && !emptyTeamId) {
+      showBootSplash();
+      return;
+    }
+    hideBootSplash();
+    bootCoverRef.current = false;
+  }, [session, booted, pagesReady, page, editorReady, emptyTeamId]);
 
   /** 文档列表落定后，地址还停在不存在的页面上，就改成实际打开的那一篇。 */
   useEffect(() => {

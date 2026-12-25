@@ -97,7 +97,8 @@ export type PageActionHost = {
   appendChildLink: (parentId: string, link: PageLinkData) => Promise<void>;
   createPage: (parentId: string | null, teamId?: string | null) => Promise<void>;
   writeTodoPage: (todo: NotifyTodo) => Promise<void>;
-  onEdit: (body: EditorJsDocument) => void;
+  onEdit: (body: EditorJsDocument, pageId?: string) => void;
+  openSeqRef: MutableRefObject<number>;
   readImport: (file: File) => Promise<void>;
   closeImport: () => void;
   uploadFile: (file: File) => Promise<AttachmentData>;

@@ -126,7 +126,7 @@ type Props = {
   nodes: PageNode[];
   editorEpoch: number;
   language: string;
-  onEdit: (body: EditorJsDocument) => void;
+  onEdit: (body: EditorJsDocument, pageId?: string) => void;
   onOpenPage: (id: string) => void;
   onCreateChild: () => Promise<PageLinkData>;
   resolvePageTitle: (pageId: string) => string | undefined;

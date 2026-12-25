@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { LanguageSwitch } from "@/components/settings/language";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { setAppLocale } from "@/i18n";
 import { appHomePath, joinCodeFromPath, safeRedirect } from "@/lib/route";
 import { loadSession, loginRemote, registerRemote } from "@/store/remoteStore";
+import { hideBootSplash, showBootSplash } from "@/lib/bootSplash";
 
 /** `/login?redirect=…`：登录或注册成功后回到原来的地址。 */
 export function LoginView() {
@@ -23,6 +24,12 @@ export function LoginView() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!loadSession()) {
+      hideBootSplash();
+    }
+  }, []);
 
   if (loadSession()) {
     return <Navigate to={redirect} replace />;
@@ -46,6 +53,7 @@ export function LoginView() {
       } else {
         await loginRemote(user, password);
       }
+      showBootSplash();
       navigate(redirect, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : joining ? t("common.signUpFailed") : t("common.loginFailed"));

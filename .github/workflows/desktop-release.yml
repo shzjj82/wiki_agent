@@ -1,6 +1,7 @@
 name: desktop-release
 
-# 打包不依赖本机硬件：打 tag 就出 macOS / Windows 安装包，并上传到 GitHub Release。
+# 打包不依赖本机硬件：打 tag 就出 macOS / Windows 安装包，上传 GitHub Release 与 OSS，
+# 再把网页部署到服务器。本机仍可用 pnpm ed deploy / pnpm ed ship。
 # 版本号来自 tag（v0.0.2 -> 0.0.2），写入 package.json 与 tauri.conf.json，
 # 产物名、下载页展示的版本号都由它推导，不需要再手工改 HTML。
 on:
@@ -15,6 +16,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: wiki-agent-release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -272,3 +277,99 @@ jobs:
         run: |
           V="${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}"
           node apps/editor/scripts/ed.mjs oss upload "${V#v}" artifacts
+
+  deploy:
+    name: 部署网页到服务器
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # secrets 不能写在 if 里，先转成输出再决定要不要部署
+      - name: 判断是否配置了部署密钥
+        id: ssh
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -n "$DEPLOY_SSH_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "未配置 GitHub secret DEPLOY_SSH_KEY，跳过服务器部署。本机仍可用 pnpm ed deploy。"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.ssh.outputs.enabled == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.ssh.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 解析版本号
+        if: steps.ssh.outputs.enabled == 'true'
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ inputs.version }}"
+          else
+            V="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: 写入版本号
+        if: steps.ssh.outputs.enabled == 'true'
+        shell: bash
+        working-directory: apps/editor
+        run: node scripts/set-version.mjs "${{ steps.ver.outputs.version }}"
+
+      - name: 安装依赖
+        if: steps.ssh.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建网页产物
+        if: steps.ssh.outputs.enabled == 'true'
+        env:
+          DESKTOP_GATEWAY_BASE: https://api.championsea.online
+          VITE_EDITOR_PUBLIC_ORIGIN: https://wiki.championsea.online
+        run: pnpm pack:web
+
+      - name: 上传并重启线上服务
+        if: steps.ssh.outputs.enabled == 'true'
+        env:
+          DEPLOY_SSH_HOST: ${{ vars.DEPLOY_SSH_HOST || '106.15.235.175' }}
+          DEPLOY_SSH_USER: ${{ vars.DEPLOY_SSH_USER || 'root' }}
+          DEPLOY_SSH_PORT: ${{ vars.DEPLOY_SSH_PORT || '1022' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          EDITOR_REMOTE_DIR: ${{ vars.EDITOR_REMOTE_DIR || '/opt/apps/editor' }}
+          EDITOR_REMOTE_PORT: ${{ vars.EDITOR_REMOTE_PORT || '8082' }}
+          DESKTOP_GATEWAY_BASE: https://api.championsea.online
+          VITE_EDITOR_PUBLIC_ORIGIN: https://wiki.championsea.online
+          EDITOR_DOWNLOAD_BASE: ${{ vars.OSS_PUBLIC_BASE && format('{0}/{1}', vars.OSS_PUBLIC_BASE, vars.OSS_DOWNLOAD_PREFIX || 'wiki-agent') || 'https://championsea.oss-cn-shanghai.aliyuncs.com/wiki-agent' }}
+        run: bash scripts/deploy-editor.sh --skip-build
+
+      - name: 校验线上版本
+        if: steps.ssh.outputs.enabled == 'true'
+        env:
+          DEPLOY_SSH_HOST: ${{ vars.DEPLOY_SSH_HOST || '106.15.235.175' }}
+          EDITOR_REMOTE_PORT: ${{ vars.EDITOR_REMOTE_PORT || '8082' }}
+        run: |
+          HOST="${DEPLOY_SSH_HOST}"
+          PORT="${EDITOR_REMOTE_PORT}"
+          EXPECT="${{ steps.ver.outputs.version }}"
+          for i in $(seq 1 20); do
+            CODE="$(curl -s -o /tmp/version.json -w '%{http_code}' -m 8 "http://${HOST}:${PORT}/version.json" || true)"
+            if [ "$CODE" = "200" ]; then
+              LIVE="$(node -e "const j=require('/tmp/version.json'); process.stdout.write(String(j.version||''))")"
+              echo "线上 /version.json → ${LIVE}"
+              if [ "$LIVE" = "$EXPECT" ]; then
+                echo "网页已部署：http://${HOST}:${PORT}/"
+                exit 0
+              fi
+            fi
+            sleep 3
+          done
+          echo "线上版本未变成 ${EXPECT}（最后 HTTP ${CODE:-无响应}）"
+          exit 1

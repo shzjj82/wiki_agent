@@ -2,6 +2,7 @@ import type EditorJS from "@editorjs/editorjs";
 import type { EditorJsBlock, EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { normalizeCodeLanguage } from "./codeLint";
+import { insertManyChunked } from "./insertChunks";
 
 /** 编辑器正在拆掉（退出登录、换页）时，块工具的 save 会变成 undefined。 */
 export async function trySaveEditor(editor: EditorJS | null): Promise<EditorJsDocument | null> {
@@ -147,10 +148,8 @@ export async function insertEditorBlocksAt(
   const startIndex = Math.max(0, Math.min(index, total));
   const blockIds: string[] = [];
 
+  await insertManyChunked(editor, usable, startIndex);
   for (let i = 0; i < usable.length; i++) {
-    const block = usable[i]!;
-    // 不聚焦末块，避免 Editor.js 再补一个空白输入段
-    editor.blocks.insert(block.type, block.data ?? {}, undefined, startIndex + i, false);
     const id = editor.blocks.getBlockByIndex(startIndex + i)?.id;
     if (id) {
       blockIds.push(id);

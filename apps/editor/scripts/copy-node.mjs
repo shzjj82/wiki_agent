@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { hideWindowsConsole } from "./hide-windows-console.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const destDir = path.join(root, "src-tauri/resources");
@@ -94,6 +95,7 @@ if (target === "darwin") {
     }
     execFileSync("curl", args, { stdio: "inherit" });
   }
+  hideWindowsConsole(dest);
 } else {
   console.error(`不支持的打包目标: ${target}`);
   process.exit(1);

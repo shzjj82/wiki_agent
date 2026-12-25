@@ -1,3 +1,4 @@
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -396,6 +397,11 @@ fn detect_ui_zh() -> bool {
 
 /// 操作系统界面语言，例如 zh-Hant-TW、ja-JP。网页里的浏览器语言不走这里。
 pub fn system_language_tag() -> String {
+    static CACHE: OnceLock<String> = OnceLock::new();
+    CACHE.get_or_init(detect_system_language_tag).clone()
+}
+
+fn detect_system_language_tag() -> String {
     #[cfg(target_os = "macos")]
     if let Some(lang) = apple_language() {
         return lang;
@@ -424,15 +430,21 @@ fn apple_language() -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn windows_locale_name() -> Option<String> {
-    let output = Command::new("reg")
-        .args(["query", r"HKCU\Control Panel\International", "/v", "LocaleName"])
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    text.split_whitespace()
-        .rev()
-        .find(|token| token.contains('-') || token.contains('_'))
-        .map(|token| token.to_string())
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+    }
+    let mut buf = [0u16; 85];
+    let written = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+    if written <= 1 {
+        return None;
+    }
+    let tag = String::from_utf16_lossy(&buf[..(written as usize - 1)]);
+    if tag.is_empty() {
+        None
+    } else {
+        Some(tag)
+    }
 }
 
 #[cfg(test)]

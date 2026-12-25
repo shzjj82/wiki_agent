@@ -561,9 +561,12 @@ export function bindPageSave(host: PageActionHost) {
     await host.refreshSidebar(active);
   };
 
-  host.onEdit = (body) => {
+  host.onEdit = (body, pageId) => {
     const current = host.pageRef.current;
     if (!current || host.readOnlyRef.current) {
+      return;
+    }
+    if (pageId && pageId !== current.id) {
       return;
     }
     if (host.sameAsOpened(body)) {

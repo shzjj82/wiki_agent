@@ -15,6 +15,7 @@ import { bindSettingsDragGuard, bindSlashMenu } from "./toolbar/toolbarSlash";
 import { bindInlineToolbarLayout } from "./toolbar/toolbarConvert";
 import { revealText } from "./revealText";
 import { bindPaste, type PastePlace } from "./paste/paste";
+import { BULK_FLUSH_EVENT, isBulkInserting } from "@/lib/document/insertChunks";
 import { classifyLink, openLink } from "@/lib/openLink";
 import type { useDocHistory } from "./history/useDocHistory";
 
@@ -35,7 +36,7 @@ export type EditorHost = EditorToolHost & {
   dirtyIdsRef: MutableRefObject<Set<string>>;
   changeTimerRef: MutableRefObject<number>;
   applyingRef: MutableRefObject<boolean>;
-  onChangeRef: MutableRefObject<(document: EditorJsDocument) => void>;
+  onChangeRef: MutableRefObject<(document: EditorJsDocument, pageId?: string) => void>;
   caretBeforeEditRef: MutableRefObject<HistoryCaret | null>;
   setRemovedToast: Dispatch<SetStateAction<{ count: number } | null>>;
   toastTimerRef: MutableRefObject<number>;
@@ -65,6 +66,66 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
   let alive = true;
   let saveSeq = 0;
   let saveChain = Promise.resolve();
+  let pendingStructural = false;
+  const instancePageId = host.pageIdRef.current;
+  let editorApi: { saver?: { save?: () => Promise<unknown> }; blocks: EditorJS["blocks"] } | null = null;
+  const flushChange = () => {
+    if (!alive) {
+      return;
+    }
+    const api = editorApi;
+    window.clearTimeout(host.changeTimerRef.current);
+    host.changeTimerRef.current = 0;
+    normalizeColorMarks(holder);
+    const save =
+      typeof api?.saver?.save === "function"
+        ? () => api.saver!.save!()
+        : typeof editor.save === "function"
+          ? () => editor.save()
+          : null;
+    if (!save) {
+      return;
+    }
+    const dirtyIds = host.dirtyIdsRef.current;
+    host.dirtyIdsRef.current = new Set();
+    const seq = ++saveSeq;
+    const applying = host.applyingRef.current;
+    const structural = pendingStructural;
+    pendingStructural = false;
+    const pageId = instancePageId;
+    saveChain = saveChain
+      .then(() => save())
+      .then((raw) => {
+        if (seq !== saveSeq) {
+          return;
+        }
+        const saved = raw as EditorJsDocument;
+        host.onChangeRef.current(saved, pageId);
+        // 撤销 / 重做是我们自己写回去的，不能又记一笔
+        if (!applying) {
+          host.history.commit(
+            saved,
+            snapshotHistoryCaret((api ?? editor) as EditorJS, host.holderRef.current),
+            host.caretBeforeEditRef.current,
+            // 结构变了时全量重算指纹，避免漏块
+            structural ? null : dirtyIds,
+          );
+          host.caretBeforeEditRef.current = null;
+          const before = host.blockCountRef.current;
+          const after = saved.blocks.length;
+          host.blockCountRef.current = after;
+          // 块变少了就是删除：弹一条「撤销」，底栏收起来也还能救回来
+          if (after < before) {
+            host.setRemovedToast({ count: before - after });
+            window.clearTimeout(host.toastTimerRef.current);
+            host.toastTimerRef.current = window.setTimeout(() => host.setRemovedToast(null), 6000);
+          }
+        } else {
+          host.blockCountRef.current = saved.blocks.length;
+        }
+      })
+      .catch(() => undefined);
+  };
   const editor = new EditorJS({
     holder,
     data: host.initialRef.current,
@@ -110,65 +171,30 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
       if (!alive) {
         return;
       }
+      editorApi = api;
       const count = api.blocks.getBlocksCount();
       const structural = count !== host.blockCountRef.current;
+      if (structural) {
+        pendingStructural = true;
+      }
       // Editor.js 会告诉哪些块变了：指纹只重算这些，避免每次 stringify 全文
       for (const id of collectDirtyBlockIds(event)) {
         host.dirtyIdsRef.current.add(id);
       }
-      const flush = () => {
-        window.clearTimeout(host.changeTimerRef.current);
-        host.changeTimerRef.current = 0;
-        normalizeColorMarks(holder);
-        if (typeof api.saver?.save !== "function") {
-          return;
-        }
-        const dirtyIds = host.dirtyIdsRef.current;
-        host.dirtyIdsRef.current = new Set();
-        const seq = ++saveSeq;
-        const applying = host.applyingRef.current;
-        saveChain = saveChain
-          .then(() => api.saver.save())
-          .then((raw) => {
-            if (seq !== saveSeq) {
-              return;
-            }
-            const saved = raw as EditorJsDocument;
-            host.onChangeRef.current(saved);
-            // 撤销 / 重做是我们自己写回去的，不能又记一笔
-            if (!applying) {
-              host.history.commit(
-                saved,
-                snapshotHistoryCaret(editor, host.holderRef.current),
-                host.caretBeforeEditRef.current,
-                // 结构变了时全量重算指纹，避免漏块
-                structural ? null : dirtyIds,
-              );
-              host.caretBeforeEditRef.current = null;
-              const before = host.blockCountRef.current;
-              const after = saved.blocks.length;
-              host.blockCountRef.current = after;
-              // 块变少了就是删除：弹一条「撤销」，底栏收起来也还能救回来
-              if (after < before) {
-                host.setRemovedToast({ count: before - after });
-                window.clearTimeout(host.toastTimerRef.current);
-                host.toastTimerRef.current = window.setTimeout(() => host.setRemovedToast(null), 6000);
-              }
-            } else {
-              host.blockCountRef.current = saved.blocks.length;
-            }
-          })
-          .catch(() => undefined);
-      };
+      // 超长粘贴分片插入期间先不整页 save，插完再 flush 一次
+      if (isBulkInserting(holder)) {
+        return;
+      }
       // 结构变化或撤销回放：立刻落盘；纯打字节流，少做昂贵的整篇 save
       if (structural || host.applyingRef.current) {
-        flush();
+        flushChange();
         return;
       }
       window.clearTimeout(host.changeTimerRef.current);
-      host.changeTimerRef.current = window.setTimeout(flush, CHANGE_SAVE_MS);
+      host.changeTimerRef.current = window.setTimeout(flushChange, CHANGE_SAVE_MS);
     },
   });
+  holder.addEventListener(BULK_FLUSH_EVENT, flushChange);
 
   const unbindGuards = bindEditingGuards(holder, editor);
   const rememberCaretBeforeEdit = () => {
@@ -267,12 +293,13 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
   return () => {
     window.clearTimeout(host.changeTimerRef.current);
     host.changeTimerRef.current = 0;
+    holder.removeEventListener(BULK_FLUSH_EVENT, flushChange);
     if (typeof editor.save === "function") {
       void editor.save().then((raw) => {
         if (!raw || !Array.isArray(raw.blocks)) {
           return;
         }
-        host.onChangeRef.current(raw as EditorJsDocument);
+        host.onChangeRef.current(raw as EditorJsDocument, instancePageId);
       }).catch(() => undefined);
     }
     alive = false;

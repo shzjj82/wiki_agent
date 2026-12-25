@@ -131,7 +131,7 @@ export function useImagePaste({ t, editorInstanceRef, onUploadRef, onUploadError
         URL.revokeObjectURL(ask.previewUrl);
         return;
       }
-      insertPastedText(editor, text, ask.place, format);
+      await insertPastedText(editor, text, ask.place, format);
       URL.revokeObjectURL(ask.previewUrl);
       imagePasteRef.current = null;
       setImagePaste(null);

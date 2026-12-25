@@ -70,6 +70,7 @@ export function usePageActions({
   const giveUpRef = useRef(new Set<string>());
   /** 当前这个编辑器实例是为哪一篇建的。换页后、新编辑器就绪前，不能拿旧实例里的正文来合并。 */
   const editorPageRef = useRef<string | null>(null);
+  const openSeqRef = useRef(0);
   const [conflict, setConflict] = useState<SaveConflict | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshingRef = useRef(false);
@@ -121,6 +122,7 @@ export function usePageActions({
     saveChain,
     giveUpRef,
     editorPageRef,
+    openSeqRef,
     refreshingRef,
     conflictRef,
     openPageRef,

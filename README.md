@@ -54,11 +54,55 @@ pnpm dev:editor
 发版：
 
 ```bash
-pnpm ed release x.y.z   # 改版本号、打 tag、推送，触发桌面安装包打包
-pnpm ed ship            # 安装包传到 OSS，并部署网页
+pnpm ed release x.y.z   # 改版本号、打 tag、推送。CI 打包安装包、上传 OSS、部署网页
+pnpm ed ship            # 本机收尾：安装包传到 OSS，并部署网页
+pnpm ed deploy          # 只部署网页
 ```
 
+打了 tag 之后，GitHub Actions 会在安装包上传 OSS 之后自动部署网页。本机的 `pnpm ed ship` / `pnpm ed deploy` 仍然可用。GitHub 上要填的 Secrets 和 Variables 见下一节。
+
 `pnpm ed` 还可以查看状态、只部署网页、列出 OSS 上的版本。业务接口在 NestJS 的 wiki 服务，编辑器只请求 `/wiki/*`。
+
+### GitHub Actions 配置
+
+打开仓库 **Settings → Secrets and variables → Actions**。
+
+**Secrets**（加密，填完不可再查看明文）：
+
+| 名称 | 填什么 |
+|------|--------|
+| `DEPLOY_SSH_KEY` | 用来登录部署机的 SSH **私钥全文**，含 `-----BEGIN ...-----` 和 `-----END ...-----`。建议单独生成一把，不要用自己日常那把。未配置时 CI 仍会打包和上传 OSS，但不会部署网页。 |
+| `OSS_ACCESS_KEY_ID` | 阿里云 AccessKey ID，给安装包上传 OSS |
+| `OSS_ACCESS_KEY_SECRET` | 阿里云 AccessKey Secret |
+| `TAURI_SIGNING_PRIVATE_KEY` | 应用内更新私钥全文，对应本机 `apps/editor/src-tauri/.updater/wiki-agent.key` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 更新私钥密码；生成时没设密码就留空、不要创建这条 |
+| `APPLE_SIGNING_IDENTITY` 等 | 可选。macOS 签名公证用，不配就临时签名 |
+
+生成部署密钥并写到服务器（本机执行一次）：
+
+```bash
+ssh-keygen -t ed25519 -C "github-actions-wiki-agent" -f ~/.ssh/wiki-agent-deploy -N ""
+# 把公钥追加到服务器；端口、主机按实际改
+ssh -p 1022 root@106.15.235.175 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys' < ~/.ssh/wiki-agent-deploy.pub
+```
+
+然后把 `~/.ssh/wiki-agent-deploy` 的全文贴进 Secret `DEPLOY_SSH_KEY`。
+
+**Variables**（明文，可不填，不填就用括号里的默认值）：
+
+| 名称 | 默认值 |
+|------|--------|
+| `DEPLOY_SSH_HOST` | `106.15.235.175` |
+| `DEPLOY_SSH_USER` | `root` |
+| `DEPLOY_SSH_PORT` | `1022` |
+| `EDITOR_REMOTE_DIR` | `/opt/apps/editor` |
+| `EDITOR_REMOTE_PORT` | `8082` |
+| `OSS_REGION` | `oss-cn-shanghai` |
+| `OSS_BUCKET` | `championsea` |
+| `OSS_DOWNLOAD_PREFIX` | `wiki-agent` |
+| `OSS_PUBLIC_BASE` | 空则用 `https://championsea.oss-cn-shanghai.aliyuncs.com` |
+
+服务器安全组 / 防火墙需要允许 GitHub Actions 访问 SSH 端口（当前是 `1022`）。部署机上要已有 `node`、`pm2`。
 
 ---
 

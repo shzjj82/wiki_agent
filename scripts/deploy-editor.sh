@@ -18,7 +18,10 @@ BUNDLE="$EDITOR_DIR/release/wiki-agent-web"
 SSH_HOST="${DEPLOY_SSH_HOST:-106.15.235.175}"
 SSH_USER="${DEPLOY_SSH_USER:-root}"
 SSH_PORT="${DEPLOY_SSH_PORT:-1022}"
-SSH_KEY="${DEPLOY_SSH_KEY:-}"
+# 本机一般是密钥文件路径；CI 把私钥正文放进同一个变量。
+SSH_KEY_RAW="${DEPLOY_SSH_KEY:-}"
+SSH_KEY=""
+SSH_KEY_TMP=""
 
 REMOTE_DIR="${EDITOR_REMOTE_DIR:-/opt/apps/editor}"
 EDITOR_PORT="${EDITOR_LOCAL_PORT:-5174}"
@@ -40,6 +43,26 @@ DOWNLOAD_BASE="${EDITOR_DOWNLOAD_BASE:-https://championsea.oss-cn-shanghai.aliyu
 BUILD=1
 if [[ "${1:-}" == "--skip-build" ]]; then
   BUILD=0
+fi
+
+if [[ -n "$SSH_KEY_RAW" ]]; then
+  if [[ -f "$SSH_KEY_RAW" ]]; then
+    SSH_KEY="$SSH_KEY_RAW"
+  elif [[ "$SSH_KEY_RAW" == *"BEGIN"* ]]; then
+    SSH_KEY_TMP="$(mktemp)"
+    trap '[[ -n "${SSH_KEY_TMP:-}" ]] && rm -f "$SSH_KEY_TMP"' EXIT
+    # GitHub Secret 粘贴时可能把换行收成字面量 \n；已有真实换行就原样写入
+    if [[ "$SSH_KEY_RAW" == *$'\n'* ]]; then
+      printf '%s\n' "$SSH_KEY_RAW" > "$SSH_KEY_TMP"
+    else
+      printf '%b\n' "${SSH_KEY_RAW//\\n/$'\n'}" > "$SSH_KEY_TMP"
+    fi
+    chmod 600 "$SSH_KEY_TMP"
+    SSH_KEY="$SSH_KEY_TMP"
+  else
+    echo "✗ DEPLOY_SSH_KEY 既不是现有文件，也不像私钥正文" >&2
+    exit 1
+  fi
 fi
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10)
@@ -66,7 +89,7 @@ for required in dist/download.html dist/version.json; do
 done
 
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+trap 'rm -rf "$STAGE"; [[ -n "${SSH_KEY_TMP:-}" ]] && rm -f "$SSH_KEY_TMP"' EXIT
 cp -R "$BUNDLE/dist" "$STAGE/dist"
 cp "$BUNDLE/server.mjs" "$STAGE/server.mjs"
 
