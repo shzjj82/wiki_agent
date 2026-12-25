@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     clearScreen: false,
-    plugins: [react(), tailwindcss(), mergePlugin(gatewayBase), workBridgePlugin(), spellDictPlugin()],
+    plugins: [react(), tailwindcss(), bootSplashPlugin(), mergePlugin(gatewayBase), workBridgePlugin(), spellDictPlugin()],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -108,6 +108,20 @@ function vendorChunk(id: string): string | undefined {
     }
   }
   return undefined;
+}
+
+/** 网页启动遮罩和桌面壳启动页共用 boot-splash.html，避免两套「正在启动」。 */
+function bootSplashPlugin(): Plugin {
+  return {
+    name: "wiki-boot-splash",
+    transformIndexHtml(html) {
+      const fragment = fs
+        .readFileSync(path.join(editorRoot, "boot-splash.html"), "utf8")
+        .replaceAll("__BOOT_SPLASH_ICON__", "/logo.png")
+        .replaceAll("__BOOT_SPLASH_HEADING__", "正在启动");
+      return html.replace("<!-- boot-splash -->", `<div id="boot-splash">${fragment}</div>`);
+    },
+  };
 }
 
 function mergePlugin(gatewayBase: string): Plugin {

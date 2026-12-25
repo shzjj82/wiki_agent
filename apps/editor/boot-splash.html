@@ -1,0 +1,16 @@
+<style>
+html.boot-splash-page,body.boot-splash-page{margin:0;height:100%;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body.boot-splash-page,#boot-splash{display:flex;align-items:center;justify-content:center;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+#boot-splash{position:fixed;inset:0;z-index:9999}
+body.boot-splash-page main,#boot-splash main{width:min(360px,calc(100% - 48px));text-align:center}
+body.boot-splash-page img,#boot-splash img{display:block;margin:0 auto;width:64px;height:64px;border-radius:16px}
+body.boot-splash-page h1,#boot-splash h1{margin:20px 0 0;font-size:20px;font-weight:600;letter-spacing:-0.02em}
+body.boot-splash-page #track,#boot-splash #track{margin:28px auto 0;height:6px;width:100%;background:#ececec;border-radius:999px;overflow:hidden}
+body.boot-splash-page #bar,#boot-splash #bar{height:100%;width:34%;background:#191919;border-radius:999px;animation:boot-splash-slide 1.15s ease-in-out infinite}
+@keyframes boot-splash-slide{0%{transform:translateX(-130%)}100%{transform:translateX(340%)}}
+</style>
+<main>
+<img alt="" src="__BOOT_SPLASH_ICON__" width="64" height="64">
+<h1 id="boot-splash-heading">__BOOT_SPLASH_HEADING__</h1>
+<div id="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
+</main>

@@ -104,10 +104,16 @@
     </script>
   </head>
   <body>
-    <div id="boot-splash" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
-      正在启动
-    </div>
+    <!-- boot-splash -->
     <div id="root"></div>
+    <script>
+      (function () {
+        var heading = document.getElementById("boot-splash-heading");
+        if (!heading) return;
+        var zh = String(navigator.language || "").toLowerCase().indexOf("zh") === 0;
+        heading.textContent = zh ? "正在启动" : "Starting";
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

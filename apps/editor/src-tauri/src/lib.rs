@@ -975,21 +975,11 @@ fn splash_page_url() -> Result<tauri::Url, String> {
         .to_lowercase()
         .starts_with("zh");
     let heading = if zh { "正在启动" } else { "Starting" };
+    let fragment = include_str!("../../boot-splash.html")
+        .replace("__BOOT_SPLASH_ICON__", &format!("data:image/png;base64,{icon}"))
+        .replace("__BOOT_SPLASH_HEADING__", heading);
     let html = format!(
-        r#"<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-html,body{{margin:0;height:100%;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}}
-body{{display:flex;align-items:center;justify-content:center}}
-main{{width:min(360px,calc(100% - 48px));text-align:center}}
-img{{width:64px;height:64px;border-radius:16px}}
-h1{{margin:20px 0 0;font-size:20px;font-weight:600;letter-spacing:-0.02em}}
-#track{{margin:28px auto 0;height:6px;width:100%;background:#ececec;border-radius:999px;overflow:hidden}}
-#bar{{height:100%;width:34%;background:#191919;border-radius:999px;animation:slide 1.15s ease-in-out infinite}}
-@keyframes slide{{0%{{transform:translateX(-130%)}}100%{{transform:translateX(340%)}}}}
-</style></head><body><main>
-<img alt="" src="data:image/png;base64,{icon}" width="64" height="64">
-<h1>{heading}</h1>
-<div id="track" role="progressbar"><div id="bar"></div></div>
-</main></body></html>"#
+        "<!DOCTYPE html><html class=\"boot-splash-page\"><head><meta charset=\"utf-8\"></head><body class=\"boot-splash-page\">{fragment}</body></html>"
     );
     let url = format!("data:text/html;base64,{}", STANDARD.encode(html.as_bytes()));
     url.parse::<tauri::Url>().map_err(|err| err.to_string())
