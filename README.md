@@ -63,6 +63,20 @@ pnpm ed deploy          # 只部署网页
 
 `pnpm ed` 还可以查看状态、只部署网页、列出 OSS 上的版本。业务接口在 NestJS 的 wiki 服务，编辑器只请求 `/wiki/*`。
 
+命令行写作（类似 Cursor CLI，登录态写在本机 `~/.wiki-agent/session.json`，不占用浏览器缓存）。命令名是 `wiki-agent`，装一次之后就可以直接用：
+
+```bash
+./apps/editor/scripts/wiki.mjs install   # 装到 ~/.local/bin
+wiki-agent login                        # 登录
+wiki-agent                              # 进入交互写作
+wiki-agent write "写一篇周报"            # 流式输出到终端
+wiki-agent ask "登录接口是哪个"          # 问知识库
+wiki-agent ls                           # 列出文章
+wiki-agent logout                       # 退出
+```
+
+写作可以加 `--save` 存进知识库，`--page <id>` 带上某篇文章，`--out draft.md` 写到文件。网关默认读仓库 `.env` 的 `GATEWAY_BASE_URL`，也可用 `WIKI_GATEWAY` 或 `--gateway` 覆盖。`wiki-agent help` 列出全部命令。
+
 ### GitHub Actions 配置
 
 打开仓库 **Settings → Secrets and variables → Actions**。
@@ -110,5 +124,5 @@ ssh -p 1022 root@106.15.235.175 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~
 
 | 路径 | 作用 |
 |------|------|
-| `apps/editor` | wiki-agent：网页、桌面端、下载页 |
+| `apps/editor` | wiki-agent：网页、桌面端、下载页、`wiki-agent` 命令行 |
 | `packages/shared` | 编辑器文档和 AI 消息的类型 |

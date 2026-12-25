@@ -14,6 +14,9 @@
     "deploy:editor:fast": "bash scripts/deploy-editor.sh --skip-build",
     "deploy:release": "node apps/editor/scripts/ed.mjs sync"
   },
+  "bin": {
+    "wiki-agent": "./apps/editor/scripts/wiki.mjs"
+  },
   "engines": {
     "node": ">=20"
   },
