@@ -84,6 +84,7 @@ function WorkspaceShell() {
   useEffect(() => subscribeSession(setSession), []);
 
   const [nodes, setNodes] = useState<PageNode[]>([]);
+  const [pagesReady, setPagesReady] = useState(false);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
   const [teams, setTeams] = useState<TeamInfo[]>([]);
@@ -234,6 +235,8 @@ function WorkspaceShell() {
       sessionRef,
       nodes,
       setNodes,
+      pagesReady,
+      setPagesReady,
       teams,
       teamsReady,
       activeTeamId,
@@ -247,7 +250,7 @@ function WorkspaceShell() {
       sync: { pending: syncPending, open: openSync },
       commandsRef,
     }),
-    [isMobile, session, nodes, teams, teamsReady, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, syncPending, openSync],
+    [isMobile, session, nodes, pagesReady, teams, teamsReady, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, syncPending, openSync],
   );
   const status = useMemo(() => ({ hint, error }), [hint, error]);
 
@@ -282,6 +285,7 @@ function WorkspaceShell() {
           query={query}
           onQuery={setQuery}
           nodes={nodes}
+          pagesLoading={Boolean(session) && !pagesReady}
           teams={session ? teams : EMPTY_TEAMS}
           sidebarQuery={sidebarQuery}
           selectedId={selectedPageId ?? undefined}

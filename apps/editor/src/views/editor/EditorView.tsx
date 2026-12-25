@@ -45,6 +45,7 @@ export function EditorView() {
     sessionRef,
     nodes,
     setNodes,
+    setPagesReady,
     teams,
     teamsReady,
     activeTeamId,
@@ -311,6 +312,7 @@ export function EditorView() {
   useEffect(() => {
     let alive = true;
     setBooted(false);
+    setPagesReady(false);
     setPage(null);
     setNodes([]);
     setEmptyTeamId(null);
@@ -320,6 +322,7 @@ export function EditorView() {
       ensureLocalPages();
       refreshLocal(readAppLocation().pageId);
       setBooted(true);
+      setPagesReady(true);
       return;
     }
     void (async () => {
@@ -334,6 +337,8 @@ export function EditorView() {
       if (!alive) {
         return;
       }
+      setBooted(true);
+      setPagesReady(true);
       try {
         const touched = await flushPendingAttachments(
           session,
@@ -346,14 +351,12 @@ export function EditorView() {
         await flushDraftsRef.current(page ? new Map([[page.id, page]]) : undefined);
       } catch {
         // 补传或草稿同步失败时仍打开已经拉到的文档
-      } finally {
-        if (alive) setBooted(true);
       }
     })();
     return () => {
       alive = false;
     };
-  }, [session, refreshLocal, refreshRemote]);
+  }, [session, refreshLocal, refreshRemote, setPagesReady]);
 
   /** 文档列表落定后，地址还停在不存在的页面上，就改成实际打开的那一篇。 */
   useEffect(() => {
@@ -435,6 +438,7 @@ export function EditorView() {
         syncPending={sync.pending}
         onOpenSync={sync.open}
         page={page}
+        opening={Boolean(session) && !booted}
         emptyTeamId={emptyTeamId}
         pageReadOnly={pageReadOnly}
         canUndo={historyState.canUndo}

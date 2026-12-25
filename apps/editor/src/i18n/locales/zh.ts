@@ -57,6 +57,9 @@ export const zh = {
     syncFailed: "同步失败",
     syncedItems: "已同步 {{count}} 项",
     failedToLoadRemotePages: "无法读取远程文档",
+    starting: "正在启动",
+    openingDocument: "正在打开文档",
+    loadingPages: "正在加载页面",
     title: "wiki-agent",
   },
   common: {
@@ -78,6 +81,7 @@ export const zh = {
     failedToChangePassword: "修改密码失败",
     aiServiceUnavailable: "连不上智能体服务，请检查网络或网关。",
     requestFailed: "请求失败 {{status}}",
+    requestTimeout: "请求超时，请检查网络后重试",
     listSeparator: "、",
     scrollToBottom: "回到底部",
   },

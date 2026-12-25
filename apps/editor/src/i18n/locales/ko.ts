@@ -59,6 +59,9 @@ export const ko: Messages = {
     "syncFailed": "동기화하지 못했습니다",
     "syncedItems": "{{count}}개를 동기화했습니다",
     "failedToLoadRemotePages": "원격 문서를 읽지 못했습니다",
+    "starting": "시작하는 중",
+    "openingDocument": "문서를 여는 중",
+    "loadingPages": "페이지를 불러오는 중",
     "title": "wiki-agent"
   },
   "common": {
@@ -80,6 +83,7 @@ export const ko: Messages = {
     "failedToChangePassword": "비밀번호를 변경하지 못했습니다",
     "aiServiceUnavailable": "에이전트 서비스에 연결할 수 없습니다. 네트워크나 게이트웨이를 확인하세요.",
     "requestFailed": "요청 실패 {{status}}",
+    "requestTimeout": "요청 시간이 초과되었습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
     "listSeparator": ", ",
     "scrollToBottom": "맨 아래로"
   },

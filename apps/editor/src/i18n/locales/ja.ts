@@ -59,6 +59,9 @@ export const ja: Messages = {
     "syncFailed": "同期できませんでした",
     "syncedItems": "{{count}} 件を同期しました",
     "failedToLoadRemotePages": "リモートの文書を読み取れません",
+    "starting": "起動しています",
+    "openingDocument": "文書を開いています",
+    "loadingPages": "ページを読み込んでいます",
     "title": "wiki-agent"
   },
   "common": {
@@ -80,6 +83,7 @@ export const ja: Messages = {
     "failedToChangePassword": "パスワードを変更できませんでした",
     "aiServiceUnavailable": "エージェントサービスに接続できません。ネットワークかゲートウェイを確認してください。",
     "requestFailed": "リクエストに失敗しました {{status}}",
+    "requestTimeout": "リクエストがタイムアウトしました。ネットワークを確認して再試行してください。",
     "listSeparator": "、",
     "scrollToBottom": "一番下へ"
   },

@@ -59,6 +59,9 @@ export const zhHant: Messages = {
     syncFailed: "同步失敗",
     syncedItems: "已同步 {{count}} 項",
     failedToLoadRemotePages: "無法讀取遠端文件",
+    starting: "正在啟動",
+    openingDocument: "正在開啟文件",
+    loadingPages: "正在載入頁面",
     title: "wiki-agent",
   },
   common: {
@@ -80,6 +83,7 @@ export const zhHant: Messages = {
     failedToChangePassword: "修改密碼失敗",
     aiServiceUnavailable: "連不上智慧體服務，請檢查網路或閘道器。",
     requestFailed: "請求失敗 {{status}}",
+    requestTimeout: "請求逾時，請檢查網路後重試",
     listSeparator: "、",
     scrollToBottom: "回到底部",
   },

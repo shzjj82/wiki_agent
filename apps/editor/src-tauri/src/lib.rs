@@ -2,6 +2,8 @@ use std::fs::OpenOptions;
 use std::io::{Read, Write};
 #[cfg(not(debug_assertions))]
 use std::io::{BufRead, BufReader};
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
+use std::net::TcpStream;
 #[cfg(any(not(debug_assertions), target_os = "windows"))]
 use std::path::Path;
 use std::path::PathBuf;
@@ -9,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 #[cfg(not(debug_assertions))]
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod browser_cmd;
 mod export_cmd;
@@ -474,7 +476,7 @@ fn dir_is_writable(dir: &Path) -> bool {
 }
 
 #[cfg(not(debug_assertions))]
-fn resolve_data_dir(app: &tauri::App) -> PathBuf {
+fn resolve_data_dir(app: &tauri::AppHandle) -> PathBuf {
     if let Ok(dir) = app.path().app_log_dir() {
         let _ = std::fs::create_dir_all(&dir);
         if dir_is_writable(&dir) {
@@ -493,7 +495,7 @@ fn resolve_data_dir(app: &tauri::App) -> PathBuf {
 }
 
 #[cfg(not(debug_assertions))]
-fn data_dir(app: &tauri::App) -> PathBuf {
+fn data_dir(app: &tauri::AppHandle) -> PathBuf {
     DATA_DIR.get_or_init(|| resolve_data_dir(app)).clone()
 }
 
@@ -518,15 +520,21 @@ fn for_child_path(path: &std::path::Path) -> PathBuf {
     }
 }
 
+fn log_stamp() -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    format!("{}.{:03}", now.as_secs(), now.subsec_millis())
+}
+
 pub(crate) fn append_log(message: &str) {
+    let line = format!("{} {message}", log_stamp());
     let dir = DATA_DIR.get().cloned().or_else(exe_dir);
     if let Some(dir) = dir {
         let path = dir.join("wiki-agent-desktop.log");
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
-            let _ = writeln!(file, "{message}");
+            let _ = writeln!(file, "{line}");
         }
     }
-    eprintln!("{message}");
+    eprintln!("{line}");
 }
 
 #[cfg(not(debug_assertions))]
@@ -544,7 +552,7 @@ fn show_startup_error(title: &str, message: &str) {
 }
 
 #[cfg(not(debug_assertions))]
-fn candidate_paths(app: &tauri::App, name: &str) -> Vec<PathBuf> {
+fn candidate_paths(app: &tauri::AppHandle, name: &str) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
         candidates.push(resources.join("runtime").join(name));
@@ -562,14 +570,14 @@ fn candidate_paths(app: &tauri::App, name: &str) -> Vec<PathBuf> {
 }
 
 #[cfg(not(debug_assertions))]
-fn bundled_path(app: &tauri::App, name: &str) -> Option<PathBuf> {
+fn bundled_path(app: &tauri::AppHandle, name: &str) -> Option<PathBuf> {
     candidate_paths(app, name)
         .into_iter()
         .find(|path| path.exists())
 }
 
 #[cfg(not(debug_assertions))]
-fn bundled_node(app: &tauri::App) -> Option<PathBuf> {
+fn bundled_node(app: &tauri::AppHandle) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         for name in [NODE_NAME, "node.exe"] {
@@ -588,7 +596,7 @@ fn bundled_node(app: &tauri::App) -> Option<PathBuf> {
 }
 
 #[cfg(not(debug_assertions))]
-fn missing_resource_hint(app: &tauri::App, name: &str) -> String {
+fn missing_resource_hint(app: &tauri::AppHandle, name: &str) -> String {
     let tried = candidate_paths(app, name)
         .into_iter()
         .map(|path| format!("  - {}", path.display()))
@@ -630,8 +638,50 @@ fn read_port_marker(path: &PathBuf) -> Option<u16> {
     text.trim().parse::<u16>().ok()
 }
 
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
+fn dist_version(dist: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dist.join("version.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value
+        .get("version")
+        .and_then(|item| item.as_str())
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+#[cfg(all(not(debug_assertions), target_os = "windows"))]
+fn probe_local_health(port: u16, expected_version: &str) -> bool {
+    let Ok(addr) = format!("127.0.0.1:{port}").parse() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(400)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(400)));
+    let request = format!("GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = Vec::new();
+    if stream.read_to_end(&mut buf).is_err() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&buf);
+    let Some((_, body)) = text.split_once("\r\n\r\n") else {
+        return false;
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(body.trim()) else {
+        return false;
+    };
+    json.get("ok").and_then(|item| item.as_bool()) == Some(true)
+        && json.get("app").and_then(|item| item.as_str()) == Some("wiki-agent")
+        && json.get("version").and_then(|item| item.as_str()) == Some(expected_version)
+}
+
 #[cfg(not(debug_assertions))]
-fn start_desktop_server(app: &tauri::App) -> Result<u16, String> {
+fn start_desktop_server(app: &tauri::AppHandle) -> Result<u16, String> {
     let data_dir = data_dir(app);
     let node_raw = bundled_node(app).ok_or_else(|| missing_resource_hint(app, NODE_NAME))?;
     let script_raw = bundled_path(app, "desktop-server.mjs")
@@ -643,7 +693,16 @@ fn start_desktop_server(app: &tauri::App) -> Result<u16, String> {
 
     // 上次更新或关闭如果没带走本机服务，47321 会被占住，下次只能换端口，登录态就对不上。
     #[cfg(target_os = "windows")]
-    stop_leftover_service();
+    {
+        let expected = dist_version(&dist_raw).unwrap_or_else(|| app.package_info().version.to_string());
+        if probe_local_health(47321, &expected) {
+            append_log("reusing leftover desktop server on 127.0.0.1:47321");
+            app.manage(DesktopServer(Mutex::new(None)));
+            return Ok(47321);
+        }
+        append_log("clearing leftover desktop server");
+        stop_leftover_service();
+    }
 
     let node = for_child_path(&node_raw);
     let script = for_child_path(&script_raw);
@@ -752,6 +811,8 @@ fn start_desktop_server(app: &tauri::App) -> Result<u16, String> {
 
 pub(crate) fn stop_desktop_server(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<DesktopServer>() else {
+        #[cfg(all(not(debug_assertions), target_os = "windows"))]
+        stop_leftover_service();
         return;
     };
     let Ok(mut guard) = state.0.lock() else {
@@ -760,6 +821,8 @@ pub(crate) fn stop_desktop_server(app: &tauri::AppHandle) {
     if let Some(mut child) = guard.take() {
         let _ = child.kill();
     }
+    #[cfg(all(not(debug_assertions), target_os = "windows"))]
+    stop_leftover_service();
 }
 
 /// Windows 上子进程不会跟着主程序一起退出。启动前清掉残留的本机服务，把固定端口让出来。
@@ -905,6 +968,34 @@ fn relaunch_app(app: tauri::AppHandle) {
 }
 
 #[cfg(not(debug_assertions))]
+fn splash_page_url() -> Result<tauri::Url, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let icon = STANDARD.encode(include_bytes!("../icons/128x128.png"));
+    let zh = required_update::system_language_tag()
+        .to_lowercase()
+        .starts_with("zh");
+    let heading = if zh { "正在启动" } else { "Starting" };
+    let html = format!(
+        r#"<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;height:100%;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}}
+body{{display:flex;align-items:center;justify-content:center}}
+main{{width:min(360px,calc(100% - 48px));text-align:center}}
+img{{width:64px;height:64px;border-radius:16px}}
+h1{{margin:20px 0 0;font-size:20px;font-weight:600;letter-spacing:-0.02em}}
+#track{{margin:28px auto 0;height:6px;width:100%;background:#ececec;border-radius:999px;overflow:hidden}}
+#bar{{height:100%;width:34%;background:#191919;border-radius:999px;animation:slide 1.15s ease-in-out infinite}}
+@keyframes slide{{0%{{transform:translateX(-130%)}}100%{{transform:translateX(340%)}}}}
+</style></head><body><main>
+<img alt="" src="data:image/png;base64,{icon}" width="64" height="64">
+<h1>{heading}</h1>
+<div id="track" role="progressbar"><div id="bar"></div></div>
+</main></body></html>"#
+    );
+    let url = format!("data:text/html;base64,{}", STANDARD.encode(html.as_bytes()));
+    url.parse::<tauri::Url>().map_err(|err| err.to_string())
+}
+
+#[cfg(not(debug_assertions))]
 fn open_local_app(window: &tauri::WebviewWindow, port: u16) -> Result<(), String> {
     // 端口是固定的。不带这次启动的标记时，WebKit 会复用上一版缓存的页面。
     let stamp = std::time::SystemTime::now()
@@ -914,7 +1005,67 @@ fn open_local_app(window: &tauri::WebviewWindow, port: u16) -> Result<(), String
     let url = format!("http://127.0.0.1:{port}/app?boot={stamp}")
         .parse::<tauri::Url>()
         .map_err(|err| err.to_string())?;
-    window.navigate(url).map_err(|err| err.to_string())
+    window.navigate(url).map_err(|err| err.to_string())?;
+    append_log(&format!("navigated to local app on 127.0.0.1:{port}"));
+    Ok(())
+}
+
+#[cfg(not(debug_assertions))]
+fn finish_release_startup(handle: tauri::AppHandle, window: tauri::WebviewWindow) {
+    let started = Instant::now();
+    let update_handle = handle.clone();
+    let update_task = tauri::async_runtime::spawn(async move { required_update::find_major_update(&update_handle).await });
+    let server = start_desktop_server(&handle);
+    let update = tauri::async_runtime::block_on(update_task).unwrap_or_else(|err| Err(err.to_string()));
+    match &update {
+        Ok(Some(found)) => append_log(&format!(
+            "major update check finished in {}ms: {} -> {}",
+            started.elapsed().as_millis(),
+            found.current_version,
+            found.version
+        )),
+        Ok(None) => append_log(&format!(
+            "major update check finished in {}ms: none",
+            started.elapsed().as_millis()
+        )),
+        Err(err) => append_log(&format!(
+            "skip major update check after {}ms: {err}",
+            started.elapsed().as_millis()
+        )),
+    }
+    match &server {
+        Ok(port) => append_log(&format!(
+            "desktop server finished in {}ms on port {port}",
+            started.elapsed().as_millis()
+        )),
+        Err(err) => append_log(&format!(
+            "desktop server failed after {}ms: {err}",
+            started.elapsed().as_millis()
+        )),
+    }
+
+    let handle_for_ui = handle.clone();
+    let _ = handle.run_on_main_thread(move || {
+        if let Ok(Some(update)) = update {
+            required_update::begin_required_update(handle_for_ui.clone(), window, update);
+            return;
+        }
+        match server {
+            Ok(port) => {
+                if let Err(err) = open_local_app(&window, port) {
+                    show_startup_error(
+                        "wiki-agent 无法打开页面",
+                        &format!("{err}\n\n本机服务已启动（端口 {port}），但窗口跳转失败。"),
+                    );
+                    handle_for_ui.exit(1);
+                }
+            }
+            Err(err) => {
+                show_startup_error("wiki-agent 无法联网启动", &err);
+                handle_for_ui.exit(1);
+            }
+        }
+    });
 }
 
 #[cfg(not(debug_assertions))]
@@ -969,31 +1120,25 @@ pub fn run() {
             let Some(window) = app.get_webview_window("main") else {
                 return Ok(());
             };
-            if required_update::block_if_major(app.handle(), &window) {
-                return Ok(());
-            }
             #[cfg(not(debug_assertions))]
             {
-                match start_desktop_server(app) {
-                    Ok(port) => {
-                        if let Err(err) = open_local_app(&window, port) {
-                            show_startup_error(
-                                "wiki-agent 无法打开页面",
-                                &format!("{err}\n\n本机服务已启动（端口 {port}），但窗口跳转失败。"),
-                            );
-                            app.handle().exit(1);
-                            return Ok(());
+                let _ = data_dir(app.handle());
+                match splash_page_url() {
+                    Ok(url) => {
+                        if let Err(err) = window.navigate(url) {
+                            append_log(&format!("splash navigate failed: {err}"));
                         }
                     }
-                    Err(err) => {
-                        show_startup_error("wiki-agent 无法联网启动", &err);
-                        // 不要展示没有代理的空白壳，避免「能开但不能联网」的假象
-                        app.handle().exit(1);
-                        return Ok(());
-                    }
+                    Err(err) => append_log(&format!("splash url failed: {err}")),
                 }
             }
             let _ = window.show();
+            append_log("startup splash shown");
+            #[cfg(not(debug_assertions))]
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || finish_release_startup(handle, window));
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

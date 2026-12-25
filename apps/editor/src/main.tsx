@@ -7,9 +7,11 @@ import { restorePersistedSession } from "@/store/remoteStore";
 import { router } from "./router";
 import "./styles/index.css";
 
-void Promise.all([settleLocale().catch(() => undefined), restorePersistedSession()])
+void restorePersistedSession()
+  .catch(() => undefined)
   .then(() => {
     registerPwa();
     bindExternalLinks();
     createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);
+    void settleLocale().catch(() => undefined);
   });

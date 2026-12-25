@@ -52,6 +52,8 @@ const MIME: Record<string, string> = {
 const HOME_PAGE = "download.html";
 const APP_PREFIX = "/app";
 const VERSION_PATH = "/version.json";
+const HEALTH_PATH = "/health";
+const PROXY_IDLE_MS = 60_000;
 
 /** 旧地址 / 常见手误 → canonical 路径 */
 const REDIRECTS: Record<string, string> = {
@@ -144,6 +146,16 @@ function shouldProxy(pathname: string): boolean {
   return PROXY_ROOTS.some((root) => pathname === root || pathname.startsWith(`${root}/`));
 }
 
+function failGateway(res: ServerResponse): void {
+  if (!res.headersSent) {
+    res.statusCode = 502;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify({ success: false, message: "GATEWAY_UNAVAILABLE" }));
+    return;
+  }
+  res.end();
+}
+
 function proxyToGateway(req: IncomingMessage, res: ServerResponse, gatewayBase: string): void {
   const incoming = new URL(req.url ?? "/", "http://127.0.0.1");
   const target = new URL(`${incoming.pathname}${incoming.search}`, `${gatewayBase}/`);
@@ -156,18 +168,18 @@ function proxyToGateway(req: IncomingMessage, res: ServerResponse, gatewayBase: 
     target,
     { method: req.method, headers },
     (up) => {
+      up.setTimeout(PROXY_IDLE_MS, () => {
+        up.destroy();
+      });
       res.writeHead(up.statusCode ?? 502, up.headers);
       up.pipe(res);
     },
   );
+  upstream.setTimeout(PROXY_IDLE_MS, () => {
+    upstream.destroy();
+  });
   upstream.on("error", () => {
-    if (!res.headersSent) {
-      res.statusCode = 502;
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      res.end(JSON.stringify({ success: false, message: "GATEWAY_UNAVAILABLE" }));
-    } else {
-      res.end();
-    }
+    failGateway(res);
   });
   req.pipe(upstream);
 }
@@ -245,6 +257,22 @@ function cacheControlFor(file: string): string {
 /** 静态文件；支持 HEAD，并给出 Content-Length（下载进度、CDN 探测都需要） */
 const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".txt", ".map", ".webmanifest"]);
 
+export function isLoopbackHost(hostHeader: string | undefined): boolean {
+  const raw = String(hostHeader ?? "")
+    .trim()
+    .toLowerCase();
+  if (!raw) {
+    return false;
+  }
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]");
+    const name = end > 0 ? raw.slice(1, end) : raw;
+    return name === "::1";
+  }
+  const name = raw.split(":")[0];
+  return name === "127.0.0.1" || name === "localhost";
+}
+
 function sendFile(req: IncomingMessage, res: ServerResponse, file: string): void {
   const stat = fs.statSync(file);
   const ext = path.extname(file).toLowerCase();
@@ -252,7 +280,7 @@ function sendFile(req: IncomingMessage, res: ServerResponse, file: string): void
   res.setHeader("Content-Type", MIME[ext] ?? "application/octet-stream");
   res.setHeader("Cache-Control", cacheControlFor(file));
   const accept = String(req.headers["accept-encoding"] ?? "");
-  const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(accept);
+  const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(accept) && !isLoopbackHost(req.headers.host);
   if (gzip) {
     const raw = fs.readFileSync(file);
     const body = zlib.gzipSync(raw);
@@ -359,6 +387,32 @@ const compareVersions = (a: string, b: string): number => {
  * 再用一次 HEAD 探测确认对象真的在 —— 没上传就显示「构建中」，不给 404 链接。
  * 另带 versions：当前版本 + OSS 索引里的历史版本，页面用它渲染版本下拉。
  */
+function readDistVersion(distRoot: string): string {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(distRoot, "version.json"), "utf8")) as { version?: unknown };
+    return String(manifest.version ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function serveHealth(distRoot: string, req: IncomingMessage, res: ServerResponse): boolean {
+  const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
+  if (pathname !== HEALTH_PATH) {
+    return false;
+  }
+  const body = JSON.stringify({ ok: true, app: "wiki-agent", version: readDistVersion(distRoot) });
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method === "HEAD") {
+    res.end();
+    return true;
+  }
+  res.end(body);
+  return true;
+}
+
 async function serveVersionJson(distRoot: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
   if (pathname !== VERSION_PATH) {
@@ -509,6 +563,19 @@ function serveStatic(distRoot: string, req: IncomingMessage, res: ServerResponse
  */
 const DESKTOP_PORT = Number(process.env.EDITOR_PORT || 47321);
 
+let activeServer: http.Server | null = null;
+
+export function closeDesktopServer(): Promise<void> {
+  const server = activeServer;
+  activeServer = null;
+  if (!server) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    server.close((err) => (err ? reject(err) : resolve()));
+  });
+}
+
 /** 本机静态页 + 同源代理 Nest（/auth /wiki），避免 WebView CORS。 */
 export function startDesktopServer(distDir: string): Promise<number> {
   const root = path.resolve(distDir);
@@ -517,6 +584,7 @@ export function startDesktopServer(distDir: string): Promise<number> {
   const server = http.createServer((req, res) => {
     void handleRequest(root, gatewayBase, req, res);
   });
+  activeServer = server;
   server.on("upgrade", (req, socket, head) => {
     proxyWsUpgrade(req, socket, head, gatewayBase);
   });
@@ -570,6 +638,9 @@ async function handleRequest(
     return;
   }
   if (serveLegacyDownload(req, res)) {
+    return;
+  }
+  if (serveHealth(root, req, res)) {
     return;
   }
   try {

@@ -103,6 +103,7 @@ type Props = {
   syncPending: number;
   onOpenSync: () => void;
   page: EditorPage | null;
+  opening: boolean;
   emptyTeamId: string | null;
   pageReadOnly: boolean;
   canUndo: boolean;
@@ -158,6 +159,7 @@ export function EditorWorkspace(props: Props) {
     syncPending,
     onOpenSync,
     page,
+    opening,
     emptyTeamId,
     pageReadOnly,
     canUndo,
@@ -423,6 +425,10 @@ export function EditorWorkspace(props: Props) {
       <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className="min-h-0 min-w-0 flex-1" onDrop={onDrop}>
         {emptyTeamId ? (
           <EmptyState hasPages={false} onCreate={() => onCreatePage(null, emptyTeamId)} />
+        ) : opening ? (
+          <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
+            {t("app.openingDocument")}
+          </div>
         ) : page ? (
           <BlockEditor
             key={`${remote ? "remote" : "local"}:${page.id}:${editorEpoch}:${language}:${pageReadOnly ? "ro" : "rw"}`}

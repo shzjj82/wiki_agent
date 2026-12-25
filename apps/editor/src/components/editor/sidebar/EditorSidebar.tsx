@@ -34,6 +34,7 @@ type Props = {
   query: string;
   onQuery: (query: string) => void;
   nodes: PageNode[];
+  pagesLoading: boolean;
   teams: TeamInfo[];
   sidebarQuery: string;
   selectedId?: string;
@@ -71,6 +72,7 @@ export function EditorSidebar({
   query,
   onQuery,
   nodes,
+  pagesLoading,
   teams,
   sidebarQuery,
   selectedId,
@@ -168,6 +170,9 @@ export function EditorSidebar({
           className="h-8 bg-background pl-7"
         />
       </div>
+      {pagesLoading ? (
+        <p className="px-1 text-sm text-muted-foreground">{t("app.loadingPages")}</p>
+      ) : (
       <SidebarSections
         nodes={nodes}
         teams={teams}
@@ -191,6 +196,7 @@ export function EditorSidebar({
         onExport={onExport}
         onShare={onShare}
       />
+      )}
       <div className="mt-3 flex items-center gap-0.5 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
         {session ? (
           <>

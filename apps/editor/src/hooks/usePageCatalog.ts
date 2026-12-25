@@ -9,6 +9,45 @@ import {
 import { listRemote, loadRemote, type RemoteSession } from "@/store/remoteStore";
 import { joinCodeFromPath, writeAppLocation } from "@/lib/route";
 
+/** 地址里已有 pageId 时，列表和正文一起拉；指定页失败再退回第一篇。 */
+export async function loadRemoteCatalog(
+  session: RemoteSession,
+  preferredId: string | undefined,
+  forceFirst = false,
+): Promise<{ page: EditorPage | null; nodes: PageNode[] }> {
+  const listPromise = listRemote(session);
+  const loadPromise = preferredId && !forceFirst ? loadRemote(session, preferredId).then(
+    (page) => ({ ok: true as const, page }),
+    (err: unknown) => ({ ok: false as const, err }),
+  ) : null;
+  const list = await listPromise;
+  let id = forceFirst ? list[0]?.id : (preferredId ?? list[0]?.id);
+  if (!id) {
+    return { page: null, nodes: list };
+  }
+  let loaded: EditorPage;
+  if (loadPromise && id === preferredId) {
+    const first = await loadPromise;
+    if (first.ok) {
+      loaded = first.page;
+    } else if (!list[0] || id === list[0].id) {
+      throw first.err;
+    } else {
+      id = list[0].id;
+      loaded = await loadRemote(session, id);
+    }
+  } else {
+    try {
+      loaded = await loadRemote(session, id);
+    } catch (err) {
+      if (!list[0] || id === list[0].id) throw err;
+      id = list[0].id;
+      loaded = await loadRemote(session, id);
+    }
+  }
+  return { page: withLivePageLinks(loaded, list), nodes: list };
+}
+
 type HistoryMode = "push" | "replace";
 
 /** 打开邀请链接时不要用当前文档把地址盖掉。 */
@@ -49,28 +88,18 @@ export function usePageCatalog({
 
   const refreshRemote = useCallback(async (nextSession: RemoteSession, selectId?: string | null, history: HistoryMode = "replace") => {
     const stale = () => sessionRef.current !== nextSession;
-    const list = await listRemote(nextSession);
+    const preferredId = selectId === undefined ? pageRef.current?.id : (selectId ?? undefined);
+    const opened = await loadRemoteCatalog(nextSession, preferredId, selectId === null);
     if (stale()) return null;
-    setNodes(list);
-    let id = selectId === undefined ? (pageRef.current?.id ?? list[0]?.id) : (selectId ?? list[0]?.id);
-    if (!id) {
+    setNodes(opened.nodes);
+    if (!opened.page) {
       setPage(null);
       rememberLocation(null, history);
-      return { page: null, nodes: list };
+      return opened;
     }
-    let loaded: EditorPage;
-    try {
-      loaded = await loadRemote(nextSession, id);
-    } catch (err) {
-      if (stale() || !list[0] || id === list[0].id) throw err;
-      id = list[0].id;
-      loaded = await loadRemote(nextSession, id);
-    }
-    if (stale()) return null;
-    const healed = withLivePageLinks(loaded, list);
-    setPage(healed);
-    rememberLocation(healed.id, history);
-    return { page: healed, nodes: list };
+    setPage(opened.page);
+    rememberLocation(opened.page.id, history);
+    return opened;
   }, [pageRef, sessionRef, setNodes, setPage]);
 
   return { refreshLocal, refreshRemote };

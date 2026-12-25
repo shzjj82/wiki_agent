@@ -59,6 +59,9 @@ export const en: Messages = {
     syncFailed: "Sync failed",
     syncedItems: "Synced {{count}} items",
     failedToLoadRemotePages: "Failed to load remote pages",
+    starting: "Starting",
+    openingDocument: "Opening document",
+    loadingPages: "Loading pages",
     title: "wiki-agent",
   },
   common: {
@@ -80,6 +83,7 @@ export const en: Messages = {
     failedToChangePassword: "Failed to change password",
     aiServiceUnavailable: "Can't reach the AI gateway. Check your network.",
     requestFailed: "Request failed ({{status}})",
+    requestTimeout: "The request timed out. Check the network and try again.",
     listSeparator: ", ",
     scrollToBottom: "Jump to bottom",
   },

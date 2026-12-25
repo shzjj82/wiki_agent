@@ -26,6 +26,8 @@ export type WorkspaceContextValue = {
   sessionRef: MutableRefObject<RemoteSession | null>;
   nodes: PageNode[];
   setNodes: Dispatch<SetStateAction<PageNode[]>>;
+  pagesReady: boolean;
+  setPagesReady: Dispatch<SetStateAction<boolean>>;
   teams: TeamInfo[];
   teamsReady: boolean;
   activeTeamId: string | null;

@@ -10,6 +10,7 @@ use crate::{append_log, stop_desktop_server};
 
 /// 安装包启动时调用。大版本更新先用系统对话框确认，确认后窗口换成带进度条的更新页。
 /// 开发调试不拦截。返回 true 时调用方不要再显示主窗口。
+#[allow(dead_code)]
 pub fn block_if_major(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> bool {
     #[cfg(any(debug_assertions, not(any(target_os = "macos", target_os = "windows"))))]
     {
@@ -82,7 +83,7 @@ fn is_major_upgrade(current: &str, next: &str) -> bool {
     }
 }
 
-async fn find_major_update(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
+pub(crate) async fn find_major_update(app: &tauri::AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     let updater = app
         .updater_builder()
         .timeout(Duration::from_secs(8))
@@ -93,7 +94,7 @@ async fn find_major_update(app: &tauri::AppHandle) -> Result<Option<tauri_plugin
 }
 
 /// 系统对话框确认后才下载。下载放在后台，进度画在窗口里的进度条上。
-fn begin_required_update(app: tauri::AppHandle, window: tauri::WebviewWindow, update: tauri_plugin_updater::Update) {
+pub(crate) fn begin_required_update(app: tauri::AppHandle, window: tauri::WebviewWindow, update: tauri_plugin_updater::Update) {
     let copy = Copy::from_system();
     if !ask(&copy.title, &copy.prompt(&update.version), &copy.update_now, &copy.quit) {
         leave(&app);

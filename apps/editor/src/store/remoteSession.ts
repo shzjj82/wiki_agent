@@ -35,6 +35,22 @@ export const WIKI_APP_CODE = "wiki";
 
 const SESSION_KEY = "editor:remote-session";
 const EXPIRY_SKEW_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+function isTimeoutError(err: unknown): boolean {
+  return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+}
+
+async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      throw new Error(t("common.requestTimeout"), { cause: err });
+    }
+    throw err;
+  }
+}
 
 type SessionListener = (session: RemoteSession | null) => void;
 const sessionListeners = new Set<SessionListener>();
@@ -207,7 +223,7 @@ export function refreshSession(): Promise<RemoteSession | null> {
     if (!current?.refreshToken) {
       return current?.token ? current : null;
     }
-    const response = await fetch(gatewayUrl("/wiki/auth/refresh"), {
+    const response = await fetchWithTimeout(gatewayUrl("/wiki/auth/refresh"), {
       method: "POST",
       headers: wikiHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ refreshToken: current.refreshToken }),
@@ -256,7 +272,7 @@ export async function request<T>(
     throw new Error("UNAUTHORIZED");
   }
   const url = new URL(gatewayUrl(path), typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1");
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method,
     headers: wikiHeaders({
       "Content-Type": "application/json",
