@@ -23,7 +23,7 @@ export type TodoItem = {
 export type TodoBlockDetailRequest = {
   creating: boolean;
   pageId: string;
-  draft: { title: string; content?: string; status?: TodoStatus };
+  draft: { title: string; content?: string; status?: TodoStatus; start?: string; end?: string };
   onSubmit: (data: { title: string; content: string }) => void | Promise<void>;
   /** 详情里改状态。主操作是下一状态，也可以直接改成任意状态 */
   onStatus?: (status: TodoStatus) => void | Promise<void>;

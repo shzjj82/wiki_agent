@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTranslation } from "react-i18next";
+import { passwordLengthOk } from "@/lib/credentials";
 
 type Props = {
   open: boolean;
@@ -33,8 +34,8 @@ export function ChangePasswordDialog({ open, onOpenChange, onSubmit }: Props) {
       setError(t("changePasswordDialog.required"));
       return;
     }
-    if (newPassword.length < 6) {
-      setError(t("changePasswordDialog.tooShort"));
+    if (!passwordLengthOk(newPassword)) {
+      setError(t("app.passwordLength"));
       return;
     }
     if (newPassword !== confirm) {

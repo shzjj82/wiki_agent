@@ -5,6 +5,8 @@ export {
   applyPersistedSession,
   changePasswordRemote,
   clearSession,
+  fetchAuthed,
+  fetchWithTimeout,
   gatewayUrl,
   loadSession,
   loginRemote,
@@ -28,4 +30,5 @@ export {
   removeRemote,
   reparentRemote,
   saveRemote,
+  VERSION_CONFLICT,
 } from "./remoteDocuments";

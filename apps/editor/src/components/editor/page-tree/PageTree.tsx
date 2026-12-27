@@ -5,6 +5,7 @@ import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { cn } from "@/lib/utils";
 import { pageTitle } from "@/i18n";
 import type { ExportFormat } from "@/lib/document/export";
 import { useTranslation } from "react-i18next";
@@ -26,6 +27,8 @@ type Props = {
   onExport: (id: string, format: ExportFormat) => void;
   onShare?: (id: string) => void;
   teamNames?: Record<string, string>;
+  /** 只能查看的团队：不给新建子页、删除和拖动 */
+  readOnly?: boolean;
   /** 嵌在侧栏分区里时由外层滚动，不再自带 SoftScrollbar */
   embedded?: boolean;
   /** 和侧栏其它菜单共用，保证同时只打开一个 */
@@ -93,6 +96,7 @@ function filterTree(items: TreeNode[], query: string): TreeNode[] {
 
 type RowMenuProps = {
   nodeId: string;
+  readOnly: boolean;
   open: boolean;
   selected: boolean;
   onOpenChange: (open: boolean) => void;
@@ -106,6 +110,7 @@ type RowMenuProps = {
 /** 菜单默认不挂 Popover，点开才挂，避免每行常驻 Radix 开销 */
 const RowMenu = memo(function RowMenu({
   nodeId,
+  readOnly,
   open,
   selected,
   onOpenChange,
@@ -120,7 +125,7 @@ const RowMenu = memo(function RowMenu({
   const triggerClass =
     open || selected
       ? "relative z-20 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-      : "relative z-20 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 max-sm:opacity-100";
+      : "relative z-20 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100";
 
   const trigger = (
     <button
@@ -140,10 +145,12 @@ const RowMenu = memo(function RowMenu({
   );
   const actions = (
     <>
-      <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm" onClick={() => { onExpand(nodeId); onCreateChild(nodeId); onOpenChange(false); }}>
-        <Plus {...iconProps} size={14} />
-        {t("pageTree.addSubpage")}
-      </button>
+      {readOnly ? null : (
+        <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm" onClick={() => { onExpand(nodeId); onCreateChild(nodeId); onOpenChange(false); }}>
+          <Plus {...iconProps} size={14} />
+          {t("pageTree.addSubpage")}
+        </button>
+      )}
       {onShare ? (
         <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm" onClick={() => { onShare(nodeId); onOpenChange(false); }}>
           <Share2 {...iconProps} size={14} />
@@ -162,10 +169,12 @@ const RowMenu = memo(function RowMenu({
         <AttachFileIcon name="x.md" size={16} />
         {t("common.exportMarkdown")}
       </button>
-      <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm text-destructive" onClick={() => { onDelete(nodeId); onOpenChange(false); }}>
-        <Trash2 {...iconProps} size={14} />
-        {t("common.delete")}
-      </button>
+      {readOnly ? null : (
+        <button type="button" className="flex h-11 items-center gap-2 rounded-lg px-3 text-left text-sm text-destructive" onClick={() => { onDelete(nodeId); onOpenChange(false); }}>
+          <Trash2 {...iconProps} size={14} />
+          {t("common.delete")}
+        </button>
+      )}
     </>
   );
   if (mobile) {
@@ -187,15 +196,17 @@ const RowMenu = memo(function RowMenu({
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent>
-        <DropdownMenuItem
-          onSelect={() => {
-            onExpand(nodeId);
-            onCreateChild(nodeId);
-          }}
-        >
-          <Plus {...iconProps} size={14} />
-          {t("pageTree.addSubpage")}
-        </DropdownMenuItem>
+        {readOnly ? null : (
+          <DropdownMenuItem
+            onSelect={() => {
+              onExpand(nodeId);
+              onCreateChild(nodeId);
+            }}
+          >
+            <Plus {...iconProps} size={14} />
+            {t("pageTree.addSubpage")}
+          </DropdownMenuItem>
+        )}
         {onShare ? (
           <DropdownMenuItem onSelect={() => onShare(nodeId)}>
             <Share2 {...iconProps} size={14} />
@@ -215,11 +226,15 @@ const RowMenu = memo(function RowMenu({
           <AttachFileIcon name="x.md" size={16} />
           {t("common.exportMarkdown")}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(nodeId)}>
-          <Trash2 {...iconProps} size={14} />
-          {t("common.delete")}
-        </DropdownMenuItem>
+        {readOnly ? null : (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive" onSelect={() => onDelete(nodeId)}>
+              <Trash2 {...iconProps} size={14} />
+              {t("common.delete")}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -236,6 +251,7 @@ function PageTreeInner({
   onExport,
   onShare,
   teamNames = {},
+  readOnly = false,
   embedded = false,
   menuId: menuIdProp,
   onMenuId,
@@ -409,13 +425,13 @@ function PageTreeInner({
             )}
             <button
               type="button"
-              draggable
+              draggable={!readOnly}
               title={pageTitle(node.title)}
-              className={
-                selected
-                  ? "flex h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md bg-sidebar-accent px-2 text-left text-sm font-medium active:cursor-grabbing"
-                  : "flex h-8 min-w-0 flex-1 cursor-grab items-center gap-2 rounded-md px-2 text-left text-sm font-medium hover:bg-sidebar-accent/70 active:cursor-grabbing"
-              }
+              className={cn(
+                "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-medium",
+                readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+                selected ? "bg-sidebar-accent" : "hover:bg-sidebar-accent/70",
+              )}
               onClick={() => onOpen(node.id)}
               onDragStart={(event) => beginDrag(event, node.id)}
               onDragEnd={clearDrag}
@@ -428,6 +444,7 @@ function PageTreeInner({
             </button>
             <RowMenu
               nodeId={node.id}
+              readOnly={readOnly}
               open={menuId === pageMenuKey(node.id)}
               selected={selected}
               onOpenChange={(next) => onMenuOpenChange(node.id, next)}

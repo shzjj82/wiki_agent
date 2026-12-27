@@ -1,3 +1,5 @@
+import { rangeDue } from "@/components/editor/notify/time";
+import { rememberPanel, takePanel, type ReturnPanel } from "@/lib/returnPanel";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type EditorJS from "@editorjs/editorjs";
 import { useTranslation } from "react-i18next";
@@ -18,7 +20,7 @@ import { isDesktopApp } from "@/lib/ai/skills";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createLocal, ensureLocalPages, type EditorPage, type PageNode } from "@/store/localStore";
-import { createRemote } from "@/store/remoteStore";
+import { createRemote, type RemoteSession } from "@/store/remoteStore";
 import { canWriteTeam } from "@/store/teamStore";
 import { pageTitle } from "@/i18n";
 import { documentFromMarkdown, titleFromMarkdown } from "@/lib/document/fromMarkdown";
@@ -26,7 +28,10 @@ import { fileKind } from "@/lib/document/fileKinds";
 import { saveEditor } from "@/lib/document/insertBlocks";
 import { loadSearchDocs, withLiveDocument } from "@/lib/document/search";
 import { flushPendingAttachments } from "@/store/fileStore";
-import { correctedAppPath, readAppLocation } from "@/lib/route";
+import { appHomePath, appTeamPath, correctedAppPath, readAppLocation, teamIdFromPath, writeAppLocation } from "@/lib/route";
+import { isDesktopShell } from "@/lib/desktop";
+import { buildSyncPlan, remoteIdOfLocal } from "@/store/localSync";
+import { rememberSyncReturn } from "@/store/syncSettings";
 import { usePageCatalog } from "@/hooks/usePageCatalog";
 import { usePageActions } from "@/hooks/usePageActions";
 import { usePageCommands, useWorkspace } from "@/layouts/workspace/context";
@@ -50,6 +55,7 @@ export function EditorView() {
     pagesReady,
     teams,
     teamsReady,
+    teamsFailed,
     activeTeamId,
     setHint,
     setError,
@@ -61,13 +67,18 @@ export function EditorView() {
   } = useWorkspace();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  /** 空团队有自己的地址 `/app/team/:teamId`，后退、刷新和界面始终一致。 */
+  const pathTeamId = teamIdFromPath(pathname);
+  const emptyTeamId = session ? pathTeamId : null;
+  const emptyTeam = teams.find((team) => team.id === emptyTeamId);
   const [booted, setBooted] = useState(false);
+  /** 当前这轮启动是为哪个登录态做的。换号后的第一次渲染还拿着旧文档，不能据此揭开遮罩。 */
+  const [bootSession, setBootSession] = useState<RemoteSession | null | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   /** 移动端编辑器底栏的挂载点：底栏由 BlockEditor 通过 portal 渲染进来，
       占据真实布局空间（在滚动区之后），因此永远不会跟着内容滚动 */
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const [page, setPage] = useState<EditorPage | null>(null);
-  const [emptyTeamId, setEmptyTeamId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [todoDetail, setTodoDetail] = useState<TodoDetailTarget | null>(null);
@@ -100,12 +111,11 @@ export function EditorView() {
     pageRef.current = page;
   }
 
-  useEffect(() => setSelectedPageId(page?.id ?? null), [page?.id, setSelectedPageId]);
+  useEffect(() => setSelectedPageId(emptyTeamId ? null : (page?.id ?? null)), [emptyTeamId, page?.id, setSelectedPageId]);
   useEffect(() => () => setSelectedPageId(null), [setSelectedPageId]);
 
-  const pageReadOnly = Boolean(
-    teamsReady && page?.teamId && !canWriteTeam(teams.find((team) => team.id === page.teamId)?.role),
-  );
+  /** 角色没拿到之前按只读处理，避免先放开编辑再收回。 */
+  const pageReadOnly = Boolean(page?.teamId && !canWriteTeam(teams.find((team) => team.id === page.teamId)?.role));
   const readOnlyRef = useRef(pageReadOnly);
   readOnlyRef.current = pageReadOnly;
   /** 编辑器内部的撤销栈：顶栏按钮与 Cmd/Ctrl+Z 都走这里 */
@@ -199,14 +209,15 @@ export function EditorView() {
     readOnlyRef,
     refreshLocal,
     refreshRemote,
-    setEmptyTeamId,
   });
 
   const flushDraftsRef = useRef(flushDrafts);
   flushDraftsRef.current = flushDrafts;
   const refreshRef = useRef(refreshCurrent);
   refreshRef.current = refreshCurrent;
+  /** 网页里 Cmd/Ctrl+R 留给浏览器刷新；桌面壳没有地址栏，用它刷新当前文档。 */
   useEffect(() => {
+    if (!isDesktopShell()) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "r") {
         return;
@@ -221,8 +232,17 @@ export function EditorView() {
   useEffect(() => {
     const onPop = () => {
       const loc = readAppLocation();
-      if (loc.pageId && loc.pageId !== pageRef.current?.id) {
-        void openPageRef.current(loc.pageId, "none");
+      if (loc.pageId) {
+        if (loc.pageId !== pageRef.current?.id) {
+          void openPageRef.current(loc.pageId, "none");
+        } else {
+          setPage(pageRef.current);
+        }
+        return;
+      }
+      // 退到了 `/app`：正文没有换，地址也写回正在看的这一篇
+      if (window.location.pathname.replace(/\/+$/, "") === appHomePath() && pageRef.current) {
+        writeAppLocation(pageRef.current.id, "replace");
       }
     };
     window.addEventListener("popstate", onPop);
@@ -245,11 +265,15 @@ export function EditorView() {
     setSpotlightOpen(true);
   }, []);
 
-  const openWiki = useCallback(() => {
-    if (!session) {
+  const loginFrom = useCallback(
+    (panel: ReturnPanel) => {
+      rememberPanel(panel);
       openLogin();
-      return;
-    }
+    },
+    [openLogin],
+  );
+
+  const openWiki = useCallback(() => {
     setViewing(null);
     setSpotlightOpen(false);
     setSpotlightLaunch(null);
@@ -257,14 +281,10 @@ export function EditorView() {
     setWikiReady(true);
     setWikiOpen(true);
     setWikiFocus((count) => count + 1);
-  }, [session, openLogin, setViewing]);
+  }, [setViewing]);
 
   const openWork = useCallback(() => {
     if (!isDesktopApp()) {
-      return;
-    }
-    if (!session) {
-      openLogin();
       return;
     }
     setViewing(null);
@@ -273,7 +293,18 @@ export function EditorView() {
     setWikiOpen(false);
     setWorkOpen(true);
     setWorkFocus((count) => count + 1);
-  }, [session, openLogin, setViewing]);
+  }, [setViewing]);
+
+  const syncAsking = sync.asking;
+  /** 从面板去登录的，回来后重新打开那个面板；没有登录就回来的只清掉记录。 */
+  useEffect(() => {
+    if (!booted || syncAsking) return;
+    const panel = takePanel();
+    if (!panel || !session) return;
+    if (panel === "wiki") openWiki();
+    else if (panel === "work") openWork();
+    else openSpotlight({ actionId: "ai-chat" });
+  }, [booted, syncAsking, session, openWiki, openWork, openSpotlight]);
 
   const loadAskPages = useCallback(async () => {
     const docs = await loadSearchDocs(session, nodesRef.current);
@@ -318,7 +349,7 @@ export function EditorView() {
     setPagesReady(false);
     setPage(null);
     setNodes([]);
-    setEmptyTeamId(null);
+    setBootSession(session);
     setWikiOpen(false);
     setWorkOpen(false);
     bootCoverRef.current = true;
@@ -332,8 +363,14 @@ export function EditorView() {
     }
     void (async () => {
       let opened: Awaited<ReturnType<typeof refreshRemote>> = null;
+      const wanted = readAppLocation().pageId;
+      // 登录前在看本机页面：同步过就打开账号里的那一份，没同步过就记下来，同步完再打开
+      const linked = wanted ? remoteIdOfLocal(wanted, session.username) : null;
+      const waiting = Boolean(wanted) && !linked && buildSyncPlan(session.username).creates.some((item) => item.id === wanted);
+      if (wanted && waiting) rememberSyncReturn(wanted);
       try {
-        opened = await refreshRemote(session, readAppLocation().pageId);
+        opened = await refreshRemote(session, linked ?? wanted);
+        if (alive && waiting) setHint(t("app.localPageWaiting"));
       } catch (err: unknown) {
         if (alive) {
           setError(err instanceof Error ? err.message : t("app.failedToLoadRemotePages"));
@@ -365,11 +402,11 @@ export function EditorView() {
 
   /** 登录态要等目录、正文和编辑器都就绪，再拿掉整屏启动遮罩。 */
   useEffect(() => {
-    if (!bootCoverRef.current) {
+    if (!bootCoverRef.current || bootSession !== session) {
       return;
     }
     if (!session) {
-      if (booted) {
+      if (booted && (!page || editorReady)) {
         hideBootSplash();
         bootCoverRef.current = false;
       } else {
@@ -387,7 +424,22 @@ export function EditorView() {
     }
     hideBootSplash();
     bootCoverRef.current = false;
-  }, [session, booted, pagesReady, page, editorReady, emptyTeamId]);
+  }, [session, bootSession, booted, pagesReady, page, editorReady, emptyTeamId]);
+
+  /** 团队地址失效（退出登录、已不在团队里）就回到当前文档；团队里有文章了就打开第一篇。 */
+  useEffect(() => {
+    if (!pathTeamId || !booted) return;
+    const first = nodes.find((node) => node.teamId === pathTeamId);
+    const gone = !session || (teamsReady && !teamsFailed && !emptyTeam);
+    if (!first && !gone) return;
+    // 刚在空团队里新建时，地址马上会换成新页面，等它换完再判断
+    const timer = window.setTimeout(() => {
+      if (teamIdFromPath() !== pathTeamId) return;
+      if (first) void openPageRef.current(first.id, "replace");
+      else writeAppLocation(pageRef.current?.id ?? null);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pathTeamId, booted, nodes, session, teamsReady, teamsFailed, emptyTeam, openPageRef]);
 
   /** 文档列表落定后，地址还停在不存在的页面上，就改成实际打开的那一篇。 */
   useEffect(() => {
@@ -441,7 +493,14 @@ export function EditorView() {
     movePage,
     exportPage,
     writeTodoPage,
-    openEmptyTeam: setEmptyTeamId,
+    openEmptyTeam: (teamId) => {
+      setSidebarOpen(false);
+      navigate(appTeamPath(teamId));
+    },
+    openSearch: () => {
+      setSidebarOpen(false);
+      openSpotlight();
+    },
     reloadPages: async (selectId) => {
       if (session) {
         await refreshRemote(session, selectId);
@@ -450,7 +509,7 @@ export function EditorView() {
       }
     },
     teamRemoved: async (teamId) => {
-      setEmptyTeamId((current) => (current === teamId ? null : current));
+      if (teamIdFromPath() === teamId) writeAppLocation(pageRef.current?.id ?? null);
       if (session) {
         await refreshRemote(session, pageRef.current?.teamId === teamId ? null : pageRef.current?.id);
       }
@@ -471,6 +530,9 @@ export function EditorView() {
         page={page}
         opening={Boolean(session) && !booted}
         emptyTeamId={emptyTeamId}
+        emptyTeamName={emptyTeam?.name}
+        emptyTeamWritable={canWriteTeam(emptyTeam?.role)}
+        onBackToPage={page ? () => void openPage(page.id) : undefined}
         pageReadOnly={pageReadOnly}
         canUndo={historyState.canUndo}
         canRedo={historyState.canRedo}
@@ -487,6 +549,7 @@ export function EditorView() {
           if (page) void removePage(page.id);
         }}
         onOpenWiki={openWiki}
+        chatOpen={wikiOpen && !isMobile}
         workEnabled={workEnabled}
         onOpenWork={openWork}
         languageSwitch={<LanguageSwitch onChange={(locale) => void switchLocale(locale)} />}
@@ -525,7 +588,9 @@ export function EditorView() {
       <TodoDetailDialog
         session={session}
         target={todoDetail}
-        dueLabel=""
+        dueLabel={
+          todoDetail?.mode === "block" ? rangeDue(todoDetail.request.draft.start ?? "", todoDetail.request.draft.end ?? "", i18n.language) : ""
+        }
         onClose={() => setTodoDetail(null)}
       />
       {viewing ? (
@@ -589,6 +654,7 @@ export function EditorView() {
         onOpenPage={(id, query) => void revealPage(id, query)}
         onAskWiki={openWiki}
         onAskWork={openWork}
+        onLogin={() => loginFrom("spotlight")}
       />
       </Suspense>
       ) : null}
@@ -601,7 +667,7 @@ export function EditorView() {
         onClose={() => setWikiOpen(false)}
         onLogin={() => {
           setWikiOpen(false);
-          openLogin();
+          loginFrom("wiki");
         }}
         onLocate={(target) => {
           if (target) {
@@ -620,7 +686,7 @@ export function EditorView() {
           onClose={() => setWorkOpen(false)}
           onLogin={() => {
             setWorkOpen(false);
-            openLogin();
+            loginFrom("work");
           }}
           onDeliver={async (markdown) => {
             const body = documentFromMarkdown(markdown);

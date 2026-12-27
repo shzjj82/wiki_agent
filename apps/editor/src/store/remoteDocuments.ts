@@ -86,7 +86,6 @@ export async function createRemoteFromLocal(
     coverUrl: "",
     props: { clientId: input.clientId },
     body: starterArticleDocument(),
-    visibility: "private",
   });
   const node = toNode(data.post ?? data.document);
   if (!node) {
@@ -121,7 +120,6 @@ export async function createRemote(
     coverUrl: "",
     props: seed?.props ?? {},
     body,
-    visibility: "private",
     ...(teamId ? { teamId } : {}),
   });
   const page = toPage(data.post ?? data.document);
@@ -131,10 +129,15 @@ export async function createRemote(
   return { ...page, title, body: page.body.blocks.length > 0 ? page.body : body };
 }
 
+/** 网关启用版本检查后，基准过旧时返回这个代码（HTTP 409） */
+export const VERSION_CONFLICT = "VERSION_CONFLICT";
+
+/** `baseUpdatedAt`：这次修改所依据的服务端版本。网关据此拒绝覆盖别人刚保存的内容；还没启用检查时会忽略它。 */
 export async function saveRemote(
   session: RemoteSession,
   page: EditorPage,
   props: Record<string, unknown> = {},
+  baseUpdatedAt?: string,
 ): Promise<EditorPage> {
   const title = titleFromBody(page.body);
   const data = await request<{ post?: unknown; document?: unknown }>(session, "PUT", `${WIKI_DOCUMENTS}/${encodeURIComponent(page.id)}`, {
@@ -146,8 +149,8 @@ export async function saveRemote(
     coverUrl: "",
     props,
     body: page.body,
-    visibility: "private",
     ...(page.teamId !== undefined ? { teamId: page.teamId } : {}),
+    ...(baseUpdatedAt ? { baseUpdatedAt } : {}),
   });
   const saved = toPage(data.post ?? data.document);
   return saved ?? { ...page, title, updatedAt: new Date().toISOString() };

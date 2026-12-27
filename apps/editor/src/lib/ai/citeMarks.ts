@@ -14,7 +14,7 @@ export function withCiteMarks(content: string, sources: WikiSource[], word = "�
   if (!sources.length) {
     return content;
   }
-  let text = ensureSourceLabel(unwrapSourceLabel(content), word);
+  let text = ensureSourceLabel(keepFirstMarks(unwrapSourceLabel(content)), word);
   const used = new Set(
     [...text.matchAll(/\{\{cite:(\d+)\}\}/g)].map((match) => Number(match[1])),
   );
@@ -51,6 +51,18 @@ export function withCiteMarks(content: string, sources: WikiSource[], word = "�
 /** 先剥掉已有的来源或 Source，再按当前界面语言套回去。 */
 function unwrapSourceLabel(text: string): string {
   return text.replace(/[（(]\s*(?:来源|Source)\s*[：:]\s*(\{\{cite:\d+\}\})\s*[）)]/gi, "$1");
+}
+
+/** 同一来源只在第一次出现时标出来。“根据、参考”这类词后面的要留着，去掉就不成句了。 */
+function keepFirstMarks(text: string): string {
+  const seen = new Set<string>();
+  return text.replace(/[ \t]*\{\{cite:(\d+)\}\}/g, (mark, index: string, at: number, whole: string) => {
+    if (!seen.has(index)) {
+      seen.add(index);
+      return mark;
+    }
+    return /(?:见|根据|依据|参考|参照|参阅|see|from|per)$/i.test(whole.slice(0, at)) ? mark : "";
+  });
 }
 
 function ensureSourceLabel(text: string, word: string): string {

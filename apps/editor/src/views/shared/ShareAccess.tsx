@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { signUpProblem } from "@/lib/credentials";
 import {
   readShareFavorite,
   ShareRequestError,
   writeShareFavorite,
   type ShareFavorite,
 } from "@/store/shareStore";
-import { loadSession, loginRemote, logoutRemote, registerRemote, type RemoteSession } from "@/store/remoteStore";
+import { loadSession, loginRemote, logoutRemote, registerRemote, subscribeSession, type RemoteSession } from "@/store/remoteStore";
 import { ShareDownloadGuide } from "@/views/shared/ShareDownloadGuide";
 
 const iconProps = { size: 16 };
@@ -21,6 +22,7 @@ export function ShareAccess({ token }: { token: string }) {
   const { t } = useTranslation();
   const [session, setSession] = useState<RemoteSession | null>(() => loadSession());
   const [authOpen, setAuthOpen] = useState(false);
+  useEffect(() => subscribeSession(setSession), []);
   const [favorite, setFavorite] = useState<ShareFavorite | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -146,6 +148,11 @@ function ShareAuthDialog({
       setError(t("app.credentialsRequired"));
       return;
     }
+    const problem = joining ? signUpProblem(user, password) : null;
+    if (problem) {
+      setError(t(problem));
+      return;
+    }
     if (joining && password !== confirm) {
       setError(t("app.passwordsMismatch"));
       return;
@@ -212,6 +219,7 @@ function ShareAuthDialog({
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete={joining ? "new-password" : "current-password"}
+              placeholder={joining ? t("common.atLeast6Characters") : undefined}
             />
           </div>
           {joining ? (
@@ -226,7 +234,7 @@ function ShareAuthDialog({
               />
             </div>
           ) : null}
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <Button type="submit" disabled={busy}>
             {busy ? (joining ? t("app.signingUp") : t("app.loggingIn")) : joining ? t("app.signUp") : t("app.logIn")}
           </Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appPagePath, correctedAppPath, joinCodeFromPath, loginPath, readAppLocation, safeRedirect } from "@/lib/route";
+import { appPagePath, appTeamPath, correctedAppPath, joinCodeFromPath, loginPath, readAppLocation, safeRedirect, teamIdFromPath } from "@/lib/route";
 
 describe("safeRedirect", () => {
   it("keeps in-site paths", () => {
@@ -36,6 +36,25 @@ describe("readAppLocation", () => {
     expect(readAppLocation("http://localhost/app")).toEqual({ pageId: null });
     expect(readAppLocation("http://localhost/app/join/AB12CD")).toEqual({ pageId: null });
     expect(readAppLocation("http://localhost/s/token")).toEqual({ pageId: null });
+  });
+});
+
+describe("extra segments and team addresses", () => {
+  it("reads only the first segment and survives a broken escape", () => {
+    expect(readAppLocation("http://localhost/app/page-1/extra")).toEqual({ pageId: "page-1" });
+    expect(readAppLocation("http://localhost/app/team/t1")).toEqual({ pageId: null });
+    expect(readAppLocation("http://localhost/app/%E0%A4%A")).toEqual({ pageId: null });
+  });
+
+  it("round-trips a team address", () => {
+    expect(teamIdFromPath(appTeamPath("t 1"))).toBe("t 1");
+    expect(teamIdFromPath("/app/team")).toBeNull();
+    expect(teamIdFromPath("/app/page-1")).toBeNull();
+  });
+
+  it("trims extra segments and leaves team addresses alone", () => {
+    expect(correctedAppPath("/app/real/extra", "other", new Set(["real"]))).toBe("/app/real");
+    expect(correctedAppPath("/app/team/t1", "real", new Set(["real"]))).toBeNull();
   });
 });
 

@@ -110,6 +110,18 @@ function vendorChunk(id: string): string | undefined {
   return undefined;
 }
 
+/** 与 src/lib/bootSplash.ts 的 bootSplashHeading 同一规则 */
+const SPLASH_HEADING_SCRIPT = `<script>
+(function () {
+  var heading = document.getElementById("boot-splash-heading");
+  if (!heading) return;
+  var language = "";
+  try { language = localStorage.getItem("editor:locale") || ""; } catch (err) {}
+  language = String(language || navigator.language || "").toLowerCase();
+  heading.textContent = language.indexOf("zh") === 0 ? "正在启动" : "Starting";
+})();
+</script>`;
+
 /** 网页启动遮罩和桌面壳启动页共用 boot-splash.html，避免两套「正在启动」。 */
 function bootSplashPlugin(): Plugin {
   return {
@@ -118,8 +130,9 @@ function bootSplashPlugin(): Plugin {
       const fragment = fs
         .readFileSync(path.join(editorRoot, "boot-splash.html"), "utf8")
         .replaceAll("__BOOT_SPLASH_ICON__", "/logo.png")
-        .replaceAll("__BOOT_SPLASH_HEADING__", "正在启动");
-      return html.replace("<!-- boot-splash -->", `<div id="boot-splash">${fragment}</div>`);
+        .replaceAll("__BOOT_SPLASH_HEADING__", "&nbsp;");
+      // 标题留空，紧跟着的脚本在第一次绘制前按语言填上
+      return html.replace("<!-- boot-splash -->", `<div id="boot-splash">${fragment}</div>${SPLASH_HEADING_SCRIPT}`);
     },
   };
 }

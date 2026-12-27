@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AppUpdateProvider, useAppUpdateUi } from "@/components/settings/update";
 import { ChangePasswordDialog } from "@/components/settings/change-password";
@@ -15,13 +15,24 @@ import { TeamMembershipDialogs } from "@/components/team/membership";
 import { useTeamJoin } from "@/hooks/useTeamJoin";
 import { pageTitle } from "@/i18n";
 import type { ExportFormat } from "@/lib/document/export";
-import { appPagePath, loginPath } from "@/lib/route";
+import { showBootSplash } from "@/lib/bootSplash";
+import { appPagePath, loginPath, teamIdFromPath } from "@/lib/route";
+import { readRecentPageIds } from "@/store/recentPages";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useRevealCaret, useVisualViewport } from "@/hooks/useKeyboardInset";
 import { ensureLocalPages, listLocal, type PageNode } from "@/store/localStore";
 import { pageIdFromTodo, type NotifyTodo } from "@/store/notifyStore";
 import { changePasswordRemote, listRemote, loadSession, logoutRemote, subscribeSession, type RemoteSession } from "@/store/remoteStore";
-import { canWriteTeam, listTeams, readActiveTeamId, writeActiveTeamId, type TeamInfo } from "@/store/teamStore";
+import {
+  canWriteTeam,
+  clearCachedTeams,
+  listTeams,
+  readActiveTeamId,
+  readCachedTeams,
+  writeActiveTeamId,
+  writeCachedTeams,
+  type TeamInfo,
+} from "@/store/teamStore";
 import { WorkspaceContext, WorkspaceStatusContext, type PageCommands, type WorkspaceContextValue } from "./context";
 import { useLocalSync } from "./useLocalSync";
 
@@ -46,6 +57,7 @@ export function WorkspaceLayout() {
 function WorkspaceShell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const isMobile = useIsMobile();
   /** 可视视口（top + height）：外壳永远精确覆盖用户看到的那块区域 */
   const viewport = useVisualViewport();
@@ -81,16 +93,19 @@ function WorkspaceShell() {
   const [session, setSession] = useState<RemoteSession | null>(() => loadSession());
   const sessionRef = useRef<RemoteSession | null>(session);
   sessionRef.current = session;
-  useEffect(() => subscribeSession(setSession), []);
 
   const [nodes, setNodes] = useState<PageNode[]>([]);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
   const [pagesReady, setPagesReady] = useState(false);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
   const [teams, setTeams] = useState<TeamInfo[]>([]);
+  const loggedOutRef = useRef(false);
   const teamsRef = useRef(teams);
   teamsRef.current = teams;
   const [teamsReady, setTeamsReady] = useState(false);
+  const [teamsFailed, setTeamsFailed] = useState(false);
   const [activeTeamId, setActiveTeamId] = useState<string | null>(readActiveTeamId);
 
   const [selectedPageId, setSelectedState] = useState<string | null>(null);
@@ -126,14 +141,28 @@ function WorkspaceShell() {
     (selectId?: string | null) => commandsRef.current?.reloadPages(selectId) ?? loadNodes(sessionRef.current),
     [loadNodes],
   );
+  /** 拉不到就保留上次的列表，并在侧栏给出重试。 */
   const reloadTeams = useCallback(() => {
     const current = sessionRef.current;
     if (!current) return;
     void listTeams(current)
       .then((list) => {
-        if (sessionRef.current === current) setTeams(list);
+        if (sessionRef.current !== current) return;
+        setTeams(list);
+        setTeamsFailed(false);
+        writeCachedTeams(current.username, list);
+        setActiveTeamId((id) => {
+          const next = id && list.some((team) => team.id === id) ? id : null;
+          writeActiveTeamId(next);
+          return next;
+        });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (sessionRef.current === current) setTeamsFailed(true);
+      })
+      .finally(() => {
+        if (sessionRef.current === current) setTeamsReady(true);
+      });
   }, []);
 
   function chooseActiveTeam(id: string | null) {
@@ -143,27 +172,15 @@ function WorkspaceShell() {
 
   useEffect(() => {
     setError("");
-    setHint("");
-    if (!session) {
-      setTeams([]);
-      setTeamsReady(false);
-      return;
-    }
-    void listTeams(session)
-      .then((list) => {
-        if (sessionRef.current !== session) return;
-        setTeams(list);
-        setActiveTeamId((current) => {
-          const next = current && list.some((team) => team.id === current) ? current : null;
-          writeActiveTeamId(next);
-          return next;
-        });
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (sessionRef.current === session) setTeamsReady(true);
-      });
-  }, [session]);
+    setHint(loggedOutRef.current ? t("app.loggedOut") : "");
+    loggedOutRef.current = false;
+    setTeams(session ? readCachedTeams(session.username) : []);
+    setTeamsReady(false);
+    setTeamsFailed(false);
+    reloadTeams();
+    // 换语言不需要重新加载团队
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, reloadTeams]);
 
   /** 子页面注册了页面操作就由它加载（子组件的 effect 先于外壳执行）；否则外壳自己填侧栏。 */
   useEffect(() => {
@@ -172,7 +189,7 @@ function WorkspaceShell() {
     void loadNodes(session).catch(() => undefined);
   }, [session, loadNodes]);
 
-  const sync = useLocalSync({ session, setHint, reloadPages: () => reloadPages(null) });
+  const sync = useLocalSync({ session, setHint, reloadPages });
 
   const { joinPrompt, joinBusy, cancelJoin, confirmJoin } = useTeamJoin({
     session,
@@ -184,6 +201,20 @@ function WorkspaceShell() {
     setHint,
     setError,
   });
+
+  /** 退出（包括别的标签页退出、登录失效）时先盖住云端内容，本机页面就绪后由编辑器页揭开 */
+  useEffect(
+    () =>
+      subscribeSession((next) => {
+        if (!next && sessionRef.current) {
+          if (commandsRef.current) showBootSplash();
+          loggedOutRef.current = true;
+          clearCachedTeams();
+        }
+        setSession(next);
+      }),
+    [],
+  );
 
   function logout() {
     void logoutRemote(session);
@@ -207,6 +238,15 @@ function WorkspaceShell() {
     },
     [navigate, setSelectedPageId],
   );
+  const openTeamId = session ? teamIdFromPath(pathname) : null;
+  /** 正在看空团队时，点「个人文章」回到最近看过的个人文档。 */
+  const onOpenPersonal = useCallback(() => {
+    const personal = nodesRef.current.filter((node) => !node.teamId);
+    const recent = readRecentPageIds().find((id) => personal.some((node) => node.id === id));
+    const target = recent ?? personal[0]?.id;
+    if (target) onSidebarOpen(target);
+  }, [onSidebarOpen]);
+  const onSearchContent = useCallback(() => commandsRef.current?.openSearch(), []);
   const onSidebarCreateChild = useCallback((parentId: string) => void commandsRef.current?.createPage(parentId), []);
   const onSidebarCreateInSection = useCallback((teamId: string | null) => void commandsRef.current?.createPage(null, teamId), []);
   const onSidebarDelete = useCallback((id: string) => commandsRef.current?.removePage(id), []);
@@ -229,6 +269,7 @@ function WorkspaceShell() {
   }
 
   const syncPending = sync.pending;
+  const syncAsking = sync.asking;
   const openSync = sync.openSummary;
   const context = useMemo<WorkspaceContextValue>(
     () => ({
@@ -241,6 +282,7 @@ function WorkspaceShell() {
       setPagesReady,
       teams,
       teamsReady,
+      teamsFailed,
       activeTeamId,
       setActiveTeamId,
       setHint,
@@ -249,10 +291,10 @@ function WorkspaceShell() {
       setSidebarOpen,
       setSelectedPageId,
       openLogin,
-      sync: { pending: syncPending, open: openSync },
+      sync: { asking: syncAsking, pending: syncPending, open: openSync },
       commandsRef,
     }),
-    [isMobile, session, nodes, pagesReady, teams, teamsReady, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, syncPending, openSync],
+    [isMobile, session, nodes, pagesReady, teams, teamsReady, teamsFailed, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, syncPending, syncAsking, openSync],
   );
   const status = useMemo(() => ({ hint, error }), [hint, error]);
 
@@ -289,6 +331,10 @@ function WorkspaceShell() {
           nodes={nodes}
           pagesLoading={Boolean(session) && !pagesReady}
           teams={session ? teams : EMPTY_TEAMS}
+          teamsFailed={teamsFailed}
+          onRetryTeams={reloadTeams}
+          onOpenPersonal={openTeamId ? onOpenPersonal : undefined}
+          onSearchContent={onSearchContent}
           sidebarQuery={sidebarQuery}
           selectedId={selectedPageId ?? undefined}
           shareEpoch={shareEpoch}

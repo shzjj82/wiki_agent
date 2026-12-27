@@ -5,7 +5,13 @@ import { useTranslation } from "react-i18next";
 type Props = {
   /** 一篇页面都没有时文案不同 */
   hasPages: boolean;
+  /** 空团队用团队名做标题 */
+  teamName?: string;
+  /** 只能查看时不给新建入口 */
+  canCreate?: boolean;
   onCreate: () => void;
+  /** 回到进入空团队之前看的那一篇 */
+  onBack?: () => void;
 };
 
 function Illustration() {
@@ -26,13 +32,14 @@ function Illustration() {
   );
 }
 
-export function EmptyState({ hasPages, onCreate }: Props) {
+export function EmptyState({ hasPages, teamName, canCreate = true, onCreate, onBack }: Props) {
   const { t } = useTranslation();
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
       <button
         type="button"
-        className="rounded-2xl p-2 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-foreground"
+        className="rounded-2xl p-2 transition-transform enabled:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-foreground"
+        disabled={!canCreate}
         aria-label={t("common.newPage")}
         onClick={onCreate}
       >
@@ -40,18 +47,31 @@ export function EmptyState({ hasPages, onCreate }: Props) {
       </button>
       <div className="grid gap-1">
         <p className="text-base font-medium">
-          {hasPages ? t("emptyState.pickPage") : t("emptyState.noPagesYet")}
+          {teamName ?? (hasPages ? t("emptyState.pickPage") : t("emptyState.noPagesYet"))}
         </p>
         <p className="text-sm text-muted-foreground">
-          {hasPages
-            ? t("emptyState.createHint")
-            : t("emptyState.createFirstHint")}
+          {!canCreate
+            ? t("emptyState.teamReadOnly")
+            : teamName
+              ? t("sidebar.emptyTeam")
+              : hasPages
+                ? t("emptyState.createHint")
+                : t("emptyState.createFirstHint")}
         </p>
       </div>
-      <Button type="button" variant="outline" size="sm" onClick={onCreate}>
-        <Plus size={16} />
-        {t("common.newPage")}
-      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        {canCreate ? (
+          <Button type="button" variant="outline" size="sm" onClick={onCreate}>
+            <Plus size={16} />
+            {t("common.newPage")}
+          </Button>
+        ) : null}
+        {onBack ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+            {t("emptyState.back")}
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -55,9 +55,13 @@
           reloadOnce();
         });
         window.addEventListener("load", function () {
-          window.setTimeout(function () {
+          // 弱网下路由代码可能还在下载。脚本真的失败时上面几处会立刻处理，这里只兜底一直空白的情况。
+          var waited = 0;
+          var timer = window.setInterval(function () {
+            waited += 1;
             var root = document.getElementById("root");
             if (root && root.childElementCount > 0) {
+              window.clearInterval(timer);
               try {
                 sessionStorage.removeItem(key);
               } catch (err) {
@@ -65,8 +69,11 @@
               }
               return;
             }
-            reloadOnce();
-          }, 3000);
+            if (waited >= 20) {
+              window.clearInterval(timer);
+              reloadOnce();
+            }
+          }, 1000);
         });
       })();
     </script>
@@ -106,14 +113,6 @@
   <body>
     <!-- boot-splash -->
     <div id="root"></div>
-    <script>
-      (function () {
-        var heading = document.getElementById("boot-splash-heading");
-        if (!heading) return;
-        var zh = String(navigator.language || "").toLowerCase().indexOf("zh") === 0;
-        heading.textContent = zh ? "正在启动" : "Starting";
-      })();
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

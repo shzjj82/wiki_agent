@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-/** 与 Tailwind 的 sm 断点对齐：< 768px 视为移动端 */
+/** 全站唯一的移动端分界，与 Tailwind 的 md 断点对齐：< 768px 视为移动端。样式里用 `md:`、`max-md:` 或 `max-width: 767px` */
 export const MOBILE_BREAKPOINT = 768;
 
 export function useMediaQuery(query: string): boolean {

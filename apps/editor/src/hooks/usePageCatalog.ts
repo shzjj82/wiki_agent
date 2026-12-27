@@ -7,7 +7,7 @@ import {
   type PageNode,
 } from "@/store/localStore";
 import { listRemote, loadRemote, type RemoteSession } from "@/store/remoteStore";
-import { joinCodeFromPath, writeAppLocation } from "@/lib/route";
+import { joinCodeFromPath, teamIdFromPath, writeAppLocation } from "@/lib/route";
 
 /** 地址里已有 pageId 时，列表和正文一起拉；指定页失败再退回第一篇。 */
 export async function loadRemoteCatalog(
@@ -50,9 +50,9 @@ export async function loadRemoteCatalog(
 
 type HistoryMode = "push" | "replace";
 
-/** 打开邀请链接时不要用当前文档把地址盖掉。 */
+/** 打开邀请链接或空团队时，不要用当前文档把地址盖掉。 */
 function rememberLocation(id: string | null, history: HistoryMode) {
-  if (!joinCodeFromPath()) writeAppLocation(id, history);
+  if (!joinCodeFromPath() && !teamIdFromPath()) writeAppLocation(id, history);
 }
 
 /** 本地和云端的页面列表。邀请链接还在地址栏时，不改写当前路径。 */

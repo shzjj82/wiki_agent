@@ -26,6 +26,7 @@ import type { TFunction } from "i18next";
 export type EditorToolHost = {
   inlineToolbar: string[];
   embed: boolean;
+  snapshot: boolean;
   t: TFunction;
   readColorStyleRef: MutableRefObject<() => ColorStyle>;
   linkPagesRef: MutableRefObject<LinkPage[]>;
@@ -90,7 +91,8 @@ export function createEditorTools(host: EditorToolHost) {
           todo: {
             class: TodoBlockTool as unknown as typeof Header,
             config: {
-              getPageId: () => host.pageIdRef.current ?? "",
+              // 没有页面 id，待办块就不会去拉列表
+              getPageId: () => (host.snapshot ? "" : (host.pageIdRef.current ?? "")),
               onOpenDetail: (request: TodoBlockDetailRequest) => host.onTodoDetailRef.current?.(request),
               confirmRemove: (name: string) => host.confirmRemoveRef.current(name),
             },

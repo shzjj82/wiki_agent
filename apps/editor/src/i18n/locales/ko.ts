@@ -62,7 +62,14 @@ export const ko: Messages = {
     "starting": "시작하는 중",
     "openingDocument": "문서를 여는 중",
     "loadingPages": "페이지를 불러오는 중",
-    "title": "wiki-agent"
+    "title": "wiki-agent",
+    "localPageWaiting": "이 페이지는 아직 이 기기에 있습니다. 동기화가 끝나면 계정의 해당 페이지가 열립니다.",
+    "loggedOut": "로그아웃했습니다. 이 기기의 내용을 표시합니다.",
+    "readOnlyPage": "이 팀에서는 읽기 권한만 있어 이 페이지는 보기만 할 수 있습니다.",
+    "localOnly": "이 기기에만 저장됩니다",
+    "usernameLength": "사용자 이름은 2~32자여야 합니다.",
+    "passwordLength": "비밀번호는 6~64자여야 합니다.",
+    "localFull": "기기 저장 공간이 가득 차서 이번 변경이 아직 저장되지 않았습니다. 상단에서 이 페이지를 내보낸 뒤 쓰지 않는 로컬 페이지를 삭제하세요.",
   },
   "common": {
     "language": "언어",
@@ -85,7 +92,9 @@ export const ko: Messages = {
     "requestFailed": "요청 실패 {{status}}",
     "requestTimeout": "요청 시간이 초과되었습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
     "listSeparator": ", ",
-    "scrollToBottom": "맨 아래로"
+    "scrollToBottom": "맨 아래로",
+    "retry": "다시 시도",
+    "networkFailed": "서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
   },
   "notify": {
     "title": "알림과 할 일",
@@ -134,7 +143,8 @@ export const ko: Messages = {
     "uploading": "올리는 중…",
     "save": "저장",
     "saving": "저장 중…",
-    "openPage": "문서 찾기"
+    "openPage": "문서 찾기",
+    "loadMore": "더 보기",
   },
   "fileDrop": {
     "hint": "놓으면 가져오거나 파일을 넣습니다",
@@ -228,7 +238,9 @@ export const ko: Messages = {
     "linkFullUrl": "연결할 전체 주소를 입력",
     "linkNoResults": "쓸 수 있는 결과가 없습니다",
     "linkRemove": "링크 제거",
-    "colorBackgroundName": "{{color}} 배경"
+    "colorBackgroundName": "{{color}} 배경",
+    "placeholderShort": "제목 쓰기, / 로 블록",
+    "outlineEmpty": "이 페이지에는 아직 제목이 없습니다.",
   },
   "editorJs": {
     "clickToTune": "클릭하여 조정",
@@ -383,7 +395,11 @@ export const ko: Messages = {
     "month": "{{year}}년 {{month}}월",
     "weekdays": "월,화,수,목,금,토,일",
     "prevMonth": "이전 달",
-    "nextMonth": "다음 달"
+    "nextMonth": "다음 달",
+    "localOnly": "이 기기만",
+    "localOnlyHint": "로그인하고 이 페이지를 동기화하면 할 일도 계정으로 옮겨지고 알림에 표시됩니다",
+    "removeFailed": "“{{name}}”을(를) 삭제하지 못해 목록에 되돌렸습니다. {{error}}",
+    "snapshotEmpty": "이 공유 페이지에는 할 일 내용이 포함되어 있지 않습니다. 공유한 사람에게 문의하세요.",
   },
   "changePasswordDialog": {
     "submit": "변경 확인",
@@ -394,7 +410,6 @@ export const ko: Messages = {
     "description": "다음 로그인부터 새 비밀번호를 사용합니다.",
     "sameAsOld": "새 비밀번호는 현재 비밀번호와 같을 수 없습니다",
     "mismatch": "두 번 입력한 새 비밀번호가 다릅니다",
-    "tooShort": "새 비밀번호는 6자 이상이어야 합니다",
     "required": "현재 비밀번호와 새 비밀번호를 입력하세요"
   },
   "spotlight": {
@@ -447,7 +462,9 @@ export const ko: Messages = {
     "createFirstHint": "그림을 눌러 첫 페이지를 만듭니다.",
     "createHint": "또는 그림을 눌러 새 페이지를 쓰기 시작합니다.",
     "noPagesYet": "아직 페이지가 없습니다",
-    "pickPage": "왼쪽에서 페이지를 고르세요"
+    "pickPage": "왼쪽에서 페이지를 고르세요",
+    "teamReadOnly": "읽기 권한만 있습니다. 다른 멤버가 작성한 페이지가 여기에 표시됩니다.",
+    "back": "이전 페이지로 돌아가기",
   },
   "importDialog": {
     "replaceAndImport": "덮어쓰고 가져오기",
@@ -496,7 +513,11 @@ export const ko: Messages = {
     "emptyTeam": "이 팀에는 아직 글이 없습니다",
     "openSource": "원문 열기",
     "expand": "구역 펼치기",
-    "collapse": "구역 접기"
+    "collapse": "구역 접기",
+    "searchTitleOnly": "여기서는 제목만 검색합니다.",
+    "searchContent": "본문 검색",
+    "favoritesFailed": "즐겨찾기를 불러오지 못했습니다",
+    "teamsFailed": "팀을 불러오지 못했습니다",
   },
   "team": {
     "title": "팀",
@@ -601,12 +622,11 @@ export const ko: Messages = {
     "usage": "사용량",
     "appearance": "모양",
     "dataSecurity": "데이터와 보안",
-    "dataImport": "데이터 가져오기",
     "dataManage": "데이터 관리",
     "language": "언어",
     "languageHint": "화면의 글자가 이 언어를 씁니다. 바꾸면 바로 적용됩니다.",
     "fontSize": "글자 크기",
-    "fontSizeHint": "작은 것부터 큰 것까지 다섯 단계로, 화면 글자의 표시 크기를 조정합니다.",
+    "fontSizeHint": "본문과 제목 크기를 다섯 단계로 조정합니다. 이 기기에만 적용됩니다.",
     "fontSizeSmall": "작게",
     "fontSizeSmaller": "조금 작게",
     "fontSizeDefault": "기본",
@@ -617,7 +637,7 @@ export const ko: Messages = {
     "search": "설정 검색",
     "noMatch": "맞는 항목이 없습니다",
     "widePage": "넓은 화면",
-    "widePageHint": "켜면 본문이 페이지 너비 전체를 채웁니다.",
+    "widePageHint": "켜면 본문이 페이지 너비 전체를 채웁니다. 휴대폰 같은 좁은 화면은 항상 전체 너비입니다.",
     "usageHint": "이번 달, 이번 분기, 올해는 토큰만 집계합니다. 파일은 클라우드에 남아 있는 누적이며, 자세히에서 페이지로 볼 수 있습니다.",
     "usageDetail": "자세히",
     "usageBack": "뒤로",
@@ -639,17 +659,16 @@ export const ko: Messages = {
     "usageFailed": "사용량을 불러오지 못했습니다.",
     "usageLoading": "사용량을 불러오는 중입니다.",
     "appearanceHint": "화면 모양, 예를 들어 밝은색이나 어두운색을 여기서 조정합니다.",
-    "importHint": "다른 곳의 페이지를 여기로 가져옵니다.",
     "manageHint": "있는 페이지와 로컬 데이터를 여기서 정리합니다.",
-    "allowSync": "동기화 허용",
-    "allowSyncHint": "켜 두면, 로그인할 때 이 기기에 아직 올리지 않은 내용이 있으면 계정으로 동기화할지 묻습니다.",
-    "comingLater": "구체적인 작업은 나중에 여기에 둡니다.",
+    "allowSync": "로그인할 때 동기화 묻기",
+    "allowSyncHint": "켜면 이 기기에 동기화되지 않은 내용이 있을 때 로그인 시 묻습니다. 꺼도 상단에서 직접 동기화할 수 있습니다.",
     "close": "닫기",
     "zh": "简体中文",
     "zhHant": "繁體中文",
     "en": "English",
     "ja": "日本語",
-    "ko": "한국어"
+    "ko": "한국어",
+    "usageFilesHint": "현재 클라우드에 남아 있는 모든 파일입니다. 월, 분기, 연도에 따라 바뀌지 않습니다.",
   },
   "appUpdate": {
     "check": "업데이트 확인",
@@ -682,10 +701,11 @@ export const ko: Messages = {
     "checklistTitle": "동기화할 내용 확인",
     "sync": "동기화",
     "notNow": "지금은 안 함",
-    "dontAskAgain": "다음에는 묻지 않기",
+    "dontAskAgain": "로그인할 때 자동으로 묻지 않기(상단의 “로컬 내용 동기화”에서 언제든 열 수 있음)",
     "summaryDescription": "로그인하지 않은 동안 {{count}}개를 썼습니다. 계정 「{{username}}」으로 동기화할까요? 동기화하면 다른 기기에서도 보이고, 로컬 내용은 그대로 남습니다.",
     "update": "업데이트",
-    "new": "새로 만들기"
+    "new": "새로 만들기",
+    "todoNote": "페이지의 할 일은 페이지와 함께 동기화되며, 해당 페이지를 열면 알림에 표시됩니다.",
   },
   "ai": {
     "unsupportedFile": "아직 지원하지 않습니다: {{name}}",
@@ -853,7 +873,7 @@ export const ko: Messages = {
     "creating": "공유하는 중…",
     "copy": "복사",
     "copied": "복사했습니다",
-    "existing": "이번 링크",
+    "existing": "이 페이지의 유효한 링크",
     "empty": "공유 링크가 아직 없습니다",
     "expired": "만료됨",
     "noExpiry": "기한 없음",
@@ -875,8 +895,12 @@ export const ko: Messages = {
     "favorite": "즐겨찾기",
     "favorited": "즐겨찾기에 넣음",
     "favoriteFailed": "즐겨찾기에 넣지 못했습니다",
-    "loginHint": "로그인하면 다른 사람이 공유한 글을 즐겨찾기에 넣을 수 있습니다. 자신의 글은 넣을 수 없습니다.",
-    "downloadLatest": "최신 버전 다운로드"
+    "loginHint": "로그인하면 다른 사람이 공유한 글을 즐겨찾기에 추가할 수 있습니다. 이 브라우저의 편집기도 같은 계정으로 로그인됩니다.",
+    "downloadLatest": "최신 버전 다운로드",
+    "networkTitle": "연결하지 못했습니다",
+    "network": "링크는 아직 유효할 수 있습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
+    "keepsValid": "링크는 만료일까지 계속 유효합니다. 필요한 기간을 선택하세요.",
+    "copyFailed": "복사하지 못했습니다. 주소를 선택해 직접 복사하세요.",
   },
   "collab": {
     "merged": "다른 구성원의 수정을 합쳤습니다",

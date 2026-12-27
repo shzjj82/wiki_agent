@@ -97,6 +97,9 @@ export type NotifySnapshot = {
   notices: NotifyNotice[];
   /** 已读通知 */
   readNotices: NotifyNotice[];
+  /** 服务端总数，大于已加载条数时可以继续加载 */
+  noticeTotal?: number;
+  readTotal?: number;
 };
 
 /** 挂在 todo.data.attachments；与文档附件块同结构 */

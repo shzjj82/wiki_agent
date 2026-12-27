@@ -3,9 +3,12 @@ import { RouterProvider } from "react-router";
 import { settleLocale } from "@/i18n";
 import { registerPwa } from "@/components/settings/pwa";
 import { bindExternalLinks } from "@/lib/openLink";
+import { applyFontStep } from "@/store/fontSize";
 import { restorePersistedSession } from "@/store/remoteStore";
 import { router } from "./router";
 import "./styles/index.css";
+
+applyFontStep();
 
 void restorePersistedSession()
   .catch(() => undefined)

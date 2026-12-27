@@ -15,20 +15,39 @@ export function safeRedirect(value: string | null | undefined): string {
   return value;
 }
 
-/** 当前文档在地址里：`/app/:pageId`。刷新后按这个地址打开对应页面。 */
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value).trim();
+  } catch {
+    return "";
+  }
+}
+
+/** `/app/` 后面的各段。不在 `/app` 下时为空。 */
+function appSegments(pathname: string): string[] {
+  const path = pathname.replace(/\/+$/, "");
+  return path.startsWith("/app/") ? path.slice("/app/".length).split("/") : [];
+}
+
+/** `join`、`team` 是固定前缀，不会是文档 id。 */
+const RESERVED = new Set(["join", "team"]);
+
+/** 当前文档在地址里：`/app/:pageId`，只认第一段。刷新后按这个地址打开对应页面。 */
 export function readAppLocation(href = typeof window === "undefined" ? "http://localhost/app" : window.location.href): {
   pageId: string | null;
 } {
-  const url = new URL(href, "http://localhost");
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  let pageId: string | null = null;
-  if (path.startsWith("/app/")) {
-    const rest = decodeURIComponent(path.slice("/app/".length));
-    if (rest && rest !== "join" && !rest.startsWith("join/")) {
-      pageId = rest;
-    }
-  }
-  return { pageId };
+  const first = decodeSegment(appSegments(new URL(href, "http://localhost").pathname)[0] ?? "");
+  return { pageId: first && !RESERVED.has(first) ? first : null };
+}
+
+/** `/app/team/:teamId`：还没有文章的团队。单独占一个地址，后退和刷新都回得来。 */
+export function teamIdFromPath(pathname = window.location.pathname): string | null {
+  const parts = appSegments(pathname);
+  return parts.length === 2 && parts[0] === "team" ? decodeSegment(parts[1]) || null : null;
+}
+
+export function appTeamPath(teamId: string): string {
+  return `/app/team/${encodeURIComponent(teamId)}`;
 }
 
 /** `/app/join/:code`：邀请链接。打开后用团队码加入，不另签凭证。 */
@@ -38,8 +57,7 @@ export function joinCodeFromPath(pathname = window.location.pathname): string | 
   if (!match) {
     return null;
   }
-  const code = decodeURIComponent(match[1]).trim();
-  return code || null;
+  return decodeSegment(match[1]) || null;
 }
 
 export function appPagePath(pageId: string | null): string {
@@ -48,8 +66,8 @@ export function appPagePath(pageId: string | null): string {
 }
 
 /**
- * 地址指向一篇不存在的文档时，返回实际打开的页面路径。
- * 文档还在列表里（正在切换）、邀请链接、以及地址已经一致时，返回 null。
+ * 地址指向一篇不存在的文档时，返回实际打开的页面路径；文档存在但后面多了几段时，返回去掉多余段的路径。
+ * 文档还在列表里（正在切换）、邀请链接、团队地址、以及地址已经一致时，返回 null。
  */
 export function correctedAppPath(
   pathname: string,
@@ -60,10 +78,14 @@ export function correctedAppPath(
     return null;
   }
   const requested = readAppLocation(`http://local${pathname}`).pageId;
-  if (!requested || knownIds.has(requested)) {
+  if (!requested) {
     return null;
   }
-  const wanted = appPagePath(openedPageId);
+  const known = knownIds.has(requested);
+  if (known && appSegments(pathname).length === 1) {
+    return null;
+  }
+  const wanted = appPagePath(known ? requested : openedPageId);
   const current = pathname.replace(/\/+$/, "") || "/";
   return current === wanted ? null : wanted;
 }

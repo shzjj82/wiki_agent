@@ -60,6 +60,8 @@ type Props = {
   /** 打开后定位到这段文字；nonce 变化时重新定位，同一页也能再次触发 */
   reveal?: { text: string; nonce: number } | null;
   readOnly?: boolean;
+  /** 分享页：待办只画快照里的内容，不按访客账号去拉实时数据 */
+  snapshot?: boolean;
   /** 非移动端的撤销 / 重做按钮在顶栏，通过这个回调拿到编辑器里的历史栈 */
   onHistory?: (api: EditorHistoryApi | null) => void;
   /** 移动端底栏，紧挨撤销 / 重做，刷新当前页和左侧列表 */
@@ -92,6 +94,7 @@ export function BlockEditor({
   onConfirmDeleteFile,
   reveal,
   readOnly = false,
+  snapshot = false,
   onHistory,
   refreshing,
   onRefresh,
@@ -164,7 +167,11 @@ export function BlockEditor({
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const initialRef = useRef(doc);
-  const inlineToolbar = embed ? ["link", "bold", "italic", "underline", "strike", "inlineCode", "textColor", "clearFormat"] : inlineTools;
+  const inlineToolbar = embed
+    ? ["link", "bold", "italic", "underline", "strike", "inlineCode", "textColor", "clearFormat"]
+    : readOnly
+      ? inlineTools.filter((name) => name !== "askAi")
+      : inlineTools;
   const history = useDocHistory();
   const readColorStyle = useColorStyle();
   const readColorStyleRef = useRef(readColorStyle);
@@ -203,6 +210,7 @@ export function BlockEditor({
       readOnly,
       isMobile,
       embed,
+      snapshot,
       t,
       inlineToolbar,
       readColorStyleRef,
@@ -556,10 +564,10 @@ export function BlockEditor({
           embed
             ? "notion-editor--embed max-w-none"
             : cn(
-                "mx-auto min-w-0 pt-4 pb-6 sm:pt-6 sm:pb-20",
+                "mx-auto min-w-0 pt-4 pb-6 md:pt-6 md:pb-20",
                 isMobile
                   ? "pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
-                  : "px-4 sm:pr-6 sm:pl-20",
+                  : "px-4 md:pr-6 md:pl-20",
                 wide && !isMobile ? "w-full max-w-full" : "max-w-3xl",
                 widthMotion && "notion-editor--width-motion",
               ),

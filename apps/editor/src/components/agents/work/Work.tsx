@@ -346,7 +346,7 @@ export function WorkDesk({ open, focusToken, loggedIn, onClose, onLogin, onDeliv
               disabled={sending}
               placeholder={t("work.placeholder")}
               aria-label={t("work.placeholder")}
-              className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 sm:text-sm"
+              className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 md:text-sm"
               onChange={(event) => setPrompt(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {

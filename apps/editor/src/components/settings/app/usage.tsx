@@ -54,7 +54,7 @@ export function UsageSection({ onOpenFile }: { onOpenFile: (file: AttachmentData
   }, [session, period]);
   const showBody = phase === "ready" && storage;
   if (showBody && detail && session) {
-    return <StorageDetail session={session} count={storage.count} bytes={storage.bytes} onBack={() => setDetail(false)} onOpenFile={onOpenFile} />;
+    return <StorageDetail session={session} period={period} count={storage.count} bytes={storage.bytes} onBack={() => setDetail(false)} onOpenFile={onOpenFile} />;
   }
   return (
     <div>
@@ -115,12 +115,14 @@ export function UsageSection({ onOpenFile }: { onOpenFile: (file: AttachmentData
 
 function StorageDetail({
   session,
+  period,
   count,
   bytes,
   onBack,
   onOpenFile,
 }: {
   session: RemoteSession;
+  period: UsagePeriod;
   count: number;
   bytes: number;
   onBack: () => void;
@@ -133,7 +135,7 @@ function StorageDetail({
   useEffect(() => {
     let alive = true;
     setPhase("loading");
-    loadUsageFiles(session, page)
+    loadUsageFiles(session, period, page)
       .then((next) => {
         if (!alive) return;
         setData(next);
@@ -145,7 +147,7 @@ function StorageDetail({
     return () => {
       alive = false;
     };
-  }, [session, page]);
+  }, [session, period, page]);
   const pages = data?.pages ?? 1;
   return (
     <div>
@@ -158,6 +160,7 @@ function StorageDetail({
           <div className="text-sm text-muted-foreground">{formatBytes(bytes)}</div>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">{t("preferences.usageFileCount", { count })}</p>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("preferences.usageFilesHint")}</p>
         {phase === "loading" && !data ? <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageLoading")}</p> : null}
         {phase === "error" && !data ? <p className="mt-3 text-sm text-muted-foreground">{t("preferences.usageFailed")}</p> : null}
         {data ? (

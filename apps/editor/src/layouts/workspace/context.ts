@@ -14,6 +14,8 @@ export type PageCommands = {
   exportPage: (id: string, format: ExportFormat) => void | Promise<void>;
   writeTodoPage: (todo: NotifyTodo) => Promise<void>;
   openEmptyTeam: (teamId: string) => void;
+  /** 打开命令面板搜正文；侧栏只搜标题。 */
+  openSearch: () => void;
   /** `selectId` 为 undefined 时保留当前页，null 时回到第一页。 */
   reloadPages: (selectId?: string | null) => Promise<void>;
   /** 退出或解散团队后，子页面清掉跟这个团队有关的界面。 */
@@ -30,6 +32,8 @@ export type WorkspaceContextValue = {
   setPagesReady: Dispatch<SetStateAction<boolean>>;
   teams: TeamInfo[];
   teamsReady: boolean;
+  /** 最近一次团队列表没拉到；这时沿用上次的列表 */
+  teamsFailed: boolean;
   activeTeamId: string | null;
   setActiveTeamId: Dispatch<SetStateAction<string | null>>;
   setHint: Dispatch<SetStateAction<string>>;
@@ -40,6 +44,8 @@ export type WorkspaceContextValue = {
   setSelectedPageId: (id: string | null) => void;
   openLogin: (replace?: boolean) => void;
   sync: {
+    /** 正在询问要不要同步，别的面板先不要盖上来 */
+    asking: boolean;
     pending: number;
     open: () => void;
   };

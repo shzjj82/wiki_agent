@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -65,5 +66,64 @@ describe("desktop server startup helpers", () => {
     });
     expect(remote.statusCode).toBe(200);
     expect(remote.headers["content-encoding"]).toBe("gzip");
+  });
+
+  it("serves the app for page addresses and keeps 404 for missing files", async () => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-agent-dist-"));
+    fs.writeFileSync(path.join(dist, "index.html"), "<html>app</html>");
+    const port = await startDesktopServer(dist);
+    const page = { accept: "text/html,application/xhtml+xml" };
+
+    for (const pathname of ["/app/team/t1", "/login", "/s/token", "/some-old-page"]) {
+      const res = await request(port, pathname, page);
+      expect(res.statusCode, pathname).toBe(200);
+      expect(res.body).toContain("app");
+    }
+    const slash = await request(port, "/login/?redirect=%2Fapp", page);
+    expect(slash.statusCode).toBe(308);
+    expect(slash.headers.location).toBe("/login?redirect=%2Fapp");
+
+    expect((await request(port, "/assets/gone.js", page)).statusCode).toBe(404);
+    expect((await request(port, "/some-old-page", { accept: "application/json" })).statusCode).toBe(404);
+    expect((await request(port, "/app/%E0%A4%A", page)).statusCode).toBe(400);
+  });
+
+  it("forwards websocket data in both directions", async () => {
+    const gateway = http.createServer();
+    gateway.on("upgrade", (_req, socket, head) => {
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nhello");
+      if (head.length) socket.write(`echo:${head.toString()}`);
+      socket.on("data", (chunk: Buffer) => socket.write(`echo:${chunk.toString()}`));
+    });
+    await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+    const address = gateway.address() as net.AddressInfo;
+    const before = process.env.GATEWAY_BASE_URL;
+    process.env.GATEWAY_BASE_URL = `http://127.0.0.1:${address.port}`;
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-agent-dist-"));
+    fs.writeFileSync(path.join(dist, "index.html"), "<html>app</html>");
+    try {
+      const port = await startDesktopServer(dist);
+      const received = await new Promise<string>((resolve, reject) => {
+        let text = "";
+        const client = net.connect(port, "127.0.0.1", () => {
+          client.write(
+            `GET /wiki/notifications/socket?token=t HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nping`,
+          );
+        });
+        client.on("data", (chunk) => {
+          text += chunk.toString();
+          if (text.includes("hello") && text.includes("echo:ping")) {
+            client.destroy();
+            resolve(text);
+          }
+        });
+        client.on("error", reject);
+      });
+      expect(received).toContain("101");
+    } finally {
+      if (before === undefined) delete process.env.GATEWAY_BASE_URL;
+      else process.env.GATEWAY_BASE_URL = before;
+      gateway.close();
+    }
   });
 });

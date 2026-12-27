@@ -52,6 +52,7 @@ function upsertThread(threads: WritingThread[], thread: WritingThread): WritingT
 export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onInserted }: Options) {
   const [enabled, setEnabled] = useState(true);
   const [statusError, setStatusError] = useState("");
+  const [needLogin, setNeedLogin] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -177,11 +178,13 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
     // 先看本地登录；未登录直接关 AI，不再假装查本地写作代理
     if (!loadSession()?.token) {
       setEnabled(false);
+      setNeedLogin(true);
       const msg = aiErrorMessage("UNAUTHORIZED");
       setStatusError(msg);
       setError(msg);
       return () => abortInFlight();
     }
+    setNeedLogin(false);
     void aiStatus().then((data) => {
       setEnabled(data.enabled);
       const msg = data.enabled ? "" : aiErrorMessage(data.reason || "AI_NOT_CONFIGURED");
@@ -487,6 +490,7 @@ export function useSpotlightChat({ open, pageId = "", editor, insertIndex, onIns
 
   return {
     enabled,
+    needLogin,
     prompt,
     setPrompt,
     error,

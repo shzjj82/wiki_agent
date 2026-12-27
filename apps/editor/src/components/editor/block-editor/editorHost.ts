@@ -133,11 +133,12 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
     // 移动端 / 嵌入态不自动聚焦，避免弹层一开就抢键盘
     autofocus: !host.readOnly && !host.isMobile && !host.embed,
     minHeight: host.embed ? 80 : 40,
-    placeholder: host.t("blockEditor.placeholder"),
+    placeholder: host.t(host.isMobile ? "blockEditor.placeholderShort" : "blockEditor.placeholder"),
     i18n: editorI18n(),
     tools: createEditorTools({
       inlineToolbar: host.inlineToolbar,
       embed: host.embed,
+      snapshot: host.snapshot,
       t: host.t,
       readColorStyleRef: host.readColorStyleRef,
       linkPagesRef: host.linkPagesRef,

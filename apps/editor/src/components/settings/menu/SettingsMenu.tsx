@@ -6,7 +6,6 @@ import { CheckUpdateSlot } from "@/components/settings/update";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverSeparator, PopoverTrigger } from "@/components/ui/popover";
 import { isDesktopApp } from "@/lib/ai/skills";
-import { useIsMobile } from "@/hooks/useMediaQuery";
 import { normalizeAppVersion } from "@/lib/webVersion";
 
 const iconProps = { size: 16 };
@@ -29,8 +28,6 @@ export function SettingsMenu({
   onJoinTeam,
 }: Props) {
   const { t } = useTranslation();
-  const isMobile = useIsMobile();
-  const showSettings = !isMobile;
   const showUpdate = isDesktopApp();
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -69,49 +66,40 @@ export function SettingsMenu({
           >
             {t("team.joinTeam")}
           </button>
-          {showSettings || showUpdate ? (
-            <>
-              <PopoverSeparator />
-              {showSettings ? (
+          <PopoverSeparator />
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              setSettingsOpen(true);
+            }}
+          >
+            <Settings {...iconProps} size={14} />
+            {t("settingsMenu.settings")}
+          </button>
+          {showUpdate ? (
+            <CheckUpdateSlot>
+              {(check) => (
                 <button
                   type="button"
                   className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
                   onClick={() => {
                     setOpen(false);
-                    setSettingsOpen(true);
+                    check();
                   }}
                 >
-                  <Settings {...iconProps} size={14} />
-                  {t("settingsMenu.settings")}
+                  <RefreshCw {...iconProps} size={14} />
+                  <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
+                  {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
                 </button>
-              ) : null}
-              {showUpdate ? (
-                <CheckUpdateSlot>
-                  {(check) => (
-                    <button
-                      type="button"
-                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
-                      onClick={() => {
-                        setOpen(false);
-                        check();
-                      }}
-                    >
-                      <RefreshCw {...iconProps} size={14} />
-                      <span className="min-w-0 flex-1 truncate">{t("appUpdate.check")}</span>
-                      {appVersion ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span> : null}
-                    </button>
-                  )}
-                </CheckUpdateSlot>
-              ) : <div className="flex justify-between h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted">
-                
-                <span className="flex items-center gap-2"><RefreshCw {...iconProps} size={14} />{t("appUpdate.version")}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span>
-              </div>}
-              <PopoverSeparator />
-            </>
-          ) : (
-            <PopoverSeparator />
-          )}
+              )}
+            </CheckUpdateSlot>
+          ) : <div className="flex h-8 w-full items-center justify-between gap-2 px-2 text-left">
+            <span className="flex items-center gap-2"><RefreshCw {...iconProps} size={14} />{t("appUpdate.version")}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{appVersion}</span>
+          </div>}
+          <PopoverSeparator />
           <button
             type="button"
             className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"

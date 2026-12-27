@@ -15,6 +15,7 @@ export type AttachmentToolConfig = {
 
 const TRASH_SVG = lucideSvg("trash", 16);
 const PAPERCLIP_SVG = lucideSvg("paperclip", 18);
+const FILE_SVG = lucideSvg("file-text", 24);
 
 function isAttachment(data: unknown): data is AttachmentData {
   const value = data as Partial<AttachmentData> | undefined;
@@ -73,8 +74,9 @@ export class AttachmentTool implements BlockTool {
     meta.className = "cdx-attachment__meta";
 
     const kind = this.data ? fileKind(this.data.name) : null;
-    if (this.data && kind) {
-      icon.innerHTML = fileTypeSvg(kind, 28);
+    if (this.data) {
+      // 类型表里没有的扩展名也是已选好的文件，用通用图标，照样能打开和下载
+      icon.innerHTML = kind ? fileTypeSvg(kind, 28) : FILE_SVG;
       name.textContent = this.data.name;
       meta.textContent = formatFileSize(this.data.size);
       this.wrapper.setAttribute("aria-label", `${t("attachment.open")}: ${this.data.name}`);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { EditorPage } from "@/store/localStore";
-import { pickSyncPlan, requiredSyncKeys, syncItems, syncPlanSize, type SyncPlan } from "@/store/localSync";
+import { pickSyncPlan, remoteIdOfLocal, requiredSyncKeys, syncItems, syncPlanSize, type SyncPlan } from "@/store/localSync";
 
 function page(id: string, extra: Partial<EditorPage> = {}): EditorPage {
   return {
@@ -56,6 +56,16 @@ describe("requiredSyncKeys", () => {
     seed([linked, host]);
     const required = requiredSyncKeys(plan([linked, host]), new Set(["create:host"]));
     expect([...required]).toEqual(["create:linked"]);
+  });
+});
+
+describe("remoteIdOfLocal", () => {
+  it("finds the cloud page only for the account it was synced to", () => {
+    seed([page("local", { remote: { user: "u", id: "cloud", syncedAt: "" } }), page("draft")]);
+    expect(remoteIdOfLocal("local", "u")).toBe("cloud");
+    expect(remoteIdOfLocal("local", "other")).toBeNull();
+    expect(remoteIdOfLocal("draft", "u")).toBeNull();
+    expect(remoteIdOfLocal("missing", "u")).toBeNull();
   });
 });
 

@@ -14,17 +14,17 @@ type Listener = (event: NotifySocketEvent) => void;
 
 const DEFAULT_PUBLIC_GATEWAY = "https://api.championsea.online";
 
-function socketHttpBase(): string {
-  if (GATEWAY_BASE_URL) return GATEWAY_BASE_URL;
-  // 开发走同源 Vite 代理；线上浏览器空基址时直连公网网关（WebSocket 不吃 CORS）
-  if (import.meta.env.DEV && typeof window !== "undefined") {
-    return window.location.origin;
-  }
-  return DEFAULT_PUBLIC_GATEWAY;
+/**
+ * 与 HTTP 一样先走同源 `/wiki`（Vite、桌面服务和线上网页服务都会转发 upgrade）。
+ * 前面的反代没有放行 WebSocket 时，再直连公网网关。
+ */
+export function socketBases(origin = window.location.origin, dev = import.meta.env.DEV): string[] {
+  if (GATEWAY_BASE_URL) return [GATEWAY_BASE_URL];
+  return dev || origin === DEFAULT_PUBLIC_GATEWAY ? [origin] : [origin, DEFAULT_PUBLIC_GATEWAY];
 }
 
-export function buildNotifySocketUrl(token: string): string {
-  const url = new URL("/wiki/notifications/socket", socketHttpBase());
+export function buildNotifySocketUrl(token: string, base = socketBases()[0]): string {
+  const url = new URL("/wiki/notifications/socket", base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("token", token);
   return url.toString();
@@ -64,6 +64,8 @@ export function connectNotifySocket(
   let retry = 0;
   let timer = 0;
   let pingTimer = 0;
+  const bases = socketBases();
+  let baseIndex = 0;
 
   const clearTimers = () => {
     if (timer) {
@@ -93,10 +95,11 @@ export function connectNotifySocket(
         schedule();
         return;
       }
-      const url = buildNotifySocketUrl(ready.token);
-      socket = new WebSocket(url);
+      socket = new WebSocket(buildNotifySocketUrl(ready.token, bases[baseIndex]));
+      let opened = false;
       socket.addEventListener("open", () => {
         retry = 0;
+        opened = true;
         // 浏览器 WebSocket 无应用层 ping；服务端会 ping，这里只保活重连节奏
         pingTimer = window.setInterval(() => {
           if (socket?.readyState === WebSocket.OPEN) {
@@ -120,6 +123,8 @@ export function connectNotifySocket(
         clearTimers();
         socket = null;
         if (!closed) {
+          // 从没连上过才换地址；连上后断开的继续用这个
+          if (!opened) baseIndex = (baseIndex + 1) % bases.length;
           retry += 1;
           schedule();
         }

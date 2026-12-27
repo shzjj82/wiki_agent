@@ -37,6 +37,8 @@ type Props = {
   uploading: boolean;
   enabled: boolean;
   error: string;
+  /** 还没登录时才有：在提示旁边给出登录按钮 */
+  onLogin?: () => void;
   canSend: boolean;
   onAddFiles: (files: File[]) => void;
   onSend: () => void;
@@ -70,6 +72,7 @@ export function SpotlightChatPane({
   uploading,
   enabled,
   error,
+  onLogin,
   canSend,
   onAddFiles,
   onSend,
@@ -254,7 +257,16 @@ export function SpotlightChatPane({
           }
         }}
       >
-        {error ? <p className="text-destructive mb-2 text-xs">{error}</p> : null}
+        {onLogin ? (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-muted-foreground text-xs">{error || t("ai.sessionExpired")}</p>
+            <Button type="button" size="sm" onClick={onLogin}>
+              {t("app.logIn")}
+            </Button>
+          </div>
+        ) : error ? (
+          <p className="text-destructive mb-2 text-xs">{error}</p>
+        ) : null}
         <div className="rounded-2xl border border-border/40 bg-muted/20 px-2.5 pt-2.5 pb-2 focus-within:border-border/70">
           {attachments.length ? (
             <PendingAttachments
@@ -279,7 +291,7 @@ export function SpotlightChatPane({
             enterKeyHint="send"
             placeholder={quote ? t("spotlight.askAboutTheSelection") : t("spotlight.messagePlaceholder")}
             aria-label={t("spotlight.messageLabel")}
-            className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 sm:text-sm"
+            className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 md:text-sm"
             onChange={(event) => onPromptChange(event.target.value)}
             onPaste={(event) => {
               const files = filesFromClipboard(event.clipboardData);

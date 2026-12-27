@@ -64,7 +64,7 @@ export function isRetryableSaveError(err: unknown): boolean {
   if (isMissingPageError(err)) {
     return false;
   }
-  if (err instanceof TypeError) {
+  if (err instanceof TypeError || (err instanceof Error && err.cause instanceof DOMException && err.cause.name === "TimeoutError")) {
     return true;
   }
   if (!(err instanceof Error) || err.message === "UNAUTHORIZED") {

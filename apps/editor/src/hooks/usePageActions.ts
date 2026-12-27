@@ -34,7 +34,6 @@ export function usePageActions({
   readOnlyRef,
   refreshLocal,
   refreshRemote,
-  setEmptyTeamId,
 }: {
   page: EditorPage | null;
   setPage: Dispatch<SetStateAction<EditorPage | null>>;
@@ -49,7 +48,6 @@ export function usePageActions({
     selectId?: string | null,
     history?: "push" | "replace",
   ) => Promise<{ page: EditorPage | null; nodes: PageNode[] } | null>;
-  setEmptyTeamId: Dispatch<SetStateAction<string | null>>;
 }) {
   const { t } = useTranslation();
   const { session, sessionRef, nodes, setNodes, teams, activeTeamId, setActiveTeamId, setSidebarOpen, setError, setHint } = useWorkspace();
@@ -100,7 +98,6 @@ export function usePageActions({
     readOnlyRef,
     refreshLocal,
     refreshRemote,
-    setEmptyTeamId,
     pendingDrop,
     setPendingDrop,
     importBusy,

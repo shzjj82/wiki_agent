@@ -1,7 +1,7 @@
 import type { MutableRefObject, ReactNode } from "react";
 import { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Cloud, Download, Ellipsis, FileOutput, HardDrive, Menu, Redo2, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { Cloud, Download, Ellipsis, FileOutput, HardDrive, List, Menu, Redo2, RefreshCw, Settings, Trash2, Undo2 } from "lucide-react";
 import type { EditorJsDocument } from "@myblog/shared";
 import type EditorJS from "@editorjs/editorjs";
 import { BlockEditor, type EditorHistoryApi } from "@/components/editor/block-editor";
@@ -9,12 +9,15 @@ import { MobileIoSheet } from "@/components/editor/block-editor/chrome/MobileBlo
 import type { PageLinkData } from "@/components/editor/block-editor/tools/PageLinkTool";
 import type { TodoBlockDetailRequest } from "@/components/editor/block-editor/tools/TodoBlockTool";
 import { EmptyState } from "@/components/editor/empty-state";
+import { OutlineSheet } from "@/components/editor/outline";
+import { AppSettings } from "@/components/settings/app";
 import { FileDropZone } from "@/components/editor/file-drop";
 import { AttachFileIcon, FileTypeIcon } from "@/components/shared/file-type-icon";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { isDesktopShell } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStatus } from "@/layouts/workspace/context";
 import { isImportImage, partitionImportFiles } from "@/lib/document/fileKinds";
@@ -30,7 +33,9 @@ function isMac() {
 }
 
 /** 和编辑器划词按钮同一套写法：Mac 用 ⌘，其它平台用 Ctrl */
-function commandShortcut(chord: "undo" | "redo" | "refresh") {
+function commandShortcut(chord: "undo" | "redo" | "refresh"): string | undefined {
+  // 网页里 Cmd/Ctrl+R 是浏览器刷新，只有桌面端用它刷新当前文档
+  if (chord === "refresh" && !isDesktopShell()) return undefined;
   if (isMac()) {
     if (chord === "undo") return "⌘ + Z";
     if (chord === "redo") return "⇧ + ⌘ + Z";
@@ -105,6 +110,10 @@ type Props = {
   page: EditorPage | null;
   opening: boolean;
   emptyTeamId: string | null;
+  emptyTeamName?: string;
+  emptyTeamWritable: boolean;
+  /** 从空团队回到刚才的页面 */
+  onBackToPage?: () => void;
   pageReadOnly: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -117,6 +126,8 @@ type Props = {
   onExport: (format: ExportFormat) => void;
   onDeletePage: () => void;
   onOpenWiki: () => void;
+  /** 浮窗盖在正文右下角时，正文底部多留一段滚动空间 */
+  chatOpen: boolean;
   workEnabled: boolean;
   onOpenWork: () => void;
   languageSwitch: ReactNode;
@@ -161,6 +172,9 @@ export function EditorWorkspace(props: Props) {
     page,
     opening,
     emptyTeamId,
+    emptyTeamName,
+    emptyTeamWritable,
+    onBackToPage,
     pageReadOnly,
     canUndo,
     canRedo,
@@ -173,6 +187,7 @@ export function EditorWorkspace(props: Props) {
     onExport,
     onDeletePage,
     onOpenWiki,
+    chatOpen,
     workEnabled,
     onOpenWork,
     languageSwitch,
@@ -202,6 +217,9 @@ export function EditorWorkspace(props: Props) {
   } = props;
   const blocked = !page || emptyTeamId !== null;
   const [ioMode, setIoMode] = useState<"export" | null>(null);
+  const [outlineRoot, setOutlineRoot] = useState<HTMLElement | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const [importImages, setImportImages] = useState<{ files: File[]; nonce: number } | null>(null);
   const mobileImportRef = useRef<HTMLInputElement>(null);
 
@@ -217,16 +235,16 @@ export function EditorWorkspace(props: Props) {
 
   return (
     <TooltipPrimitive.Provider delayDuration={70}>
-    <main className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+    <main ref={mainRef} className="flex h-full min-h-0 min-w-0 flex-col bg-background">
       <header
         className={cn(
-          "flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pb-1 text-xs text-muted-foreground sm:gap-4 sm:border-b-0 sm:pb-0",
+          "flex shrink-0 items-center justify-between gap-2 border-b border-border/60 pb-1 text-xs text-muted-foreground md:gap-4 md:border-b-0 md:pb-0",
           isMobile
             ? "touch-none pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
-            : "px-3 pt-2 sm:px-6 sm:pt-3",
+            : "px-3 pt-2 md:px-6 md:pt-3",
         )}
       >
-        <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
+        <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 md:gap-3">
           {isMobile ? (
             <Button type="button" variant="ghost" size="icon-sm" aria-label={t("app.openPageList")} aria-expanded={sidebarOpen} onClick={onOpenSidebar}>
               <Menu {...iconProps} />
@@ -234,7 +252,7 @@ export function EditorWorkspace(props: Props) {
           ) : null}
           <span className="inline-flex shrink-0 items-center gap-1.5">
             {remote ? <Cloud {...iconProps} size={14} /> : <HardDrive {...iconProps} size={14} />}
-            <span className="hidden sm:inline">{remote ? t("app.remote") : t("app.local")}</span>
+            <span className="hidden md:inline">{remote ? t("app.remote") : t("app.local")}</span>
           </span>
           <span className={cn("min-w-0 truncate", error && "text-destructive")}>{error || hint}</span>
         </span>
@@ -258,7 +276,7 @@ export function EditorWorkspace(props: Props) {
             onImportFile(file);
           }}
         />
-          <span className="hidden shrink-0 items-center gap-2 sm:inline-flex">
+          <span className="hidden shrink-0 items-center gap-2 md:inline-flex">
             {syncPending > 0 ? (
               <ActionTip label={t("common.syncLocalPages")}>
                 <Button type="button" variant="outline" size="sm" onClick={onOpenSync}>
@@ -283,7 +301,7 @@ export function EditorWorkspace(props: Props) {
               </Button>
             </ActionTip>
             <ActionTip label={t("common.import")}>
-              <Button type="button" variant="outline" size="sm" disabled={blocked} onClick={() => importInputRef.current?.click()}>
+              <Button type="button" variant="outline" size="sm" disabled={blocked || pageReadOnly} onClick={() => importInputRef.current?.click()}>
                 <Download {...iconProps} />
                 {t("common.import")}
               </Button>
@@ -333,7 +351,7 @@ export function EditorWorkspace(props: Props) {
               </ActionTip>
             ) : null}
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 sm:hidden">
+          <span className="inline-flex shrink-0 items-center gap-1 md:hidden">
             <ActionTip label={t("app.refresh")} shortcut={commandShortcut("refresh")}>
               <Button type="button" variant="outline" size="icon" aria-label={t("app.refresh")} disabled={refreshing} onClick={onRefresh}>
                 <RefreshCw {...iconProps} className={cn(refreshing && "animate-spin")} />
@@ -373,6 +391,16 @@ export function EditorWorkspace(props: Props) {
                       </>
                     ) : null}
                     <MenuRow
+                      icon={<List {...iconProps} />}
+                      disabled={blocked}
+                      onClick={() => {
+                        onMobileMenu(false);
+                        setOutlineRoot(mainRef.current?.querySelector<HTMLElement>(".notion-editor") ?? null);
+                      }}
+                    >
+                      {t("blockEditor.outline")}
+                    </MenuRow>
+                    <MenuRow
                       icon={<Download {...iconProps} />}
                       disabled={blocked || pageReadOnly}
                       onClick={() => {
@@ -404,6 +432,15 @@ export function EditorWorkspace(props: Props) {
                       {t("common.delete")}
                     </MenuRow>
                     <div className="mx-3 my-1 h-px bg-border" />
+                    <MenuRow
+                      icon={<Settings {...iconProps} />}
+                      onClick={() => {
+                        onMobileMenu(false);
+                        setSettingsOpen(true);
+                      }}
+                    >
+                      {t("preferences.open")}
+                    </MenuRow>
                     <div className="flex h-11 items-center justify-between gap-2 px-3">
                       <span className="text-sm text-muted-foreground">{t("common.language")}</span>
                       {languageSwitch}
@@ -422,9 +459,9 @@ export function EditorWorkspace(props: Props) {
             ) : null}
           </span>
       </header>
-      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className="min-h-0 min-w-0 flex-1" onDrop={onDrop}>
+      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className={cn("min-h-0 min-w-0 flex-1", chatOpen && "editor-chat-open")} onDrop={onDrop}>
         {emptyTeamId ? (
-          <EmptyState hasPages={false} onCreate={() => onCreatePage(null, emptyTeamId)} />
+          <EmptyState hasPages={false} teamName={emptyTeamName} canCreate={emptyTeamWritable} onCreate={() => onCreatePage(null, emptyTeamId)} onBack={onBackToPage} />
         ) : opening ? (
           <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground">
             {t("app.openingDocument")}
@@ -474,6 +511,8 @@ export function EditorWorkspace(props: Props) {
               takeMobileImport(files);
             }}
           />
+          {outlineRoot ? <OutlineSheet root={outlineRoot} onClose={() => setOutlineRoot(null)} /> : null}
+          <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
           <MobileIoSheet
             mode={ioMode}
             onClose={() => setIoMode(null)}

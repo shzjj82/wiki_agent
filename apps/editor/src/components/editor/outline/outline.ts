@@ -41,6 +41,14 @@ export function outlineFrame(scrollerLeft: number, scrollerRight: number, open: 
   return { left: tickRight - width, width, side: "left" };
 }
 
+/** 标题少于这个数时不值得一直占着右侧 */
+const PINNED_MIN_ITEMS = 3;
+
+/** 正文栏右侧放得下整张目录时，默认展开，不必悬停。 */
+export function outlineRoomy(contentRight: number, scrollerRight: number, count: number): boolean {
+  return count >= PINNED_MIN_ITEMS && scrollerRight - SCROLLBAR_INSET - contentRight >= EXPANDED_MAX + EDGE;
+}
+
 const TICK_HEIGHT = 2;
 const TICK_PADDING = 8;
 const PREFERRED_TICK_GAP = 10;

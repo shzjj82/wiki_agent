@@ -58,6 +58,10 @@ function textWidth(input: HTMLInputElement): number {
 
 export function visibleItemsTodo(tool: TodoBlockTool): TodoItem[] {
   return tool.data.items.filter((item) => {
+    // 没有正文的那一行是给编辑用的占位，只读时不显示
+    if (tool.readOnly && !item.text.trim()) {
+      return false;
+    }
     if (tool.tab === "ended") {
       return isEnded(item.status);
     }
@@ -71,6 +75,10 @@ export function visibleItemsTodo(tool: TodoBlockTool): TodoItem[] {
 }
 
 export function emptyTabMessageTodo(tool: TodoBlockTool): string {
+  // 分享页没有页面 id，也不拉列表；快照里没带任务时说明原因
+  if (tool.readOnly && !tool.getPageId() && tool.data.listId && !hasVisibleWorkTodo(tool)) {
+    return t("todo.snapshotEmpty");
+  }
   if (tool.tab === "ended") {
     return t("todo.emptyEnded");
   }
@@ -86,6 +94,13 @@ export function paintTodo(tool: TodoBlockTool) {
   const focusId = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.todoFocus : undefined;
   const body = tool.gantt ? ganttViewTodo(tool) : listViewTodo(tool);
   tool.wrapper.replaceChildren(headerTodo(tool), body, footerTodo(tool));
+  if (tool.notice) {
+    const notice = document.createElement("p");
+    notice.className = "cdx-todo__notice";
+    notice.setAttribute("role", "alert");
+    notice.textContent = tool.notice;
+    tool.wrapper.append(notice);
+  }
   scheduleGanttHeightTodo(tool, body);
   if (!focusId) {
     return;
@@ -169,6 +184,13 @@ export function headerTodo(tool: TodoBlockTool): HTMLElement {
   bar.className = "cdx-todo__head";
   if (!tool.gantt) {
     bar.append(tabsTodo(tool));
+  }
+  if (!tool.readOnly && tool.getPageId() && !loadSession()) {
+    const local = document.createElement("span");
+    local.className = "cdx-todo__local";
+    local.textContent = t("todo.localOnly");
+    local.title = t("todo.localOnlyHint");
+    bar.append(local);
   }
   bar.append(notifyControlTodo(tool));
   return bar;
@@ -1107,7 +1129,13 @@ export function openEditDetailTodo(tool: TodoBlockTool, item: TodoItem) {
   tool.onOpenDetail({
     creating: false,
     pageId: tool.getPageId(),
-    draft: { title: item.text, content: item.content ?? "", status: displayStatus(item, tool.data.notify) },
+    draft: {
+      title: item.text,
+      content: item.content ?? "",
+      status: displayStatus(item, tool.data.notify),
+      start: item.start,
+      end: item.end,
+    },
     onStatus: async (status) => {
       item.status = status;
       tool.tab = status === "in_progress" ? "in_progress" : status === "pending" ? "pending" : "ended";
@@ -1180,6 +1208,7 @@ export function removeItemTodo(tool: TodoBlockTool, id: string) {
   const item = tool.data.items[index];
   const previous = tool.data.items[index - 1];
   tool.data.items.splice(index, 1);
+  tool.notice = "";
   tool.commit();
   paintTodo(tool);
   if (previous) {
@@ -1193,8 +1222,12 @@ export function removeItemTodo(tool: TodoBlockTool, id: string) {
   void deleteTodo(session, remoteId).catch((err) => {
     console.warn("[todo-delete]", err);
     if (!tool.wrapper.isConnected) return;
-    if (tool.data.items.some((entry) => entry.id === item.id || entry.remoteId === remoteId)) return;
-    tool.data.items.splice(Math.min(index, tool.data.items.length), 0, item);
+    // 列表缓存可能已经把它补到了末尾，统一放回原来的位置
+    const others = tool.data.items.filter((entry) => entry.id !== item.id && entry.remoteId !== remoteId);
+    others.splice(Math.min(index, others.length), 0, item);
+    tool.data.items = others;
+    tool.notice = t("todo.removeFailed", { name: item.text.trim(), error: err instanceof Error ? err.message : "" }).trim();
+    tool.commit();
     paintTodo(tool);
   });
 }

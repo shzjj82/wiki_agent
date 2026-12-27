@@ -121,18 +121,30 @@ export async function deleteTodo(session: RemoteSession, id: string): Promise<vo
   }
 }
 
-/** 打开页面上的待办块时，一次取回这份列表的四态任务 */
+const TODO_PAGE_SIZE = 100;
+/** 单次最多取这么多页，防止总数异常时一直请求 */
+const TODO_MAX_PAGES = 20;
+
+/** 网关每页最多 100 条，超过时逐页取完 */
+export async function fetchAllTodos(session: RemoteSession, query: string): Promise<NotifyTodo[]> {
+  const items: NotifyTodo[] = [];
+  for (let page = 1; page <= TODO_MAX_PAGES; page += 1) {
+    const result = await request<Page<NotifyTodo>>(session, "GET", `/wiki/todos?${query}&page=${page}&pageSize=${TODO_PAGE_SIZE}`);
+    const rows = result.items ?? [];
+    items.push(...rows);
+    if (rows.length < TODO_PAGE_SIZE || items.length >= (result.total ?? 0)) break;
+  }
+  return items;
+}
+
+/** 打开页面上的待办块时，取回这份列表的四态任务 */
 export async function loadListTasks(session: RemoteSession, pageId: string, listId: string): Promise<NotifyTodo[]> {
   const page = pageId.trim();
   const list = listId.trim();
   if (!page || !list) return [];
-  const result = await request<Page<NotifyTodo>>(
-    session,
-    "GET",
-    `/wiki/todos?pageId=${encodeURIComponent(page)}&status=pending,in_progress,done,cancelled&page=1&pageSize=100`,
-  );
+  const rows = await fetchAllTodos(session, `pageId=${encodeURIComponent(page)}&status=pending,in_progress,done,cancelled`);
   const seen = new Set<string>();
-  const items = (result.items ?? []).filter((todo) => {
+  const items = rows.filter((todo) => {
     if (!todo?.id || seen.has(todo.id) || taskListId(todo) !== list || isTodoListRecord(todo)) return false;
     seen.add(todo.id);
     return true;
@@ -200,11 +212,13 @@ export async function ensureTodoList(session: RemoteSession, pageId: string, lis
   });
 }
 
-async function fetchNoticePage(session: RemoteSession, unread: boolean): Promise<Page<NotifyNotice>> {
+const NOTICE_PAGE_SIZE = 20;
+
+async function fetchNoticePage(session: RemoteSession, unread: boolean, page = 1): Promise<Page<NotifyNotice>> {
   return request<Page<NotifyNotice>>(
     session,
     "GET",
-    `/wiki/notifications?unread=${unread ? 1 : 0}&page=1&pageSize=20`,
+    `/wiki/notifications?unread=${unread ? 1 : 0}&page=${page}&pageSize=${NOTICE_PAGE_SIZE}`,
   );
 }
 
@@ -214,6 +228,7 @@ export async function refreshUnreadNoticeCount(session: RemoteSession): Promise<
   const count = data.count ?? 0;
   const prev = liveSnapshot;
   liveSnapshot = {
+    ...prev,
     openTodoCount: prev?.openTodoCount ?? 0,
     unreadNoticeCount: count,
     todos: prev?.todos ?? [],
@@ -225,8 +240,8 @@ export async function refreshUnreadNoticeCount(session: RemoteSession): Promise<
 }
 
 export async function fetchNotifySnapshot(session: RemoteSession): Promise<NotifySnapshot> {
-  const [todos, unreadNotice, unreadPage, readPage] = await Promise.all([
-    request<Page<NotifyTodo>>(session, "GET", "/wiki/todos?status=pending,in_progress&page=1&pageSize=100"),
+  const [raw, unreadNotice, unreadPage, readPage] = await Promise.all([
+    fetchAllTodos(session, "status=pending,in_progress"),
     request<{ count: number }>(session, "GET", "/wiki/notifications/unread-count"),
     fetchNoticePage(session, true),
     fetchNoticePage(session, false).catch(async () => {
@@ -236,19 +251,34 @@ export async function fetchNotifySnapshot(session: RemoteSession): Promise<Notif
       return { ...all, items, total: items.length };
     }),
   ]);
-  const raw = todos.items ?? [];
   const items = raw.filter((todo) => todo?.id && isActiveTodoStatus(todo.status) && !isTodoListRecord(todo));
   for (const todo of items) publishTodo(todo);
-  const listCount = raw.filter(isTodoListRecord).length;
   const unreadItems = unreadPage.items ?? [];
   return {
-    openTodoCount: Math.max(0, (todos.total ?? items.length) - listCount),
+    openTodoCount: items.length,
     unreadNoticeCount: unreadNotice.count ?? unreadPage.total ?? unreadItems.length,
     todos: items,
     notices: unreadItems,
     // unread=0 成功时直接用；全量回退里已按 readAt 过滤
     readNotices: readPage.items ?? [],
+    noticeTotal: unreadPage.total ?? unreadItems.length,
+    readTotal: readPage.total ?? readPage.items?.length ?? 0,
   };
+}
+
+/** 接着已加载的条数再取一页通知，去重后并进当前列表 */
+export async function loadMoreNotices(session: RemoteSession, unread: boolean): Promise<void> {
+  const key = unread ? "notices" : "readNotices";
+  const loaded = liveSnapshot?.[key] ?? [];
+  const next = await fetchNoticePage(session, unread, Math.floor(loaded.length / NOTICE_PAGE_SIZE) + 1);
+  if (!liveSnapshot) return;
+  const current = liveSnapshot[key];
+  const seen = new Set(current.map((item) => item.id));
+  const merged = [...current, ...(next.items ?? []).filter((item) => !seen.has(item.id))];
+  // 这一页没有新内容时把总数收到已加载条数，按钮随之消失
+  const total = merged.length === current.length ? merged.length : (next.total ?? merged.length);
+  liveSnapshot = { ...liveSnapshot, [key]: merged, [unread ? "noticeTotal" : "readTotal"]: total };
+  emitNotifySnapshot();
 }
 
 let liveSnapshot: NotifySnapshot | null = null;

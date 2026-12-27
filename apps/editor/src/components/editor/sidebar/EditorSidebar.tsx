@@ -1,6 +1,7 @@
-import type { MutableRefObject, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { CircleArrowUp, Search, Users, X } from "lucide-react";
+import { CircleArrowUp, Search, Settings, Users, X } from "lucide-react";
+import { AppSettings } from "@/components/settings/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NotifyBell } from "@/components/editor/notify";
@@ -49,6 +50,11 @@ type Props = {
   onLeaveTeam?: (team: TeamInfo) => void;
   onDissolveTeam?: (team: TeamInfo) => void;
   onOpenEmptyTeam?: (teamId: string) => void;
+  teamsFailed: boolean;
+  onRetryTeams: () => void;
+  /** 只在看空团队时传入：点「个人文章」回到最近的个人文档 */
+  onOpenPersonal?: () => void;
+  onSearchContent: () => void;
   onOpen: (id: string) => void;
   onOpenPage: (id: string) => void | Promise<void>;
   onCreateChild: (parentId: string) => void;
@@ -87,6 +93,10 @@ export function EditorSidebar({
   onLeaveTeam,
   onDissolveTeam,
   onOpenEmptyTeam,
+  teamsFailed,
+  onRetryTeams,
+  onOpenPersonal,
+  onSearchContent,
   onOpen,
   onOpenPage,
   onCreateChild,
@@ -101,6 +111,7 @@ export function EditorSidebar({
   onLogin,
 }: Props) {
   const { t } = useTranslation();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   function startResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -133,7 +144,7 @@ export function EditorSidebar({
     <aside
       className={cn(
         "relative flex h-full min-h-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground",
-        isMobile && "fixed inset-y-0 left-0 z-50 w-[min(84vw,320px)] transition-transform duration-200 ease-out",
+        isMobile && "fixed inset-y-0 left-0 z-50 w-[min(84vw,360px)] transition-transform duration-200 ease-out",
         isMobile && open && "translate-x-0 shadow-[12px_0_32px_rgb(0_0_0/0.14)]",
         isMobile && !open && "-translate-x-full shadow-none",
       )}
@@ -189,6 +200,10 @@ export function EditorSidebar({
         onLeaveTeam={onLeaveTeam}
         onDissolveTeam={onDissolveTeam}
         onOpenEmptyTeam={onOpenEmptyTeam}
+        teamsFailed={teamsFailed}
+        onRetryTeams={onRetryTeams}
+        onOpenPersonal={onOpenPersonal}
+        onSearchContent={onSearchContent}
         onOpen={onOpen}
         onCreateChild={onCreateChild}
         onDelete={onDelete}
@@ -197,7 +212,9 @@ export function EditorSidebar({
         onShare={onShare}
       />
       )}
-      <div className="mt-3 flex items-center gap-0.5 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
+      <div className="mt-3 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
+        {session ? null : <p className="mb-1 px-2 leading-5">{t("app.localOnly")}</p>}
+        <div className="flex items-center gap-0.5">
         {session ? (
           <>
             <div className="min-w-0 flex-1">{accountMenu}</div>
@@ -208,6 +225,9 @@ export function EditorSidebar({
             <Button type="button" variant="ghost" size="sm" className="min-w-0 flex-1 justify-start" onClick={onLogin}>
               <Users {...iconProps} />
               {t("app.logIn")}
+            </Button>
+            <Button type="button" variant="ghost" size="icon" aria-label={t("settingsMenu.settings")} title={t("settingsMenu.settings")} onClick={() => setSettingsOpen(true)}>
+              <Settings {...iconProps} />
             </Button>
             {updateAvailable ? (
               <Button
@@ -223,7 +243,9 @@ export function EditorSidebar({
             ) : null}
           </div>
         )}
+        </div>
       </div>
+      {session ? null : <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />}
       <div
         role="separator"
         aria-orientation="vertical"

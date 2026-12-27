@@ -1,7 +1,7 @@
 import type { AiAttachment, AiChatMessage, AiChatResult, EditorJsDocument } from "@myblog/shared";
 import { storedChatAttachments, type LocalAttachment } from "@/lib/ai/chat";
 import { readSources, type WikiSource } from "@/lib/ai/sources";
-import { loadSession, prepareSession, requestAgentsJson, requestAgentsStream } from "@/store/remoteStore";
+import { loadSession, requestAgentsJson, requestAgentsStream, type RemoteSession } from "@/store/remoteStore";
 import { t } from "@/i18n";
 
 type Envelope<T> = {
@@ -18,16 +18,17 @@ export type AiStatusResult = {
   reason?: string;
 };
 
-async function requireToken(): Promise<string> {
+function requireSession(): RemoteSession {
   const session = loadSession();
   if (!session) {
     throw new Error("UNAUTHORIZED");
   }
-  const ready = await prepareSession(session);
-  if (!ready?.token) {
-    throw new Error("UNAUTHORIZED");
-  }
-  return ready.token;
+  return session;
+}
+
+/** 登录失效原样抛出，其余连接问题统一成 GATEWAY_UNAVAILABLE */
+function asGatewayError(err: unknown): Error {
+  return err instanceof Error && err.message === "UNAUTHORIZED" ? err : new Error("GATEWAY_UNAVAILABLE", { cause: err });
 }
 
 function summarizeDocument(document?: EditorJsDocument): string {
@@ -121,10 +122,6 @@ export async function aiStatus(): Promise<AiStatusResult> {
   if (!session?.token && !session?.refreshToken) {
     return { enabled: false, reason: "UNAUTHORIZED" };
   }
-  const ready = session ? await prepareSession(session) : null;
-  if (!ready?.token) {
-    return { enabled: false, reason: "UNAUTHORIZED" };
-  }
 
   let response: Response;
   let json: Envelope<{
@@ -134,11 +131,11 @@ export async function aiStatus(): Promise<AiStatusResult> {
   try {
     ({ response, json } = await requestAgentsJson<{ enabled?: boolean; model?: string | null }>(
       "/wiki/agents/chat/status",
-      ready.token,
+      session,
       { method: "GET" },
     ));
-  } catch {
-    return { enabled: false, reason: "GATEWAY_UNAVAILABLE" };
+  } catch (err) {
+    return { enabled: false, reason: asGatewayError(err).message };
   }
 
   if (response.status === 401) {
@@ -192,7 +189,7 @@ export async function aiChat(
   signal?: AbortSignal,
   handlers?: AiChatStreamHandlers,
 ): Promise<AiChatResult & { sources?: WikiSource[] }> {
-  const token = await requireToken();
+  const session = requireSession();
   const messages = withDocumentContext(input.messages, input.document);
   for (const item of input.attachments ?? []) {
     if (item.kind === "image" && !/^https?:\/\//i.test(item.url.trim())) {
@@ -202,7 +199,7 @@ export async function aiChat(
 
   let response: Response;
   try {
-    response = await requestAgentsStream("/wiki/agents/chat", token, {
+    response = await requestAgentsStream("/wiki/agents/chat", session, {
       method: "POST",
       body: JSON.stringify({
         sync: false,
@@ -218,7 +215,7 @@ export async function aiChat(
     if (err instanceof DOMException && err.name === "AbortError") {
       throw err;
     }
-    throw new Error("GATEWAY_UNAVAILABLE", { cause: err });
+    throw asGatewayError(err);
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -315,14 +312,14 @@ export async function aiChat(
 }
 
 async function agentsJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = await requireToken();
+  const session = requireSession();
   let response: Response;
   let json: Envelope<T> | null;
   let text: string;
   try {
-    ({ response, json, text } = await requestAgentsJson<T>(path, token, init));
-  } catch {
-    throw new Error("GATEWAY_UNAVAILABLE");
+    ({ response, json, text } = await requestAgentsJson<T>(path, session, init));
+  } catch (err) {
+    throw asGatewayError(err);
   }
   if (!text) {
     if (response.ok) {

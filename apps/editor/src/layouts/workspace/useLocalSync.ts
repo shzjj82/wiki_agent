@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   buildSyncPlan,
   pickSyncPlan,
+  remoteIdOfLocal,
   requiredSyncKeys,
   runSyncPlan,
   syncItems,
@@ -10,7 +11,15 @@ import {
   type SyncPlan,
 } from "@/store/localSync";
 import type { RemoteSession } from "@/store/remoteStore";
-import { readSyncSettings, subscribeSyncSettings, writeSyncSettings, type SyncSettings } from "@/store/syncSettings";
+import {
+  clearSyncDeferral,
+  deferSync,
+  isSyncDeferred,
+  readSyncSettings,
+  subscribeSyncSettings,
+  takeSyncReturn,
+  writeSyncSettings,
+} from "@/store/syncSettings";
 
 /** 登录后把本机页面同步到云端：先看摘要，再勾选清单。 */
 export function useLocalSync({
@@ -20,7 +29,8 @@ export function useLocalSync({
 }: {
   session: RemoteSession | null;
   setHint: Dispatch<SetStateAction<string>>;
-  reloadPages: () => Promise<void>;
+  /** 传 id 时打开那一篇，不传时保留当前页 */
+  reloadPages: (selectId?: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [plan, setPlan] = useState<SyncPlan | null>(null);
@@ -29,7 +39,6 @@ export function useLocalSync({
   const [error, setError] = useState("");
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [settings, setSettings] = useState<SyncSettings>(readSyncSettings);
 
   useEffect(() => {
     setPlan(null);
@@ -37,38 +46,26 @@ export function useLocalSync({
     setError("");
     setDontAskAgain(false);
     if (!session) return;
-    const next = readSyncSettings().enabled ? buildSyncPlan(session.username) : null;
-    if (next && syncPlanSize(next) > 0) {
-      setPlan(next);
-      setStep("summary");
-    }
+    const next = buildSyncPlan(session.username);
+    if (syncPlanSize(next) === 0) return;
+    setPlan(next);
+    if (readSyncSettings().enabled && !isSyncDeferred(session.username)) setStep("summary");
   }, [session]);
 
   useEffect(() => {
     return subscribeSyncSettings((next) => {
-      setSettings(next);
-      if (!next.enabled) {
-        setStep(null);
-        setPlan(null);
-        return;
-      }
-      if (session) {
-        const rebuilt = buildSyncPlan(session.username);
-        setPlan(syncPlanSize(rebuilt) > 0 ? rebuilt : null);
-      }
+      if (next.enabled) clearSyncDeferral();
     });
-  }, [session]);
+  }, []);
 
   function applyDontAskAgain() {
-    if (dontAskAgain && settings.enabled) {
-      writeSyncSettings({ enabled: false });
-      setSettings({ enabled: false });
-    }
+    if (dontAskAgain) writeSyncSettings({ enabled: false });
   }
 
   function close() {
     if (syncing) return;
     applyDontAskAgain();
+    if (session) deferSync(session.username);
     setStep(null);
     setError("");
   }
@@ -102,7 +99,8 @@ export function useLocalSync({
       setPlan(syncPlanSize(rest) > 0 ? rest : null);
       setStep(null);
       setHint(t("app.syncedItems", { count: syncPlanSize(chosen) }));
-      await reloadPages();
+      const back = takeSyncReturn();
+      await reloadPages((back && remoteIdOfLocal(back, session.username)) || undefined);
     } catch (err) {
       const rest = buildSyncPlan(session.username);
       setPlan(syncPlanSize(rest) > 0 ? rest : null);
@@ -117,8 +115,9 @@ export function useLocalSync({
   const openSummary = useCallback(() => setStep("summary"), []);
 
   return {
-    /** 顶栏「同步本地页面」按钮上的数字；弹窗开着或没开同步时为 0 */
-    pending: session && settings.enabled && plan && !step ? syncPlanSize(plan) : 0,
+    /** 顶栏「同步本地页面」按钮上的数字；弹窗开着时为 0。关掉自动提示后仍然显示 */
+    pending: session && plan && !step ? syncPlanSize(plan) : 0,
+    asking: step !== null && plan !== null,
     openSummary,
     summaryProps: {
       open: step === "summary" && plan !== null,

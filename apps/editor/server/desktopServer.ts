@@ -40,9 +40,10 @@ const MIME: Record<string, string> = {
  *   3. /downloads/*                         → 410 Gone（安装包已迁到 OSS，不再由本机托管）
  *   4. 别名 308 跳转                         → /download、/download.html、/downloads
  *   5. /                                     → dist/download.html（下载宣传页 = 站点首页）
- *   6. /app、/app/*、/login、/s、/s/*       → index.html（编辑器 SPA，含深链回落）
+ *   6. /app、/app/*、/login、/s、/s/*       → index.html（编辑器 SPA，含深链回落）；末尾多出的斜杠 308 去掉
  *   7. dist 里真实存在的文件                  → 直接返回（带缓存头）
- *   8. 其他                                  → 404
+ *   8. 浏览器直接打开的其他页面地址           → index.html，由前端路由处理
+ *   9. 其他（缺失的资源、接口式请求）          → 404
  *
  * 安装包不再落在这台机器上：92MB 的 dmg 走 OSS + CDN 才有像样的下载速度，
  * 服务器只负责发页面和 /version.json，机器上不存大文件。
@@ -54,6 +55,8 @@ const APP_PREFIX = "/app";
 const VERSION_PATH = "/version.json";
 const HEALTH_PATH = "/health";
 const PROXY_IDLE_MS = 60_000;
+/** 智能体回答、识图和合并可能很久才吐下一段，空闲时间放宽 */
+const AGENT_IDLE_MS = 5 * 60_000;
 
 /** 旧地址 / 常见手误 → canonical 路径 */
 const REDIRECTS: Record<string, string> = {
@@ -72,6 +75,11 @@ function isSpaPath(pathname: string): boolean {
     pathname === "/s" ||
     pathname.startsWith("/s/")
   );
+}
+
+/** 浏览器地址栏打开的页面：要的是 HTML，路径最后一段也不像文件名 */
+function wantsPage(req: IncomingMessage, pathname: string): boolean {
+  return String(req.headers.accept ?? "").includes("text/html") && !path.extname(pathname);
 }
 
 /** 打包后的资源名里带 hash，可以长缓存；其余给短缓存 */
@@ -163,23 +171,36 @@ function proxyToGateway(req: IncomingMessage, res: ServerResponse, gatewayBase: 
   const headers: http.OutgoingHttpHeaders = { ...req.headers, host: target.host };
   delete headers["origin"];
   delete headers["referer"];
+  const idle = incoming.pathname.startsWith("/wiki/agents/") ? AGENT_IDLE_MS : PROXY_IDLE_MS;
 
   const upstream = transport.request(
     target,
     { method: req.method, headers },
     (up) => {
-      up.setTimeout(PROXY_IDLE_MS, () => {
+      up.setTimeout(idle, () => {
         up.destroy();
       });
       res.writeHead(up.statusCode ?? 502, up.headers);
+      // 上游中途断开时也断开浏览器这边，页面才能收到失败
+      up.on("close", () => {
+        if (!up.complete) {
+          res.destroy();
+        }
+      });
       up.pipe(res);
     },
   );
-  upstream.setTimeout(PROXY_IDLE_MS, () => {
+  upstream.setTimeout(idle, () => {
     upstream.destroy();
   });
   upstream.on("error", () => {
     failGateway(res);
+  });
+  // 用户关掉页面或停止生成时，一并断开上游
+  res.on("close", () => {
+    if (!res.writableFinished) {
+      upstream.destroy();
+    }
   });
   req.pipe(upstream);
 }
@@ -215,8 +236,15 @@ function proxyWsUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, gate
       }
     }
     socket.write(`${lines.join("\r\n")}\r\n\r\n`);
-    if (upHead.length) upSocket.write(upHead);
-    if (head.length) socket.write(head);
+    // 握手时提前到达的数据各自转给对端
+    if (upHead.length) socket.write(upHead);
+    if (head.length) upSocket.write(head);
+    // 一端断开时另一端也断开，不留半开的连接
+    for (const [from, to] of [[socket, upSocket], [upSocket, socket]] as const) {
+      from.on("error", () => to.destroy());
+      from.on("end", () => from.end());
+      from.on("close", () => to.end());
+    }
     upSocket.pipe(socket);
     socket.pipe(upSocket);
   });
@@ -515,6 +543,11 @@ function serveStatic(distRoot: string, req: IncomingMessage, res: ServerResponse
     return;
   }
 
+  if (pathname.length > 1 && pathname.endsWith("/") && isSpaPath(pathname.replace(/\/+$/, ""))) {
+    redirect(res, `${encodeURI(pathname.replace(/\/+$/, ""))}${new URL(req.url ?? "/", "http://127.0.0.1").search}`);
+    return;
+  }
+
   // 目录请求补 index.html
   const asDir = pathname.endsWith("/") ? path.join(pathname, "index.html") : pathname;
 
@@ -544,7 +577,7 @@ function serveStatic(distRoot: string, req: IncomingMessage, res: ServerResponse
   }
 
   // 3) 编辑器 SPA：/app、/login、/s 及子路径一律回到入口，前端自己的深链刷新也能用
-  if (isSpaPath(pathname)) {
+  if (isSpaPath(pathname) || wantsPage(req, pathname)) {
     const app = pick("/index.html");
     if (app) {
       sendFile(req, res, app);
@@ -627,6 +660,13 @@ async function handleRequest(
     return;
   }
   const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+  try {
+    decodeURIComponent(pathname);
+  } catch {
+    res.statusCode = 400;
+    res.end("Bad request");
+    return;
+  }
   if (req.method !== "GET" && req.method !== "HEAD" && !shouldProxy(pathname)) {
     res.statusCode = 405;
     res.setHeader("Allow", "GET, HEAD");

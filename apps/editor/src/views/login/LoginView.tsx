@@ -7,8 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { setAppLocale } from "@/i18n";
+import { signUpProblem } from "@/lib/credentials";
 import { appHomePath, joinCodeFromPath, safeRedirect } from "@/lib/route";
 import { loadSession, loginRemote, registerRemote } from "@/store/remoteStore";
+import { clearSyncDeferral } from "@/store/syncSettings";
 import { hideBootSplash, showBootSplash } from "@/lib/bootSplash";
 
 /** `/login?redirect=…`：登录或注册成功后回到原来的地址。 */
@@ -41,6 +43,11 @@ export function LoginView() {
       setError(t("app.credentialsRequired"));
       return;
     }
+    const problem = joining ? signUpProblem(user, password) : null;
+    if (problem) {
+      setError(t(problem));
+      return;
+    }
     if (joining && password !== confirm) {
       setError(t("app.passwordsMismatch"));
       return;
@@ -53,6 +60,7 @@ export function LoginView() {
       } else {
         await loginRemote(user, password);
       }
+      clearSyncDeferral();
       showBootSplash();
       navigate(redirect, { replace: true });
     } catch (err) {
@@ -133,7 +141,7 @@ export function LoginView() {
                 />
               </div>
             ) : null}
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
             <Button type="submit" className="w-full" disabled={busy}>
               {busy
                 ? joining

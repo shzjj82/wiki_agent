@@ -31,6 +31,11 @@ describe("cite marks", () => {
     expect(withCiteMarks("费用见（来源：{{cite:0}}）。", [word])).toBe("费用见（来源：{{cite:0}}）。");
   });
 
+  it("同一来源只标一次，介词后面的保留", () => {
+    expect(withCiteMarks("费用 300 元{{cite:0}}。周期两周（来源：{{cite:0}}）。", [word])).toBe("费用 300 元（来源：{{cite:0}}）。周期两周。");
+    expect(withCiteMarks("费用 300 元{{cite:0}}。细节见{{cite:0}}。", [word])).toBe("费用 300 元（来源：{{cite:0}}）。细节见（来源：{{cite:0}}）。");
+  });
+
   it("正文里出现标题时把出处嵌进去，而不是堆在最后", () => {
     expect(withCiteMarks("费用见《项目相关》。", [word])).toBe("费用见（来源：{{cite:0}}）。");
   });

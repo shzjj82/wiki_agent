@@ -1,26 +1,25 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { List } from "lucide-react";
 import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { activeHeadingIndex, headingLabel, headingLevel, outlineFrame, tickGap, type OutlineLevel } from "./outline";
-
-type OutlineItem = {
-  id: string;
-  level: OutlineLevel;
-  text: string;
-  el: HTMLElement;
-};
+import { collectHeadings, HEADING_SELECTOR, jumpToHeading, scrollParent, type OutlineItem } from "./headings";
+import { activeHeadingIndex, outlineFrame, outlineRoomy, tickGap, type OutlineLevel } from "./outline";
 
 type Metrics = {
   top: number;
   height: number;
   scrollerLeft: number;
   scrollerRight: number;
+  /** 正文栏右缘。右侧够宽时目录默认展开 */
+  contentRight: number;
 };
 
 const TOP_INSET = 16;
+/** 收起时顶部目录图标占的高度 */
+const ICON_HEIGHT = 22;
 
 function sameOutline(current: OutlineItem[], next: OutlineItem[]): boolean {
   if (current.length !== next.length) {
@@ -32,33 +31,12 @@ function sameOutline(current: OutlineItem[], next: OutlineItem[]): boolean {
   });
 }
 
-const HEADING_SELECTOR = "h1.ce-header, h2.ce-header, h3.ce-header, h4.ce-header";
-
 const TICK_WIDTH: Record<OutlineLevel, string> = {
   1: "w-6",
   2: "w-4",
   3: "w-3",
   4: "w-2",
 };
-
-function collectHeadings(root: HTMLElement): OutlineItem[] {
-  const nodes = root.querySelectorAll(HEADING_SELECTOR);
-  const items: OutlineItem[] = [];
-  nodes.forEach((node, index) => {
-    if (!(node instanceof HTMLElement)) {
-      return;
-    }
-    const level = headingLevel(node.tagName);
-    const text = headingLabel(node.textContent ?? "");
-    if (!level || !text) {
-      return;
-    }
-    const block = node.closest(".ce-block");
-    const id = block instanceof HTMLElement ? block.dataset.id || String(index) : String(index);
-    items.push({ id, level, text, el: node });
-  });
-  return items;
-}
 
 function nodeTouchesHeading(node: Node): boolean {
   if (!(node instanceof Element)) {
@@ -67,18 +45,13 @@ function nodeTouchesHeading(node: Node): boolean {
   return node.matches(HEADING_SELECTOR) || Boolean(node.querySelector(HEADING_SELECTOR));
 }
 
-function scrollParent(root: HTMLElement): HTMLElement | null {
-  const scroller = root.closest(".ws-scrollbar");
-  return scroller instanceof HTMLElement ? scroller : null;
-}
-
 /** 挂进工作区，而不是 body。工作区自己是一层，body 上的正层级会盖住里面的 AI 弹窗。 */
 function outlineHost(root: HTMLElement): HTMLElement {
   const shell = root.closest("div.fixed.inset-x-0");
   return shell instanceof HTMLElement ? shell : document.body;
 }
 
-/** 桌面端贴在页面最右侧的标题目录。收起时是一列短线，悬停向左展开标题，点击跳到对应位置。 */
+/** 桌面端贴在页面最右侧的标题目录。正文右侧够宽时直接列出标题；否则收成图标和一列短线，悬停或点击向左展开。 */
 export function HeadingOutline({ root }: { root: HTMLElement | null }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
@@ -147,13 +120,15 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
         height: Math.round(scrollerRect.height),
         scrollerLeft: Math.round(scrollerRect.left),
         scrollerRight: Math.round(scrollerRect.right),
+        contentRight: Math.round(root.getBoundingClientRect().right),
       };
       setMetrics((current) =>
         current &&
         current.top === next.top &&
         current.height === next.height &&
         current.scrollerLeft === next.scrollerLeft &&
-        current.scrollerRight === next.scrollerRight
+        current.scrollerRight === next.scrollerRight &&
+        current.contentRight === next.contentRight
           ? current
           : next,
       );
@@ -161,6 +136,7 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
     place();
     const observer = new ResizeObserver(place);
     observer.observe(scroller);
+    observer.observe(root);
     window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
@@ -210,27 +186,20 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
     };
   }, [isMobile, root, items]);
 
-  const frame = metrics ? outlineFrame(metrics.scrollerLeft, metrics.scrollerRight, open) : null;
-  const expanded = open;
+  const pinned = metrics !== null && outlineRoomy(metrics.contentRight, metrics.scrollerRight, items.length);
+  const expanded = open || pinned;
+  const frame = metrics ? outlineFrame(metrics.scrollerLeft, metrics.scrollerRight, expanded) : null;
 
   if (isMobile || !root || !metrics || !frame || items.length === 0) {
     return null;
   }
 
   const maxHeight = Math.max(96, metrics.height - TOP_INSET * 2);
-  const gap = tickGap(items.length, maxHeight);
-  const collapsedHeight = Math.min(maxHeight, 8 + items.length * 2 + Math.max(0, items.length - 1) * gap);
+  const gap = tickGap(items.length, maxHeight - ICON_HEIGHT);
+  const collapsedHeight = Math.min(maxHeight, ICON_HEIGHT + 8 + items.length * 2 + Math.max(0, items.length - 1) * gap);
   const expandedHeight = Math.min(maxHeight, 12 + 26 + items.length * 28);
 
-  const jump = (item: OutlineItem) => {
-    const scroller = scrollParent(root);
-    if (!scroller) {
-      item.el.scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
-    }
-    const next = scroller.scrollTop + (item.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) - 16;
-    scroller.scrollTo({ top: Math.max(0, next), behavior: "smooth" });
-  };
+  const jump = (item: OutlineItem) => jumpToHeading(root, item);
 
   return createPortal(
     <nav
@@ -238,7 +207,7 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
       className={cn(
         "fixed z-20 overflow-hidden rounded-lg border",
         "transition-[left,width,height,background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none",
-        expanded ? "border-border bg-background shadow-[0_8px_28px_rgb(0_0_0/0.08)]" : "border-transparent bg-transparent shadow-none",
+        expanded && !pinned ? "border-border bg-background shadow-[0_8px_28px_rgb(0_0_0/0.08)]" : "border-transparent bg-transparent shadow-none",
       )}
       style={{
         top: metrics.top + TOP_INSET,
@@ -300,6 +269,16 @@ export function HeadingOutline({ root }: { root: HTMLElement | null }) {
         style={{ gap }}
         aria-hidden={expanded}
       >
+        <button
+          type="button"
+          tabIndex={expanded ? -1 : undefined}
+          aria-label={t("blockEditor.outline")}
+          aria-expanded={expanded}
+          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
+          onClick={() => setOpen(true)}
+        >
+          <List size={14} />
+        </button>
         {items.map((item, index) => {
           const current = index === active;
           return (

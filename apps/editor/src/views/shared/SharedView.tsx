@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import type { EditorJsDocument } from "@myblog/shared";
 import { useTranslation } from "react-i18next";
@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { useVisualViewport } from "@/hooks/useKeyboardInset";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { ShareAccess } from "@/views/shared/ShareAccess";
-import { viewShare, type SharedPageNode, type SharedPageView } from "@/store/shareStore";
+import type { AttachmentData } from "@/store/fileStore";
+import { ShareRequestError, viewShare, type SharedPageNode, type SharedPageView } from "@/store/shareStore";
 import { hideBootSplash } from "@/lib/bootSplash";
 
 const iconProps = { size: 16 };
+const FileViewer = lazy(() => import("@/components/shared/file-viewer").then((m) => ({ default: m.FileViewer })));
 
 type SharePage = {
   id: string;
@@ -45,8 +47,10 @@ export function SharedView() {
   const isMobile = useIsMobile();
   const viewport = useVisualViewport();
   const [page, setPage] = useState<SharedPageView | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [failure, setFailure] = useState<"missing" | "network" | null>(null);
+  const [round, setRound] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<AttachmentData | null>(null);
 
   useEffect(() => {
     hideBootSplash();
@@ -54,22 +58,24 @@ export function SharedView() {
 
   useEffect(() => {
     let gone = false;
+    setPage(null);
+    setSelectedId(null);
+    setViewing(null);
+    setFailure(token ? null : "missing");
     if (!token) {
-      setMissing(true);
       return;
     }
-    setSelectedId(null);
     void viewShare(token)
       .then((next) => {
         if (!gone) setPage(next);
       })
-      .catch(() => {
-        if (!gone) setMissing(true);
+      .catch((err: unknown) => {
+        if (!gone) setFailure(err instanceof ShareRequestError && err.answered ? "missing" : "network");
       });
     return () => {
       gone = true;
     };
-  }, [token]);
+  }, [token, round]);
 
   const pages = useMemo(() => {
     if (!page) return [];
@@ -103,14 +109,21 @@ export function SharedView() {
   function openPage(id: string) {
     if (!pages.some((item) => item.id === id)) return;
     setSelectedId(id);
+    setViewing(null);
   }
 
-  if (missing) {
+  if (failure) {
+    const network = failure === "network";
     return (
       <main className="flex min-h-svh items-center justify-center bg-background px-6 text-foreground">
         <div className="max-w-md space-y-2">
-          <h1 className="break-words text-2xl font-semibold">{t("share.unavailableTitle")}</h1>
-          <p className="break-words text-muted-foreground">{t("share.unavailable")}</p>
+          <h1 className="break-words text-2xl font-semibold">{t(network ? "share.networkTitle" : "share.unavailableTitle")}</h1>
+          <p className="break-words text-muted-foreground">{t(network ? "share.network" : "share.unavailable")}</p>
+          {network ? (
+            <Button type="button" variant="outline" onClick={() => setRound((n) => n + 1)}>
+              {t("common.retry")}
+            </Button>
+          ) : null}
         </div>
       </main>
     );
@@ -122,7 +135,7 @@ export function SharedView() {
       style={{ top: viewport.top, height: viewport.height }}
     >
       <header
-        className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 pt-2 pb-1 text-xs text-muted-foreground sm:border-b-0 sm:px-6 sm:pt-3 sm:pb-0"
+        className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 pt-2 pb-1 text-xs text-muted-foreground md:border-b-0 md:px-6 md:pt-3 md:pb-0"
         style={
           isMobile
             ? {
@@ -152,8 +165,10 @@ export function SharedView() {
             doc={current.body}
             pageId={current.id}
             readOnly
+            snapshot
             onChange={() => undefined}
             onOpenPage={openPage}
+            onOpenFile={(file) => setViewing(file)}
             resolvePageTitle={(id) => pages.find((item) => item.id === id)?.title}
             linkPages={pages}
           />
@@ -161,6 +176,17 @@ export function SharedView() {
       ) : (
         <p className="px-6 py-8 text-muted-foreground">{t("share.loading")}</p>
       )}
+      {viewing ? (
+        <Suspense fallback={null}>
+          <FileViewer
+            key={viewing.fileId}
+            file={viewing}
+            session={null}
+            className="file-viewer-drawer fixed top-0 right-0 bottom-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.08)]"
+            onClose={() => setViewing(null)}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

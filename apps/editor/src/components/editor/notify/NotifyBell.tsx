@@ -9,6 +9,7 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import {
   cachedTodoTasks,
+  loadMoreNotices,
   loadNotifySnapshot,
   refreshUnreadNoticeCount,
   markAllNoticesRead,
@@ -123,6 +124,10 @@ export function NotifyBell({ session, className, onWriteTodo, onOpenPage }: Prop
   const todos = snapshot?.todos ?? [];
   const unreadNotices = snapshot?.notices ?? [];
   const readNotices = snapshot?.readNotices ?? [];
+  const moreNotices =
+    tab === "unread"
+      ? (snapshot?.noticeTotal ?? 0) > unreadNotices.length
+      : tab === "read" && (snapshot?.readTotal ?? 0) > readNotices.length;
   const noticeRows = tab === "unread" ? unreadNotices.length > 0 : tab === "read" ? readNotices.length > 0 : false;
 
   async function onWrite(todo: NotifyTodo) {
@@ -167,6 +172,17 @@ export function NotifyBell({ session, className, onWriteTodo, onOpenPage }: Prop
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("notify.actionFailed"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onMore() {
+    setBusyId("more");
+    try {
+      await loadMoreNotices(activeSession, tab === "unread");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("notify.loadFailed"));
     } finally {
       setBusyId(null);
     }
@@ -258,6 +274,11 @@ export function NotifyBell({ session, className, onWriteTodo, onOpenPage }: Prop
             onOpen={(notice) => void onOpenNotice(notice, false)}
           />
         )}
+        {moreNotices && noticeRows ? (
+          <Button type="button" variant="ghost" size="sm" className="w-full text-xs text-muted-foreground" disabled={busyId === "more"} onClick={() => void onMore()}>
+            {t("notify.loadMore")}
+          </Button>
+        ) : null}
       </SoftScrollbar>
     </>
   );

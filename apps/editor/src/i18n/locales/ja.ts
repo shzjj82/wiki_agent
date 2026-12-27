@@ -62,7 +62,14 @@ export const ja: Messages = {
     "starting": "起動しています",
     "openingDocument": "文書を開いています",
     "loadingPages": "ページを読み込んでいます",
-    "title": "wiki-agent"
+    "title": "wiki-agent",
+    "localPageWaiting": "このページはまだこの端末にあります。同期が終わると、アカウント内の対応するページが開きます。",
+    "loggedOut": "ログアウトしました。この端末の内容を表示しています。",
+    "readOnlyPage": "このチームでは閲覧のみの権限のため、このページは閲覧だけできます。",
+    "localOnly": "この端末にだけ保存されます",
+    "usernameLength": "ユーザー名は 2〜32 文字で入力してください。",
+    "passwordLength": "パスワードは 6〜64 文字で入力してください。",
+    "localFull": "端末の保存容量がいっぱいのため、この変更はまだ保存されていません。上部からこのページを書き出し、不要なローカルページを削除してください。",
   },
   "common": {
     "language": "言語",
@@ -85,7 +92,9 @@ export const ja: Messages = {
     "requestFailed": "リクエストに失敗しました {{status}}",
     "requestTimeout": "リクエストがタイムアウトしました。ネットワークを確認して再試行してください。",
     "listSeparator": "、",
-    "scrollToBottom": "一番下へ"
+    "scrollToBottom": "一番下へ",
+    "retry": "再試行",
+    "networkFailed": "サーバーに接続できません。ネットワークを確認して再試行してください。",
   },
   "notify": {
     "title": "通知とタスク",
@@ -134,7 +143,8 @@ export const ja: Messages = {
     "uploading": "アップロード中…",
     "save": "保存",
     "saving": "保存中…",
-    "openPage": "文書を表示"
+    "openPage": "文書を表示",
+    "loadMore": "さらに読み込む",
   },
   "fileDrop": {
     "hint": "離すと読み込み、またはファイルを挿入します",
@@ -228,7 +238,9 @@ export const ja: Messages = {
     "linkFullUrl": "リンクする完全な URL を入力",
     "linkNoResults": "使える結果がありません",
     "linkRemove": "リンクを外す",
-    "colorBackgroundName": "{{color}}の背景"
+    "colorBackgroundName": "{{color}}の背景",
+    "placeholderShort": "見出しを書く。/ でブロック",
+    "outlineEmpty": "このページにはまだ見出しがありません。",
   },
   "editorJs": {
     "clickToTune": "クリックして調整",
@@ -383,7 +395,11 @@ export const ja: Messages = {
     "month": "{{year}}年{{month}}月",
     "weekdays": "月,火,水,木,金,土,日",
     "prevMonth": "前の月",
-    "nextMonth": "次の月"
+    "nextMonth": "次の月",
+    "localOnly": "この端末のみ",
+    "localOnlyHint": "ログインしてこのページを同期すると、ここの ToDo もアカウントに移り、通知に表示されます",
+    "removeFailed": "「{{name}}」を削除できなかったため、リストに戻しました。{{error}}",
+    "snapshotEmpty": "この共有ページには ToDo の内容が含まれていません。共有した人に確認してください。",
   },
   "changePasswordDialog": {
     "submit": "変更を確定",
@@ -394,7 +410,6 @@ export const ja: Messages = {
     "description": "次回のログインから新しいパスワードを使います。",
     "sameAsOld": "新しいパスワードは現在のものと同じにできません",
     "mismatch": "入力した新しいパスワードが一致しません",
-    "tooShort": "新しいパスワードは 6 文字以上にしてください",
     "required": "現在のパスワードと新しいパスワードを入力してください"
   },
   "spotlight": {
@@ -447,7 +462,9 @@ export const ja: Messages = {
     "createFirstHint": "イラストをクリックして、最初のページを作ります。",
     "createHint": "またはイラストをクリックして、新しいページから書き始めます。",
     "noPagesYet": "ページはまだありません",
-    "pickPage": "左からページを選んでください"
+    "pickPage": "左からページを選んでください",
+    "teamReadOnly": "閲覧のみの権限です。ほかのメンバーが書いたページがここに表示されます。",
+    "back": "前のページに戻る",
   },
   "importDialog": {
     "replaceAndImport": "上書きして読み込む",
@@ -496,7 +513,11 @@ export const ja: Messages = {
     "emptyTeam": "このチームにはまだ記事がありません",
     "openSource": "原文を開く",
     "expand": "セクションを展開",
-    "collapse": "セクションを折りたたむ"
+    "collapse": "セクションを折りたたむ",
+    "searchTitleOnly": "ここではタイトルだけを検索します。",
+    "searchContent": "本文を検索",
+    "favoritesFailed": "お気に入りを読み込めませんでした",
+    "teamsFailed": "チームを読み込めませんでした",
   },
   "team": {
     "title": "チーム",
@@ -601,12 +622,11 @@ export const ja: Messages = {
     "usage": "使用量",
     "appearance": "外観",
     "dataSecurity": "データとセキュリティ",
-    "dataImport": "データの読み込み",
     "dataManage": "データ管理",
     "language": "言語",
     "languageHint": "画面の文字はこの言語になります。切り替えるとすぐに反映されます。",
     "fontSize": "文字サイズ",
-    "fontSizeHint": "小さいものから大きいものまで 5 段階で、画面の文字の表示サイズを調整します。",
+    "fontSizeHint": "本文と見出しの大きさを 5 段階で調整します。この端末にだけ適用されます。",
     "fontSizeSmall": "小",
     "fontSizeSmaller": "やや小",
     "fontSizeDefault": "標準",
@@ -617,7 +637,7 @@ export const ja: Messages = {
     "search": "設定を検索",
     "noMatch": "一致する項目がありません",
     "widePage": "ワイド",
-    "widePageHint": "オンにすると本文がページ幅いっぱいに広がります。",
+    "widePageHint": "オンにすると本文がページ幅いっぱいに広がります。スマートフォンなどの狭い画面では常に幅いっぱいです。",
     "usageHint": "今月・今四半期・今年はトークンだけを集計します。ファイルはクラウドに残っている分の累計で、詳細からページごとに見られます。",
     "usageDetail": "詳細",
     "usageBack": "戻る",
@@ -639,17 +659,16 @@ export const ja: Messages = {
     "usageFailed": "使用量を読み込めませんでした。",
     "usageLoading": "使用量を読み込んでいます。",
     "appearanceHint": "画面の外観、たとえば明るい色や暗い色をここで調整します。",
-    "importHint": "ほかの場所のページをここに読み込みます。",
     "manageHint": "すでにあるページとローカルデータをここで整理します。",
-    "allowSync": "同期を許可",
-    "allowSyncHint": "オンにすると、ログイン時に未送信の内容があればアカウントへの同期を確認します。",
-    "comingLater": "具体的な操作はあとでここに置きます。",
+    "allowSync": "ログイン時に同期を確認",
+    "allowSyncHint": "オンにすると、この端末に未同期の内容がある場合、ログイン時に確認します。オフでも上部から手動で同期できます。",
     "close": "閉じる",
     "zh": "简体中文",
     "zhHant": "繁體中文",
     "en": "English",
     "ja": "日本語",
-    "ko": "한국어"
+    "ko": "한국어",
+    "usageFilesHint": "現在クラウドに残っているすべてのファイルです。月・四半期・年の切り替えでは変わりません。",
   },
   "appUpdate": {
     "check": "アップデートを確認",
@@ -682,10 +701,11 @@ export const ja: Messages = {
     "checklistTitle": "同期する内容を確認",
     "sync": "同期",
     "notNow": "今は同期しない",
-    "dontAskAgain": "次回から表示しない",
+    "dontAskAgain": "ログイン時に自動で確認しない（上部の「ローカルの内容を同期」からいつでも開けます）",
     "summaryDescription": "ログインしていないときに {{count}} 件書きました。アカウント「{{username}}」へ同期しますか？同期するとほかの端末でも見られ、ローカルの内容はそのまま残ります。",
     "update": "更新",
-    "new": "新規"
+    "new": "新規",
+    "todoNote": "ページ内の ToDo はページと一緒に同期され、そのページを開くと通知に表示されます。",
   },
   "ai": {
     "unsupportedFile": "まだ対応していません：{{name}}",
@@ -853,7 +873,7 @@ export const ja: Messages = {
     "creating": "共有中…",
     "copy": "コピー",
     "copied": "コピーしました",
-    "existing": "今回のリンク",
+    "existing": "このページの有効なリンク",
     "empty": "共有リンクはまだありません",
     "expired": "期限切れ",
     "noExpiry": "期限なし",
@@ -875,8 +895,12 @@ export const ja: Messages = {
     "favorite": "お気に入り",
     "favorited": "お気に入りに追加済み",
     "favoriteFailed": "お気に入りにできませんでした",
-    "loginHint": "ログインすると、ほかの人が共有した記事をお気に入りにできます。自分の記事はできません。",
-    "downloadLatest": "最新版をダウンロード"
+    "loginHint": "ログインすると、共有された記事をお気に入りに追加できます。このブラウザーのエディターも同じアカウントでログインします。",
+    "downloadLatest": "最新版をダウンロード",
+    "networkTitle": "接続できませんでした",
+    "network": "リンクはまだ有効かもしれません。ネットワークを確認して再試行してください。",
+    "keepsValid": "作成したリンクは期限まで有効です。必要な期間を選んでください。",
+    "copyFailed": "コピーできませんでした。アドレスを選択して手動でコピーしてください。",
   },
   "collab": {
     "merged": "ほかのメンバーの変更をマージしました",

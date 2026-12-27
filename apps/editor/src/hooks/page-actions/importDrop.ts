@@ -9,6 +9,10 @@ import type { PageActionHost } from "./types";
 
 export function bindPageImportDrop(host: PageActionHost) {
   host.readImport = async (file) => {
+    if (host.readOnlyRef.current) {
+      host.setError(host.t("app.readOnlyPage"));
+      return;
+    }
     host.setError("");
     host.setPendingDrop({ file, index: null });
     host.setImportOpen(true);
@@ -142,6 +146,10 @@ export function bindPageImportDrop(host: PageActionHost) {
 
   host.dropFiles = async (files, point) => {
     host.setError("");
+    if (host.pageRef.current && host.editorRef.current && host.readOnlyRef.current) {
+      host.setError(host.t("app.readOnlyPage"));
+      return;
+    }
     if (!host.pageRef.current || !host.editorRef.current) {
       host.setQueuedDrop(files);
       await host.createPage(null);

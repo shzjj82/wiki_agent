@@ -58,7 +58,7 @@ export function SyncSummaryDialog({
         <DialogHeader>
           <DialogTitle>{t("common.syncLocalPages")}</DialogTitle>
           <DialogDescription>
-            {t("syncDialogs.summaryDescription", { count: items.length, username })}
+            {t("syncDialogs.summaryDescription", { count: items.length, username })} {t("syncDialogs.todoNote")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="items-center justify-between">
@@ -116,7 +116,7 @@ export function SyncChecklistDialog({
         <DialogHeader>
           <DialogTitle>{t("syncDialogs.checklistTitle")}</DialogTitle>
           <DialogDescription>
-            {t("syncDialogs.checklistDescription")}
+            {t("syncDialogs.checklistDescription")} {t("syncDialogs.todoNote")}
           </DialogDescription>
         </DialogHeader>
         <Label className="font-normal">

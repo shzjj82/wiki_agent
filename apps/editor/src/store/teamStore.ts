@@ -67,6 +67,31 @@ export function writeActiveTeamId(id: string | null): void {
   }
 }
 
+const TEAMS_KEY = "editor:teams";
+
+/** 上次拉到的团队列表。接口失败或离线时，角色和侧栏分区沿用它。 */
+export function readCachedTeams(username: string): TeamInfo[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TEAMS_KEY) ?? "null") as { username?: string; teams?: unknown[] } | null;
+    if (parsed?.username !== username || !Array.isArray(parsed.teams)) return [];
+    return parsed.teams.map(toTeam).filter((item): item is TeamInfo => item !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function writeCachedTeams(username: string, teams: TeamInfo[]): void {
+  try {
+    localStorage.setItem(TEAMS_KEY, JSON.stringify({ username, teams }));
+  } catch {
+    // 只是缓存，写不进就等下次接口返回
+  }
+}
+
+export function clearCachedTeams(): void {
+  localStorage.removeItem(TEAMS_KEY);
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }

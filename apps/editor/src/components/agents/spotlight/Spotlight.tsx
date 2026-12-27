@@ -44,6 +44,7 @@ type Props = {
   onAskWiki?: () => void;
   /** 「工作」交给工作台，不进入 Spotlight 聊天 */
   onAskWork?: () => void;
+  onLogin: () => void;
 };
 
 function matchAction(action: SpotlightAction, query: string): boolean {
@@ -72,6 +73,7 @@ export function EditorSpotlight({
   onOpenPage,
   onAskWiki,
   onAskWork,
+  onLogin,
 }: Props) {
   const { t } = useTranslation();
   const viewport = useVisualViewport();
@@ -406,6 +408,14 @@ export function EditorSpotlight({
             uploading={chat.uploading}
             enabled={chat.enabled}
             error={chat.error}
+            onLogin={
+              chat.needLogin
+                ? () => {
+                    closeAll();
+                    onLogin();
+                  }
+                : undefined
+            }
             canSend={chat.canSend}
             onAddFiles={(files) => void chat.addFiles(files)}
             onSend={() => void chat.send()}

@@ -33,6 +33,9 @@ export function bindPageOpen(host: PageActionHost) {
     host.setReveal(null);
     if (host.pageRef.current?.id !== id) {
       await host.flushEditing();
+    } else {
+      // 从空团队回到同一篇时编辑器会重新挂载，先换上最新的正文
+      host.setPage(host.pageRef.current);
     }
     if (!isCurrentOpen(ticket, host.openSeqRef.current)) {
       return;
@@ -183,7 +186,7 @@ export function bindPageOpen(host: PageActionHost) {
       host.setNodes(listLocal());
       return { pageId: created.id, slug: created.id, title: created.title };
     }
-    const created = await createRemote(host.session, parentId);
+    const created = await createRemote(host.session, parentId, host.pageRef.current?.teamId);
     host.setNodes(await listRemote(host.session));
     return { pageId: created.id, slug: created.id, title: created.title };
   };
@@ -227,7 +230,7 @@ export function bindPageOpen(host: PageActionHost) {
     const saved = await saveRemote(host.session, {
       ...latest,
       body: linked ? nextBody : { ...nextBody, blocks: [...nextBody.blocks, block] },
-    });
+    }, {}, latest.updatedAt);
     await host.rememberClean(host.session, saved).catch(() => undefined);
     if (host.pageRef.current?.id === parentId) {
       host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
@@ -306,15 +309,34 @@ export function bindPageOpen(host: PageActionHost) {
     }
     host.setPendingDeleteId(null);
     host.setError("");
+    const dropped = descendantIds(host.nodes, id);
+    const currentId = host.pageRef.current?.id ?? null;
+    /** 删的不是正在看的这篇，就留在原处 */
+    const keep = currentId !== null && !dropped.includes(currentId);
+    const inParent = keep && host.nodes.find((node) => node.id === id)?.parentId === currentId;
     try {
       if (!host.session) {
+        if (keep) await host.flushEditing();
         removeLocal(id);
+        if (keep) {
+          host.refreshLocal(currentId);
+          if (inParent) host.setEditorEpoch((value) => value + 1);
+          return;
+        }
         host.setPage(null);
         host.refreshLocal(null);
         return;
       }
-      for (const targetId of descendantIds(host.nodes, id)) {
+      for (const targetId of dropped) {
         await removeRemote(host.session, targetId);
+      }
+      if (keep) {
+        if (inParent) {
+          await host.refreshCurrent();
+        } else {
+          await host.refreshSidebar(host.session);
+        }
+        return;
       }
       host.setPage(null);
       await host.refreshRemote(host.session, null);

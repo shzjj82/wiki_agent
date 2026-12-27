@@ -67,7 +67,7 @@ function MoreMenu({
       variant="ghost"
       size="icon-xs"
       aria-label={label}
-      className={hidden ? "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100" : undefined}
+      className={hidden ? "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100" : undefined}
       onClick={(event) => {
         event.stopPropagation();
         if (!mobile) {
@@ -196,6 +196,18 @@ function SectionHeader({
   );
 }
 
+function LoadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-1 px-2 py-1 text-xs text-destructive">
+      <span className="min-w-0 flex-1">{text}</span>
+      <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
+}
+
 type TreeHandlers = {
   selectedId?: string;
   query?: string;
@@ -220,6 +232,10 @@ type Props = TreeHandlers & {
   onLeaveTeam?: (team: TeamInfo) => void;
   onDissolveTeam?: (team: TeamInfo) => void;
   onOpenEmptyTeam?: (teamId: string) => void;
+  teamsFailed?: boolean;
+  onRetryTeams?: () => void;
+  onOpenPersonal?: () => void;
+  onSearchContent?: () => void;
   shareEpoch?: number;
 };
 
@@ -237,6 +253,10 @@ function SidebarSectionsInner({
   onLeaveTeam,
   onDissolveTeam,
   onOpenEmptyTeam,
+  teamsFailed = false,
+  onRetryTeams,
+  onOpenPersonal,
+  onSearchContent,
   onOpen,
   onCreateChild,
   onDelete,
@@ -251,24 +271,31 @@ function SidebarSectionsInner({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [shares, setShares] = useState<RememberedShare[]>(() => listRememberedShares());
   const [favorites, setFavorites] = useState<ShareFavoriteItem[]>([]);
+  const [favoritesFailed, setFavoritesFailed] = useState(false);
+  const [favoritesRound, setFavoritesRound] = useState(0);
 
   useEffect(() => {
     setShares(listRememberedShares());
   }, [shareEpoch]);
 
   useEffect(() => {
-    if (!session) {
-      setFavorites([]);
-      return;
-    }
+    setFavorites([]);
+    setFavoritesFailed(false);
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
     let gone = false;
+    // 拉不到时保留上次的列表，不能当成“没有收藏”
     const load = () => {
       void listShareFavorites(session)
         .then((list) => {
-          if (!gone) setFavorites(list);
+          if (gone) return;
+          setFavorites(list);
+          setFavoritesFailed(false);
         })
         .catch(() => {
-          if (!gone) setFavorites([]);
+          if (!gone) setFavoritesFailed(true);
         });
     };
     load();
@@ -277,7 +304,7 @@ function SidebarSectionsInner({
       gone = true;
       window.removeEventListener("focus", load);
     };
-  }, [session]);
+  }, [session, favoritesRound]);
 
   const personal = useMemo(() => nodes.filter((node) => !node.teamId), [nodes]);
   const needle = query.trim().toLowerCase();
@@ -308,10 +335,8 @@ function SidebarSectionsInner({
     });
   }
 
-  function hasPages(list: PageNode[]) {
-    if (!needle) return list.length > 0;
-    return list.some((node) => pageTitle(node.title).toLowerCase().includes(needle));
-  }
+  /** 搜标题一篇都没有时，提示去命令面板搜正文 */
+  const noTitleMatch = needle !== "" && !nodes.some((node) => pageTitle(node.title).toLowerCase().includes(needle));
 
   const treeShared = {
     selectedId,
@@ -331,20 +356,37 @@ function SidebarSectionsInner({
           title={t("sidebar.personal")}
           open={isOpen("personal")}
           onToggle={() => toggle("personal")}
+          onTitleClick={
+            onOpenPersonal && personal.length > 0
+              ? () => {
+                  if (!isOpen("personal")) toggle("personal");
+                  onOpenPersonal();
+                }
+              : undefined
+          }
           onCreate={() => onCreateInSection(null)}
           createLabel={t("common.newPage")}
-          foldable={hasPages(personal)}
+          foldable={personal.length > 0}
           expandLabel={t("sidebar.expand")}
           collapseLabel={t("sidebar.collapse")}
         />
-        {hasPages(personal) ? (
+        {personal.length > 0 ? (
           <CollapsibleContent>
             <PageTree {...treeShared} nodes={personal} embedded menuId={menuId} onMenuId={setMenuId} />
           </CollapsibleContent>
         ) : null}
       </Collapsible>
 
-      {visibleFavorites.length > 0 ? (
+      {noTitleMatch && onSearchContent ? (
+        <div className="flex flex-col items-start gap-1 px-2 text-xs text-muted-foreground">
+          <p>{t("sidebar.searchTitleOnly")}</p>
+          <Button type="button" variant="outline" size="xs" onClick={onSearchContent}>
+            {t("sidebar.searchContent")}
+          </Button>
+        </div>
+      ) : null}
+
+      {visibleFavorites.length > 0 || favoritesFailed ? (
         <Collapsible open={isOpen("favorites")} className="flex flex-col gap-0.5">
           <SectionHeader
             title={t("sidebar.favorites")}
@@ -354,6 +396,7 @@ function SidebarSectionsInner({
             collapseLabel={t("sidebar.collapse")}
           />
           <CollapsibleContent>
+            {favoritesFailed ? <LoadFailed text={t("sidebar.favoritesFailed")} onRetry={() => setFavoritesRound((n) => n + 1)} /> : null}
             <ul className="flex flex-col gap-0.5">
               {visibleFavorites.map((item) => (
                 <li key={item.token}>
@@ -412,7 +455,7 @@ function SidebarSectionsInner({
                       type="button"
                       variant="ghost"
                       size="icon-xs"
-                      className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                      className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100"
                       aria-label={t("sidebar.openSource")}
                       onClick={() => onOpen(share.pageId)}
                     >
@@ -426,7 +469,7 @@ function SidebarSectionsInner({
       </Collapsible>
       ) : null}
 
-      {session && teams.length > 0 ? (
+      {session ? (
         <Collapsible open={isOpen("teams")} className="flex flex-col gap-0.5">
           <SectionHeader
             title={t("sidebar.teams")}
@@ -452,11 +495,27 @@ function SidebarSectionsInner({
             front
           />
           <CollapsibleContent className="flex flex-col gap-0.5">
+            {teamsFailed && onRetryTeams ? <LoadFailed text={t("sidebar.teamsFailed")} onRetry={onRetryTeams} /> : null}
+            {teams.length === 0 && !teamsFailed ? (
+              <div className="flex flex-wrap items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
+                <span className="mr-1">{t("team.empty")}</span>
+                {onCreateTeam ? (
+                  <Button type="button" variant="outline" size="xs" onClick={onCreateTeam}>
+                    {t("team.createTeam")}
+                  </Button>
+                ) : null}
+                {onJoinTeam ? (
+                  <Button type="button" variant="outline" size="xs" onClick={onJoinTeam}>
+                    {t("team.joinTeam")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             {teams.map((team) => {
                 const key = `team:${team.id}`;
                 const list = byTeam.get(team.id) ?? [];
                 const open = isOpen(key);
-                const pages = hasPages(list);
+                const pages = list.length > 0;
                 const menu: MenuItem[] = [];
                 if (onTeamDetails) menu.push({ id: "details", label: t("team.manageTeam"), onClick: () => onTeamDetails(team) });
                 if (onInviteTeam && canManageTeam(team.role)) menu.push({ id: "invite", label: t("team.inviteMembers"), onClick: () => onInviteTeam(team) });
@@ -485,7 +544,7 @@ function SidebarSectionsInner({
                     />
                     {pages ? (
                       <CollapsibleContent>
-                        <PageTree {...treeShared} nodes={list} embedded menuId={menuId} onMenuId={setMenuId} />
+                        <PageTree {...treeShared} nodes={list} readOnly={!canCreateInTeam(team.id)} embedded menuId={menuId} onMenuId={setMenuId} />
                       </CollapsibleContent>
                     ) : null}
                   </Collapsible>

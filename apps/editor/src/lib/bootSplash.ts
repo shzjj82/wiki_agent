@@ -1,8 +1,18 @@
 const SPLASH_STYLE =
   "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#fff;color:#191919;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif";
 
-/** 启动页标题跟桌面壳同一套：中文系统用「正在启动」，其余用 Starting。 */
-export function bootSplashHeading(language = typeof navigator === "undefined" ? "" : navigator.language): string {
+function splashLanguage(): string {
+  try {
+    const chosen = localStorage.getItem("editor:locale");
+    if (chosen) return chosen;
+  } catch {
+    // 读不到设置时跟随浏览器
+  }
+  return typeof navigator === "undefined" ? "" : navigator.language;
+}
+
+/** 启动页标题：先看用户选的界面语言，再看浏览器。中文用「正在启动」，其余用 Starting。 */
+export function bootSplashHeading(language = splashLanguage()): string {
   return language.toLowerCase().startsWith("zh") ? "正在启动" : "Starting";
 }
 

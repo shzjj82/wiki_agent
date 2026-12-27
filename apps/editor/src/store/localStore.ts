@@ -100,7 +100,11 @@ function readPages(): EditorPage[] {
 
 function writePages(pages: EditorPage[]): void {
   const raw = JSON.stringify(pages);
-  localStorage.setItem(LOCAL_KEY, raw);
+  try {
+    localStorage.setItem(LOCAL_KEY, raw);
+  } catch {
+    throw new Error(t("app.localFull"));
+  }
   pageMemory = pages;
   pageRaw = raw;
 }

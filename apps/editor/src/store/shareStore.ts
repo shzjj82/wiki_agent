@@ -6,14 +6,18 @@
  * A 在客户端里分享，B 用浏览器打开已部署网页上的链接。桌面端本机地址不能当作分享链接。
  */
 import type { EditorJsDocument } from "@myblog/shared";
-import { gatewayUrl, prepareSession, refreshSession, WIKI_APP_CODE, type RemoteSession } from "@/store/remoteStore";
+import { t } from "@/i18n";
+import { fetchWithTimeout, gatewayUrl, prepareSession, WIKI_APP_CODE, type RemoteSession } from "@/store/remoteStore";
 
 export class ShareRequestError extends Error {
   code: string;
+  /** 服务端明确答复了；false 表示没连上、超时或网关故障，可以重试 */
+  answered: boolean;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, answered = true) {
     super(message);
     this.code = code;
+    this.answered = answered;
   }
 }
 
@@ -109,7 +113,7 @@ export function isLocalShareOrigin(origin = window.location.origin): boolean {
 }
 
 async function publicShare<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
-  const response = await fetch(gatewayUrl(path), {
+  const response = await fetchWithTimeout(gatewayUrl(path), {
     method,
     headers: {
       Accept: "application/json",
@@ -121,27 +125,26 @@ async function publicShare<T>(method: string, path: string, body?: unknown, toke
   });
   const json = (await response.json().catch(() => null)) as { success?: boolean; code?: string; message?: string; data?: T } | null;
   if (!json?.success) {
-    throw new ShareRequestError(json?.code || "SHARE_FAILED", json?.message || "分享失败");
+    const answered = json !== null && response.status < 500 && response.status !== 429;
+    const code = response.status === 401 ? "UNAUTHORIZED" : json?.code || "SHARE_FAILED";
+    throw new ShareRequestError(code, json?.message || t("share.failed"), answered);
   }
   return json.data as T;
 }
 
-async function authedShare<T>(session: RemoteSession, method: string, path: string, body?: unknown, retried = false): Promise<T> {
+async function authedShare<T>(session: RemoteSession, method: string, path: string, body?: unknown): Promise<T> {
   const ready = await prepareSession(session);
   if (!ready?.token) {
-    throw new ShareRequestError("UNAUTHORIZED", "请先登录");
+    throw new ShareRequestError("UNAUTHORIZED", t("app.pleaseLogInFirst"));
   }
   try {
     return await publicShare<T>(method, path, body, ready.token);
   } catch (error) {
-    if (!retried && error instanceof ShareRequestError && error.code === "UNAUTHORIZED" && ready.refreshToken) {
-      ready.expiresAt = 0;
-      const next = await refreshSession();
-      if (next) {
-        session.token = next.token;
-        session.refreshToken = next.refreshToken;
-        session.expiresAt = next.expiresAt;
-        return authedShare(session, method, path, body, true);
+    if (error instanceof ShareRequestError && error.code === "UNAUTHORIZED" && ready.refreshToken) {
+      ready.expiresAt = 1;
+      const next = await prepareSession(ready);
+      if (next?.token) {
+        return publicShare<T>(method, path, body, next.token);
       }
     }
     throw error;

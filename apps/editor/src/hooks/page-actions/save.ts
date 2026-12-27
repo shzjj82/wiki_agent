@@ -5,7 +5,8 @@ import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } 
 import { draftUser, listDirtyDrafts, readDraft, readDraftLocal, writeDraft, writeDraftNow, type PageDraft } from "@/store/draftStore";
 import { retitlePageLink, titleFromBody, saveLocal, type EditorPage } from "@/store/localStore";
 import { promoteDocument } from "@/store/fileStore";
-import { listRemote, loadRemote, saveRemote, type RemoteSession } from "@/store/remoteStore";
+import { listRemote, loadRemote, saveRemote, VERSION_CONFLICT, type RemoteSession } from "@/store/remoteStore";
+import { teamIdFromPath, writeAppLocation } from "@/lib/route";
 import type { PageActionHost } from "./types";
 
 function schedulePersist(host: PageActionHost, next: EditorPage) {
@@ -43,8 +44,8 @@ async function keepNewerTyping(host: PageActionHost, next: EditorPage, saved: Ed
     } else {
       saveLocal(typed);
     }
-  } catch {
-    // 本机配额不足时，下一次防抖保存还会再写
+  } catch (err) {
+    host.setError(err instanceof Error ? err.message : host.t("app.failedToSave"));
   }
   if (typed.title !== previousTitle || host.page?.title !== typed.title) {
     host.setPage(typed);
@@ -58,7 +59,9 @@ export function bindPageSave(host: PageActionHost) {
   host.stale = (nextSession) => host.sessionRef.current !== nextSession;
 
   host.revealDocument = () => {
-    host.setEmptyTeamId(null);
+    if (teamIdFromPath()) {
+      writeAppLocation(host.pageRef.current?.id ?? null);
+    }
   };
 
   host.patchSidebarNode = (next) => {
@@ -227,6 +230,7 @@ export function bindPageSave(host: PageActionHost) {
         host.giveUpRef.current.delete(next.id);
         let { body } = await promoteDocument(host.session, next.body);
         let merged = false;
+        let serverVersion: string | undefined;
         const base = host.baseRef.current;
         if (host.sameAsOpened(body)) {
           if (base?.id === next.id) {
@@ -291,6 +295,7 @@ export function bindPageSave(host: PageActionHost) {
           if (host.stale(host.session)) {
             return true;
           }
+          serverVersion = latest.updatedAt;
           const decision = planDraftSync({
             baseBody: base.body,
             localBody: body,
@@ -338,7 +343,7 @@ export function bindPageSave(host: PageActionHost) {
           merged = !sameDocument(body, next.body);
         }
         const previousTitle = base?.id === next.id ? titleFromBody(base.body) : null;
-        const saved = await saveRemote(host.session, { ...next, body, title: titleFromBody(body) });
+        const saved = await saveRemote(host.session, { ...next, body, title: titleFromBody(body) }, {}, serverVersion);
         await host.rememberClean(host.session, saved);
         const titleChanged = previousTitle === null || previousTitle !== saved.title;
         if (saved.parentId && host.pageRef.current?.id !== saved.parentId && titleChanged) {
@@ -378,6 +383,11 @@ export function bindPageSave(host: PageActionHost) {
       host.setError("");
       return true;
     } catch (err) {
+      if (host.session && err instanceof Error && err.message === VERSION_CONFLICT) {
+        // 读到最新版和写入之间又有人保存了：再走一轮，会先取最新版再合并
+        schedulePersist(host, host.pageRef.current?.id === next.id ? host.pageRef.current : next);
+        return false;
+      }
       if (host.session && host.noteRetryable(err, next.id)) {
         return false;
       }
@@ -516,7 +526,7 @@ export function bindPageSave(host: PageActionHost) {
           title: titleFromBody(promoted.body),
           parentId: draft.parentId,
           teamId: draft.teamId,
-        });
+        }, {}, latest.updatedAt);
         await host.rememberClean(active, saved);
         if (host.stale(active)) {
           return;
@@ -585,8 +595,8 @@ export function bindPageSave(host: PageActionHost) {
       } else {
         saveLocal(next);
       }
-    } catch {
-      // 本机配额不足时，防抖保存还会再写一次
+    } catch (err) {
+      host.setError(err instanceof Error ? err.message : host.t("app.failedToSave"));
     }
     if (title !== current.title) {
       host.setPage(next);

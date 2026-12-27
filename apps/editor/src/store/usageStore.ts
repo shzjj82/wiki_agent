@@ -33,8 +33,8 @@ export async function loadUsage(session: RemoteSession, period: UsagePeriod): Pr
   return request<UsageSnapshot>(session, "GET", `/wiki/usage?period=${period}&files=0`);
 }
 
-export async function loadUsageFiles(session: RemoteSession, page: number): Promise<UsageFilePage> {
-  const data = await request<UsageSnapshot>(session, "GET", `/wiki/usage?period=month&page=${page}&pageSize=${FILE_PAGE_SIZE}`);
+export async function loadUsageFiles(session: RemoteSession, period: UsagePeriod, page: number): Promise<UsageFilePage> {
+  const data = await request<UsageSnapshot>(session, "GET", `/wiki/usage?period=${period}&page=${page}&pageSize=${FILE_PAGE_SIZE}`);
   return {
     page: data.storage.page ?? page,
     pageSize: data.storage.pageSize ?? FILE_PAGE_SIZE,

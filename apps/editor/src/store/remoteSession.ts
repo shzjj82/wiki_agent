@@ -41,7 +41,7 @@ function isTimeoutError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch (err) {
@@ -66,6 +66,42 @@ function emitSession(session: RemoteSession | null): void {
   }
 }
 
+function sameAccount(a: RemoteSession | null, b: RemoteSession | null): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  return a.accountId && b.accountId ? a.accountId === b.accountId : a.username === b.username;
+}
+
+function parseSession(raw: string | null): RemoteSession | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as RemoteSession;
+    return parsed.token || parsed.refreshToken ? { ...parsed, baseUrl: GATEWAY_BASE_URL } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 别的标签页登录、换号或退出时，这一页跟着切。只是续期（账号没变）时不打扰界面。 */
+export function onSessionStorage(event: Pick<StorageEvent, "key" | "oldValue" | "newValue">): void {
+  // key 为 null 表示整个 localStorage 被清空
+  if (event.key !== null && event.key !== SESSION_KEY) {
+    return;
+  }
+  const next = event.key === null ? null : parseSession(event.newValue);
+  if (event.key !== null && sameAccount(parseSession(event.oldValue), next)) {
+    return;
+  }
+  emitSession(next);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", onSessionStorage);
+}
+
 export function wikiHeaders(extra?: Record<string, string>): Record<string, string> {
   return {
     Accept: "application/json",
@@ -86,18 +122,15 @@ export function gatewayUrl(path: string): string {
 function readRawSession(): RemoteSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as RemoteSession;
-    if (!parsed.token && !parsed.refreshToken) {
+    const parsed = parseSession(raw);
+    if (!raw || !parsed) {
       return null;
     }
     if (!localStorage.getItem(SESSION_KEY)) {
       localStorage.setItem(SESSION_KEY, raw);
       sessionStorage.removeItem(SESSION_KEY);
     }
-    return { ...parsed, baseUrl: GATEWAY_BASE_URL };
+    return parsed;
   } catch {
     return null;
   }
@@ -213,7 +246,21 @@ function sessionFromAuth(data: AuthPayload, fallbackUsername: string, previousAc
 
 let refreshInflight: Promise<RemoteSession | null> | null = null;
 
-/** 用 refresh_token 换新的 access token；失败则清掉登录态 */
+/** 网关明确说 refresh_token 无效。502、超时、网关返回的 HTML 都不算。 */
+function refreshRejected(response: Response, json: Envelope<AuthPayload> | null): boolean {
+  if (!json) {
+    return false;
+  }
+  if (response.ok) {
+    return json.success === false;
+  }
+  return response.status === 400 || response.status === 401 || response.status === 403;
+}
+
+/**
+ * 用 refresh_token 换新的 access token。
+ * 只有网关明确拒绝时才退出登录并返回 null；网络或网关故障会抛错，登录态保留。
+ */
 export function refreshSession(): Promise<RemoteSession | null> {
   if (refreshInflight) {
     return refreshInflight;
@@ -229,9 +276,17 @@ export function refreshSession(): Promise<RemoteSession | null> {
       body: JSON.stringify({ refreshToken: current.refreshToken }),
     });
     const json = (await response.json().catch(() => null)) as Envelope<AuthPayload> | null;
-    if (!response.ok || !json?.success || !json.data?.token) {
+    // 等待期间这个或别的标签页可能已经续期、换号或退出，以存着的为准
+    const stored = readRawSession();
+    if (stored?.refreshToken !== current.refreshToken) {
+      return stored;
+    }
+    if (refreshRejected(response, json)) {
       clearSession();
       return null;
+    }
+    if (!response.ok || !json?.data?.token) {
+      throw new Error(t("common.requestFailed", { status: response.status }));
     }
     const next = sessionFromAuth(json.data, current.username, current.accountId);
     if (!next.refreshToken) {
@@ -250,8 +305,11 @@ export async function prepareSession(session: RemoteSession): Promise<RemoteSess
   if (accessStillValid(session)) {
     return session;
   }
-  const next = await refreshSession();
-  if (!next) {
+  // 别的标签页刚续过期，直接用它存下的
+  const stored = readRawSession();
+  const next = stored && stored.token !== session.token && accessStillValid(stored) ? stored : await refreshSession();
+  // 已经换成别的账号时，不能拿新账号的令牌去写旧账号的内容
+  if (!next || !sameAccount(session, next)) {
     return null;
   }
   session.token = next.token;
@@ -260,36 +318,33 @@ export async function prepareSession(session: RemoteSession): Promise<RemoteSess
   return session;
 }
 
-export async function request<T>(
-  session: RemoteSession,
-  method: string,
-  path: string,
-  body?: unknown,
-  retried = false,
-): Promise<T> {
+/** 带令牌发一次请求；回 401 时续期后再发一次。没有可用登录态时抛 UNAUTHORIZED。 */
+export async function fetchAuthed(session: RemoteSession, send: (token: string) => Promise<Response>): Promise<Response> {
   const ready = await prepareSession(session);
   if (!ready?.token) {
     throw new Error("UNAUTHORIZED");
   }
-  const url = new URL(gatewayUrl(path), typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1");
-  const response = await fetchWithTimeout(url, {
-    method,
-    headers: wikiHeaders({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${ready.token}`,
-    }),
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (response.status === 401 && !retried && ready.refreshToken) {
-    ready.expiresAt = 0;
-    const next = await refreshSession();
-    if (next) {
-      ready.token = next.token;
-      ready.refreshToken = next.refreshToken;
-      ready.expiresAt = next.expiresAt;
-      return request(ready, method, path, body, true);
-    }
+  const response = await send(ready.token);
+  if (response.status !== 401 || !ready.refreshToken) {
+    return response;
   }
+  ready.expiresAt = 1;
+  const next = await prepareSession(ready);
+  return next?.token ? send(next.token) : response;
+}
+
+export async function request<T>(session: RemoteSession, method: string, path: string, body?: unknown): Promise<T> {
+  const url = new URL(gatewayUrl(path), typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1");
+  const response = await fetchAuthed(session, (token) =>
+    fetchWithTimeout(url, {
+      method,
+      headers: wikiHeaders({
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      }),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
   const json = (await response.json().catch(() => null)) as Envelope<T> | null;
   if (!json?.success) {
     throw new Error(json?.message || t("common.requestFailed", { status: response.status }));
@@ -297,17 +352,19 @@ export async function request<T>(
   return json.data as T;
 }
 
-/** 智能体 JSON 接口沿用原来的请求头和信封判断，不走页面域 request() 的 401 重试。 */
-export async function requestAgentsJson<T>(path: string, token: string, init?: RequestInit): Promise<{ response: Response; json: Envelope<T> | null; text: string }> {
-  const response = await fetch(gatewayUrl(path), {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  });
+/** 智能体 JSON 接口沿用原来的请求头和信封判断。401 续期重试与 request() 一致。 */
+export async function requestAgentsJson<T>(path: string, session: RemoteSession, init?: RequestInit): Promise<{ response: Response; json: Envelope<T> | null; text: string }> {
+  const response = await fetchAuthed(session, (token) =>
+    fetch(gatewayUrl(path), {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    }),
+  );
   const text = await response.text().catch(() => "");
   if (!text) {
     return { response, json: null, text };
@@ -319,16 +376,18 @@ export async function requestAgentsJson<T>(path: string, token: string, init?: R
   }
 }
 
-export async function requestAgentsStream(path: string, token: string, init?: RequestInit): Promise<Response> {
-  return fetch(gatewayUrl(path), {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "text/event-stream",
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-  });
+export async function requestAgentsStream(path: string, session: RemoteSession, init?: RequestInit): Promise<Response> {
+  return fetchAuthed(session, (token) =>
+    fetch(gatewayUrl(path), {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    }),
+  );
 }
 
 async function authRemote(
@@ -336,10 +395,13 @@ async function authRemote(
   body: { username: string; password: string; nickname?: string },
   fallback: string,
 ): Promise<RemoteSession> {
-  const response = await fetch(gatewayUrl(path), {
+  const response = await fetchWithTimeout(gatewayUrl(path), {
     method: "POST",
     headers: wikiHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
+  }).catch((err: unknown) => {
+    // 断网时浏览器抛 TypeError，原文是英文，换成能看懂的提示
+    throw err instanceof TypeError ? new Error(t("common.networkFailed"), { cause: err }) : err;
   });
   const json = (await response.json().catch(() => null)) as Envelope<AuthPayload> | null;
   if (!json?.success || !json.data?.token) {
@@ -384,18 +446,16 @@ export function registerRemote(username: string, password: string, nickname?: st
 
 /** POST /wiki/auth/change-password，body 为 { oldPassword, newPassword } */
 export async function changePasswordRemote(session: RemoteSession, oldPassword: string, newPassword: string): Promise<void> {
-  const ready = await prepareSession(session);
-  if (!ready?.token) {
-    throw new Error("UNAUTHORIZED");
-  }
-  const response = await fetch(gatewayUrl("/wiki/auth/change-password"), {
-    method: "POST",
-    headers: wikiHeaders({
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${ready.token}`,
+  const response = await fetchAuthed(session, (token) =>
+    fetchWithTimeout(gatewayUrl("/wiki/auth/change-password"), {
+      method: "POST",
+      headers: wikiHeaders({
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      }),
+      body: JSON.stringify({ oldPassword, newPassword }),
     }),
-    body: JSON.stringify({ oldPassword, newPassword }),
-  });
+  );
   const json = (await response.json().catch(() => null)) as Envelope<unknown> | null;
   if (!json?.success) {
     throw new Error(json?.message || (response.status === 404 ? t("store.changePasswordUnsupported") : t("common.failedToChangePassword")));

@@ -1,5 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
-import { gatewayUrl, loadSession, prepareSession, wikiHeaders } from "@/store/remoteStore";
+import { fetchAuthed, gatewayUrl, loadSession, wikiHeaders } from "@/store/remoteStore";
 import { t } from "@/i18n";
 import type { BlockConflict } from "./merge";
 import { blockText } from "./blockView";
@@ -16,15 +16,14 @@ function side(block: EditorJsBlock | undefined): string | null {
  */
 export async function suggestMerges(conflicts: BlockConflict[], signal?: AbortSignal): Promise<(string | null)[]> {
   const session = loadSession();
-  const ready = session ? await prepareSession(session) : null;
-  if (!ready?.token) {
+  if (!session) {
     throw new Error("UNAUTHORIZED");
   }
-  const response = await fetch(new URL(gatewayUrl("/wiki/agents/merge"), window.location.origin), {
+  const response = await fetchAuthed(session, (token) => fetch(new URL(gatewayUrl("/wiki/agents/merge"), window.location.origin), {
     method: "POST",
     headers: wikiHeaders({
       "Content-Type": "application/json",
-      Authorization: `Bearer ${ready.token}`,
+      Authorization: `Bearer ${token}`,
     }),
     body: JSON.stringify({
       conflicts: conflicts.map((conflict) => ({
@@ -35,7 +34,7 @@ export async function suggestMerges(conflicts: BlockConflict[], signal?: AbortSi
       })),
     }),
     signal,
-  });
+  }));
   const json = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: { merges?: (string | null)[] } } | null;
   if (!json?.success || !Array.isArray(json.data?.merges)) {
     throw new Error(json?.message || t("collab.aiFailed"));

@@ -48,7 +48,6 @@ export type PageActionHost = {
     selectId?: string | null,
     history?: "push" | "replace",
   ) => Promise<{ page: EditorPage | null; nodes: PageNode[] } | null>;
-  setEmptyTeamId: Dispatch<SetStateAction<string | null>>;
   pendingDrop: PendingDrop | null;
   setPendingDrop: Dispatch<SetStateAction<PendingDrop | null>>;
   importBusy: boolean;

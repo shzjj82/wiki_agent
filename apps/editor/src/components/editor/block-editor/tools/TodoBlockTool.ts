@@ -107,6 +107,8 @@ export class TodoBlockTool implements BlockTool {
   ganttYear = 0;
   ganttMonth = 0;
   pendingScrollId: string | null = null;
+  /** 操作失败时显示在列表下方，下一次操作成功后清掉 */
+  notice = "";
   calendar: HTMLDivElement | null = null;
   calendarAnchor: HTMLElement | null = null;
   statusMenu: HTMLDivElement | null = null;

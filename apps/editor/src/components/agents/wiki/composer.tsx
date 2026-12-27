@@ -71,7 +71,7 @@ export function ChatComposer({
           enterKeyHint="send"
           placeholder={tr("wikiAsk.placeholder")}
           aria-label={tr("wikiAsk.placeholder")}
-          className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 sm:text-sm"
+          className="max-h-36 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none ring-0 focus:outline-none focus-visible:ring-0 md:text-sm"
           onChange={(event) => onPromptChange(event.target.value)}
           onPaste={(event) => {
             const files = filesFromClipboard(event.clipboardData);

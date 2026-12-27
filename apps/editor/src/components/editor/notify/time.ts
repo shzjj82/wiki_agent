@@ -19,18 +19,20 @@ export function formatWhen(value: string | null, locale: string): string {
   return date.toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** 起止日期。只有一端时显示那一端，都没有时为空 */
+export function rangeDue(start: string, end: string, locale: string): string {
+  const from = start ? formatDay(start, locale) : "";
+  const to = end ? formatDay(end, locale) : "";
+  return from && to && start !== end ? `${from} – ${to}` : to || from;
+}
+
 export function todoDue(todo: NotifyTodo, locale: string): string {
   const start =
     (typeof todo.startsAt === "string" && todo.startsAt) ||
     (typeof todo.data?.start === "string" ? todo.data.start : "");
   const end = typeof todo.data?.end === "string" ? todo.data.end : "";
-  if (start && end && start !== end) {
-    const a = formatDay(start, locale);
-    const b = formatDay(end, locale);
-    return a && b ? `${a} – ${b}` : a || b;
-  }
   if (end) {
-    return formatDay(end, locale);
+    return rangeDue(start, end, locale);
   }
   return formatWhen(todo.dueAt, locale);
 }

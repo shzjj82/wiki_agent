@@ -54,6 +54,23 @@
   box-shadow: 0 1px 2px rgba(15, 15, 15, 0.06), 0 0 0 1px rgba(15, 15, 15, 0.04);
 }
 
+.notion-editor .cdx-todo__local {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--muted, #f1f1ef);
+  color: var(--muted-foreground, #787774);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.notion-editor .cdx-todo__notice {
+  margin: 6px 0 0;
+  color: var(--destructive, #c4342d);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .notion-editor .cdx-todo__notify {
   margin-left: auto;
   display: inline-flex;

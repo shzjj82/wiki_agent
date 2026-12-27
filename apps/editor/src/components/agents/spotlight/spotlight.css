@@ -238,8 +238,8 @@
 }
 
 
-/* —— 移动端适配（< 640px） —— */
-@media (max-width: 640px) {
+/* —— 移动端适配（< 768px） —— */
+@media (max-width: 767px) {
   .spotlight-root {
     place-items: stretch;
     padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))

@@ -111,6 +111,12 @@ function linkedTo(page: EditorPage, user: string): string | null {
   return page.remote?.user === user ? page.remote.id : null;
 }
 
+/** 本机页面在这个账号里对应的文档 id；没同步过时为 null */
+export function remoteIdOfLocal(localId: string, user: string): string | null {
+  const page = readAllLocal().find((item) => item.id === localId);
+  return page ? linkedTo(page, user) : null;
+}
+
 /** 算出这次要写到账号里的内容，不发任何请求 */
 export function buildSyncPlan(user: string): SyncPlan {
   const pages = readAllLocal();
