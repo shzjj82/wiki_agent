@@ -48,11 +48,21 @@ function normalizeSlash(editable: HTMLElement) {
   notifyInput(editable);
 }
 
+function byInputMethod(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /**
  * `/` 唤起块菜单：块里已经是斜杠时不再叠成 `//`，取消后仍只留一个 `/`。
+ *
+ * 输入法开着时 keydown 拦不住字符：Editor.js 自己插一个 `/`，输入法再送一个，就成了两个。
+ * Mac 客户端（WebKit）更早：字符先进正文，keydown 才到，而 Editor.js 仍把只有 `/` 的块当空块。
+ * 这种按键不交给 Editor.js，等字符真正落进块里再收成一个并打开菜单。
  */
 export function bindSlashMenu(holder: HTMLElement, editor: EditorJS): () => void {
   let open = toolboxOpened(holder);
+  let awaiting: HTMLElement | null = null;
+  let timer = 0;
 
   const remember = (editable: HTMLElement) => {
     pinSlashBlock(holder, editable.closest<HTMLElement>(".ce-block"));
@@ -62,8 +72,28 @@ export function bindSlashMenu(holder: HTMLElement, editor: EditorJS): () => void
     pinSlashBlock(holder, null);
   };
 
+  const openMenu = (editable: HTMLElement) => {
+    remember(editable);
+    normalizeSlash(editable);
+    if (toolboxOpened(holder)) {
+      holder.querySelector<HTMLElement>(".ce-toolbox .cdx-search-field__input")?.focus();
+      return;
+    }
+    try {
+      editor.toolbar.toggleToolbox(true);
+    } catch {
+      /* 菜单打不开时仍挡住第二个斜杠 */
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) {
+    awaiting = null;
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const ime = byInputMethod(event);
+    // 部分输入法把 key 报成 Process，只能看物理键
+    if (event.key !== "/" && !(ime && event.code === "Slash")) {
       return;
     }
     const editable = editableOf(holder, event.target);
@@ -74,21 +104,48 @@ export function bindSlashMenu(holder: HTMLElement, editor: EditorJS): () => void
     if (text !== "" && !isSlashTrigger(text)) {
       return;
     }
-    remember(editable);
+    if (ime) {
+      awaiting = editable;
+      event.stopImmediatePropagation();
+      return;
+    }
     if (!isSlashTrigger(text)) {
+      remember(editable);
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    normalizeSlash(editable);
-    if (toolboxOpened(holder)) {
+    openMenu(editable);
+  };
+
+  const settle = () => {
+    const editable = awaiting;
+    if (!editable?.isConnected || !isSlashTrigger(visibleText(editable))) {
       return;
     }
-    try {
-      editor.toolbar.toggleToolbox(true);
-    } catch {
-      /* 菜单打不开时仍挡住第二个斜杠 */
+    awaiting = null;
+    openMenu(editable);
+  };
+
+  /** 等浏览器把这次输入收尾再改正文，否则会打断输入法 */
+  const settleSoon = (event: Event) => {
+    if (!awaiting || (event as InputEvent | KeyboardEvent).isComposing) {
+      return;
     }
+    window.clearTimeout(timer);
+    timer = window.setTimeout(settle, 0);
+  };
+
+  /** 菜单已打开时再按 `/` 会落进搜索框，和正文的斜杠并排成两个，还会把菜单筛空 */
+  const onInput = (event: Event) => {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.closest(".ce-toolbox")) {
+      if (!(event as InputEvent).isComposing && target.value.startsWith("/")) {
+        target.value = target.value.replace(/^\/+/, "");
+      }
+      return;
+    }
+    settleSoon(event);
   };
 
   const sync = () => {
@@ -102,10 +159,17 @@ export function bindSlashMenu(holder: HTMLElement, editor: EditorJS): () => void
   const observer = new MutationObserver(sync);
   observer.observe(holder, { attributes: true, subtree: true, attributeFilter: ["class"] });
   holder.addEventListener("keydown", onKeyDown, true);
+  holder.addEventListener("input", onInput, true);
+  holder.addEventListener("compositionend", settleSoon, true);
+  holder.addEventListener("keyup", settleSoon, true);
 
   return () => {
+    window.clearTimeout(timer);
     observer.disconnect();
     holder.removeEventListener("keydown", onKeyDown, true);
+    holder.removeEventListener("input", onInput, true);
+    holder.removeEventListener("compositionend", settleSoon, true);
+    holder.removeEventListener("keyup", settleSoon, true);
     pinSlashBlock(holder, null);
   };
 }

@@ -86,6 +86,113 @@ describe("slash trigger", () => {
   });
 });
 
+describe("slash from an input method", () => {
+  const later = () => new Promise((resolve) => window.setTimeout(resolve, 5));
+
+  function pressSlash(editable: HTMLElement, key: string) {
+    const event = new KeyboardEvent("keydown", { key, code: "Slash", keyCode: 229, bubbles: true, cancelable: true });
+    editable.dispatchEvent(event);
+    return event;
+  }
+
+  it.each(["/", "Process"])("keeps one slash and opens the menu when the key is %s", async (key) => {
+    const { holder, editable } = mountEditor("");
+    const { editor, opened } = editorStub();
+    let reachedEditor = 0;
+    editable.addEventListener("keydown", () => {
+      reachedEditor += 1;
+    });
+    const stop = bindSlashMenu(holder, editor);
+    const event = pressSlash(editable, key);
+    expect(event.defaultPrevented).toBe(false);
+    expect(reachedEditor).toBe(0);
+    editable.textContent = "/";
+    editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await later();
+    expect(editable.textContent).toBe("/");
+    expect(opened()).toBe(1);
+
+    pressSlash(editable, key);
+    editable.textContent = "//";
+    editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await later();
+    expect(editable.textContent).toBe("/");
+    expect(opened()).toBe(2);
+    stop();
+  });
+
+  it("keeps one slash when the character lands before the key event", async () => {
+    const { holder, editable } = mountEditor("");
+    const { editor, opened } = editorStub();
+    const stop = bindSlashMenu(holder, editor);
+    for (const [round, typed] of ["/", "//"].entries()) {
+      editable.textContent = typed;
+      editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      pressSlash(editable, "/");
+      editable.dispatchEvent(new KeyboardEvent("keyup", { key: "/", code: "Slash", bubbles: true }));
+      await later();
+      expect(editable.textContent).toBe("/");
+      expect(opened()).toBe(round + 1);
+    }
+    stop();
+  });
+
+  it("returns focus to the search box when the menu is already open", () => {
+    const { holder, editable } = mountEditor("/");
+    const { editor, opened } = editorStub();
+    const toolbox = document.createElement("div");
+    toolbox.className = "ce-toolbox";
+    const search = document.createElement("input");
+    search.className = "cdx-search-field__input";
+    toolbox.append(search);
+    holder.append(toolbox);
+    holder.querySelector(".codex-editor")?.classList.add("codex-editor--toolbox-opened");
+    const stop = bindSlashMenu(holder, editor);
+    editable.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(search);
+    expect(opened()).toBe(0);
+    stop();
+  });
+
+  it("waits for the composition to end and leaves other characters alone", async () => {
+    const { holder, editable } = mountEditor("");
+    const { editor, opened } = editorStub();
+    const stop = bindSlashMenu(holder, editor);
+    pressSlash(editable, "/");
+    editable.textContent = "/";
+    editable.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    await later();
+    expect(opened()).toBe(0);
+    editable.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await later();
+    expect(opened()).toBe(1);
+
+    editable.textContent = "";
+    pressSlash(editable, "Process");
+    editable.textContent = "、";
+    editable.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await later();
+    expect(editable.textContent).toBe("、");
+    expect(opened()).toBe(1);
+    stop();
+  });
+
+  it("drops a slash typed into the menu search box", () => {
+    const { holder } = mountEditor("/");
+    const { editor } = editorStub();
+    const toolbox = document.createElement("div");
+    toolbox.className = "ce-toolbox";
+    const search = document.createElement("input");
+    toolbox.append(search);
+    holder.append(toolbox);
+    const stop = bindSlashMenu(holder, editor);
+    search.value = "/h1";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(search.value).toBe("h1");
+    stop();
+  });
+});
+
 describe("slash menu position", () => {
   it("keeps the toolbar still while the slash menu is open", async () => {
     const { holder } = mountEditor("/");
