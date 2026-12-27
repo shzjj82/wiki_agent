@@ -66,7 +66,6 @@ export const en: Messages = {
     localPageWaiting: "This page is still on this device. Once it syncs, the matching page in your account will open.",
     loggedOut: "You are logged out. Showing content on this device.",
     readOnlyPage: "You have view-only access in this team, so this page can only be read.",
-    localOnly: "Saved on this device only",
     usernameLength: "The username must be 2 to 32 characters.",
     passwordLength: "The password must be 6 to 64 characters.",
     localFull: "Local storage is full, so this change is not saved yet. Export this page from the top bar, then delete local pages you no longer need.",

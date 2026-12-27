@@ -66,7 +66,6 @@ export const zhHant: Messages = {
     localPageWaiting: "這篇內容還在本機。同步完成後會開啟帳號裡對應的頁面。",
     loggedOut: "已登出，現在顯示本機內容。",
     readOnlyPage: "你在這個團隊裡是唯讀成員，這篇頁面只能檢視。",
-    localOnly: "內容只儲存在這台裝置",
     usernameLength: "使用者名稱需要 2 到 32 個字元。",
     passwordLength: "密碼需要 6 到 64 位。",
     localFull: "本機儲存空間已滿，這次修改還沒有存下來。請先從頂部匯出這一頁，再刪掉不用的本機頁面。",

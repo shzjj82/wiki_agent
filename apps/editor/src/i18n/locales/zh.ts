@@ -64,7 +64,6 @@ export const zh = {
     localPageWaiting: "这篇内容还在本机。同步完成后会打开账号里对应的页面。",
     loggedOut: "已退出登录，现在显示本机内容。",
     readOnlyPage: "你在这个团队里是只读成员，这篇页面只能查看。",
-    localOnly: "内容只保存在这台设备",
     usernameLength: "用户名需要 2 到 32 个字符。",
     passwordLength: "密码需要 6 到 64 位。",
     localFull: "本机存储空间已满，这次修改还没有存下来。请先从顶部导出这一页，再删掉不用的本地页面。",

@@ -213,7 +213,6 @@ export function EditorSidebar({
       />
       )}
       <div className="mt-3 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
-        {session ? null : <p className="mb-1 px-2 leading-5">{t("app.localOnly")}</p>}
         <div className="flex items-center gap-0.5">
         {session ? (
           <>
