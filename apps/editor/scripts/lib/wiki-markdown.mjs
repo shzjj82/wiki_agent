@@ -1,0 +1,418 @@
+/**
+ * 命令行用的 Markdown ↔ Editor.js 文档转换，块结构与编辑器的 Markdown 导入保持一致。
+ */
+
+const LANGUAGES = new Set([
+  "plain", "javascript", "typescript", "json", "html", "xml", "css", "scss", "less", "python", "java",
+  "go", "rust", "c", "cpp", "csharp", "php", "ruby", "swift", "kotlin", "sql", "bash", "yaml", "ini",
+]);
+const ALIASES = {
+  js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript",
+  ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
+  py: "python", sh: "bash", shell: "bash", zsh: "bash", yml: "yaml", htm: "html",
+  cs: "csharp", "c++": "cpp", cc: "cpp", kt: "kotlin", kts: "kotlin", rs: "rust", rb: "ruby",
+};
+
+function codeLanguage(raw) {
+  const name = String(raw || "").trim().split(/\s+/)[0].toLowerCase();
+  const mapped = ALIASES[name] ?? name;
+  return LANGUAGES.has(mapped) ? mapped : "plain";
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function decodeHtml(value) {
+  return String(value)
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/gi, "&");
+}
+
+export function stripHtml(text) {
+  return decodeHtml(
+    String(text || "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/p>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  ).trim();
+}
+
+function emphasis(text) {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/~~([^~]+)~~/g, "<s>$1</s>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/(^|[^\w_])_([^_\n]+)_(?![\w_])/g, "$1<em>$2</em>");
+}
+
+export function renderInline(text) {
+  const kept = [];
+  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  let out = escapeHtml(text).replace(/`([^`\n]+)`/g, (_all, code) => keep(`<code class="md-inline-code">${code}</code>`));
+  out = out.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_all, label, href) =>
+    keep(`<a href="${href}" target="_blank" rel="noopener">${emphasis(label)}</a>`),
+  );
+  out = emphasis(out);
+  while (/\u0000\d+\u0000/.test(out)) {
+    out = out.replace(/\u0000(\d+)\u0000/g, (_all, index) => kept[Number(index)] ?? "");
+  }
+  return out;
+}
+
+const FENCE = /^\s*(`{3,}|~{3,})\s*([^`]*)$/;
+const HEADING = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const QUOTE = /^\s*>\s?/;
+const DETAILS = /^\s*<details\b/i;
+const IMAGE = /^\s*!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)\s*$/;
+
+function listMarker(line) {
+  const match = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line);
+  if (!match) return null;
+  return { indent: match[1].replace(/\t/g, "    ").length, ordered: Boolean(match[3]), text: match[4] };
+}
+
+function tableCells(line) {
+  let raw = line.trim();
+  if (raw.startsWith("|")) raw = raw.slice(1);
+  if (raw.endsWith("|") && !raw.endsWith("\\|")) raw = raw.slice(0, -1);
+  return raw.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+function isTableStart(lines, i) {
+  const head = lines[i] ?? "";
+  const sep = lines[i + 1] ?? "";
+  if (!head.includes("|") || !sep.includes("|")) return false;
+  const cells = tableCells(sep);
+  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function startsBlock(lines, i) {
+  const line = lines[i] ?? "";
+  return (
+    FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || DETAILS.test(line) ||
+    IMAGE.test(line) || Boolean(listMarker(line)) || isTableStart(lines, i)
+  );
+}
+
+function takeList(lines, start, blocks) {
+  const roots = [];
+  const stack = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      let look = i + 1;
+      while (look < lines.length && !lines[look].trim()) look += 1;
+      if (!listMarker(lines[look] ?? "")) break;
+      i = look;
+      continue;
+    }
+    const marker = listMarker(line);
+    if (!marker) {
+      const last = stack[stack.length - 1];
+      if (last && /^\s+\S/.test(line) && !startsBlock(lines, i)) {
+        last.text += `\n${line.trim()}`;
+        i += 1;
+        continue;
+      }
+      break;
+    }
+    const node = { ...marker, children: [] };
+    while (stack.length && stack[stack.length - 1].indent >= node.indent) stack.pop();
+    const parent = stack[stack.length - 1];
+    (parent ? parent.children : roots).push(node);
+    stack.push(node);
+    i += 1;
+  }
+  const toItem = (node) => ({
+    content: renderInline(node.text).replace(/\n/g, "<br>").trim(),
+    meta: {},
+    items: node.children.map(toItem),
+  });
+  let group = [];
+  const flush = () => {
+    if (!group.length) return;
+    blocks.push({
+      type: "list",
+      data: { style: group[0].ordered ? "ordered" : "unordered", meta: {}, items: group.map(toItem) },
+    });
+    group = [];
+  };
+  for (const node of roots) {
+    if (group.length && group[0].ordered !== node.ordered) flush();
+    group.push(node);
+  }
+  flush();
+  return i;
+}
+
+function takeDetails(lines, start) {
+  let depth = 0;
+  let fence = "";
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i++];
+    const mark = FENCE.exec(line)?.[1];
+    if (mark) fence = fence ? (mark[0] === fence[0] && mark.length >= fence.length ? "" : fence) : mark;
+    if (fence || mark) continue;
+    depth += (line.match(/<details\b/gi) ?? []).length - (line.match(/<\/details>/gi) ?? []).length;
+    if (depth <= 0) break;
+  }
+  const chunk = lines.slice(start, i).join("\n");
+  const openTag = /^\s*<details\b[^>]*>/i.exec(chunk)?.[0] ?? "";
+  let inner = chunk.slice(openTag.length).replace(/<\/details>\s*$/i, "");
+  const summaryMatch = /^\s*<summary\b[^>]*>([\s\S]*?)<\/summary>/i.exec(inner);
+  if (summaryMatch) inner = inner.slice(summaryMatch[0].length);
+  return {
+    next: i,
+    block: {
+      type: "toggle",
+      data: {
+        summary: summaryMatch ? renderInline(stripHtml(summaryMatch[1]).replace(/\s+/g, " ")) : "",
+        open: /\sopen(?:\s|=|\/|>)/i.test(openTag),
+        blocks: parseMarkdown(inner),
+      },
+    },
+  };
+}
+
+export function parseMarkdown(source) {
+  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const mark = fence[1];
+      const code = [];
+      i += 1;
+      while (i < lines.length) {
+        const close = /^\s*(`{3,}|~{3,})\s*$/.exec(lines[i])?.[1];
+        if (close && close[0] === mark[0] && close.length >= mark.length) break;
+        code.push(lines[i++]);
+      }
+      i += 1;
+      const text = code.join("\n").replace(/\n$/, "");
+      if (text.trim()) blocks.push({ type: "code", data: { code: text, language: codeLanguage(fence[2]) } });
+      continue;
+    }
+    if (DETAILS.test(line)) {
+      const taken = takeDetails(lines, i);
+      blocks.push(taken.block);
+      i = taken.next;
+      continue;
+    }
+    if (isTableStart(lines, i)) {
+      const head = tableCells(line);
+      const rows = [head];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        const cells = tableCells(lines[i++]);
+        rows.push(head.map((_cell, index) => cells[index] ?? ""));
+      }
+      blocks.push({
+        type: "table",
+        data: { withHeadings: true, content: rows.map((row) => row.map((cell) => renderInline(cell))) },
+      });
+      continue;
+    }
+    if (RULE.test(line)) {
+      blocks.push({ type: "delimiter", data: {} });
+      i += 1;
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    if (heading) {
+      const text = renderInline(heading[2]).trim();
+      if (text) blocks.push({ type: "header", data: { text, level: Math.min(4, heading[1].length) } });
+      i += 1;
+      continue;
+    }
+    const image = IMAGE.exec(line);
+    if (image) {
+      blocks.push({ type: "image", data: { file: { url: image[2] }, caption: escapeHtml(image[1]) } });
+      i += 1;
+      continue;
+    }
+    if (QUOTE.test(line)) {
+      const quote = [];
+      while (i < lines.length && QUOTE.test(lines[i])) quote.push(lines[i++].replace(QUOTE, ""));
+      const text = quote.map((item) => renderInline(item).trim()).filter(Boolean).join("<br>");
+      if (text) blocks.push({ type: "quote", data: { text, caption: "", alignment: "left" } });
+      continue;
+    }
+    if (listMarker(line)) {
+      i = takeList(lines, i, blocks);
+      continue;
+    }
+    const para = [line];
+    i += 1;
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines, i)) para.push(lines[i++]);
+    const text = renderInline(para.map((item) => item.trimEnd()).join("\n")).replace(/\n/g, "<br>").trim();
+    if (text) blocks.push({ type: "paragraph", data: { text } });
+  }
+  return blocks;
+}
+
+export function markdownToDocument(source) {
+  const blocks = parseMarkdown(source);
+  return {
+    time: Date.now(),
+    version: "2.30.7",
+    blocks: blocks.length ? blocks : [{ type: "header", data: { text: "", level: 1 } }],
+  };
+}
+
+export function titleFromMarkdown(source, fallback = "未命名") {
+  for (const block of parseMarkdown(source)) {
+    if (block.type !== "header") continue;
+    const text = stripHtml(block.data?.text);
+    if (text) return text;
+  }
+  const first = String(source || "").split("\n").map((line) => line.trim()).find(Boolean);
+  return first ? first.replace(/^#+\s*/, "").slice(0, 80) : fallback;
+}
+
+/** 编辑器从正文第一个标题取文章名，指定标题时要写进正文 */
+export function withTitle(doc, title) {
+  const blocks = [...doc.blocks];
+  const header = { type: "header", data: { text: escapeHtml(title), level: 1 } };
+  const first = blocks[0];
+  if (first?.type === "header" && Number(first.data?.level) === 1) blocks[0] = { ...first, data: { ...first.data, text: header.data.text } };
+  else blocks.unshift(header);
+  return { ...doc, blocks };
+}
+
+function inlineToMarkdown(html) {
+  let out = String(html || "");
+  out = out.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n");
+  out = out.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, "`$1`");
+  out = out.replace(/<(b|strong)\b[^>]*>([\s\S]*?)<\/\1>/gi, "**$2**");
+  out = out.replace(/<(i|em)\b[^>]*>([\s\S]*?)<\/\1>/gi, "*$2*");
+  out = out.replace(/<(s|strike|del)\b[^>]*>([\s\S]*?)<\/\1>/gi, "~~$2~~");
+  out = out.replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, "[$2]($1)");
+  return decodeHtml(out.replace(/<[^>]+>/g, "")).trim();
+}
+
+function listToMarkdown(items, ordered, depth) {
+  const lines = [];
+  items.forEach((item, index) => {
+    const row = item && typeof item === "object" ? item : { content: String(item ?? "") };
+    const text = inlineToMarkdown(row.content ?? row.text ?? "").replace(/\n/g, `\n${"  ".repeat(depth + 1)}`);
+    if (text) lines.push(`${"  ".repeat(depth)}${ordered ? `${index + 1}.` : "-"} ${text}`);
+    if (Array.isArray(row.items) && row.items.length) lines.push(...listToMarkdown(row.items, ordered, depth + 1));
+  });
+  return lines;
+}
+
+function blocksToMarkdown(blocks) {
+  const parts = [];
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    const data = block?.data ?? {};
+    switch (block?.type) {
+      case "header": {
+        const level = Math.min(6, Math.max(1, Number(data.level) || 2));
+        const text = inlineToMarkdown(data.text);
+        if (text) parts.push(`${"#".repeat(level)} ${text}`);
+        break;
+      }
+      case "paragraph": {
+        const text = inlineToMarkdown(data.text);
+        if (text) parts.push(text);
+        break;
+      }
+      case "list": {
+        const lines = listToMarkdown(Array.isArray(data.items) ? data.items : [], data.style === "ordered", 0);
+        if (lines.length) parts.push(lines.join("\n"));
+        break;
+      }
+      case "quote": {
+        const text = inlineToMarkdown(data.text);
+        if (text) parts.push(text.split("\n").map((line) => `> ${line}`).join("\n"));
+        break;
+      }
+      case "code": {
+        const code = String(data.code ?? "").replace(/\n$/, "");
+        if (!code.trim()) break;
+        const language = data.language && data.language !== "plain" ? data.language : "";
+        const longest = Math.max(2, ...(code.match(/`{3,}/g) ?? []).map((run) => run.length));
+        const fence = "`".repeat(longest + 1);
+        parts.push(`${fence}${language}\n${code}\n${fence}`);
+        break;
+      }
+      case "table": {
+        const rows = Array.isArray(data.content) ? data.content : [];
+        if (!rows.length) break;
+        const width = Math.max(1, ...rows.map((row) => row.length));
+        const cells = (row) =>
+          Array.from({ length: width }, (_, index) => inlineToMarkdown(row[index] ?? "").replace(/\n/g, " ").replace(/\|/g, "\\|"));
+        const line = (values) => `| ${values.join(" | ")} |`;
+        parts.push([line(cells(rows[0])), line(Array(width).fill("---")), ...rows.slice(1).map((row) => line(cells(row)))].join("\n"));
+        break;
+      }
+      case "toggle": {
+        const body = blocksToMarkdown(data.blocks);
+        parts.push(`<details${data.open ? " open" : ""}>\n<summary>${inlineToMarkdown(data.summary)}</summary>\n${body ? `\n${body}\n\n` : ""}</details>`);
+        break;
+      }
+      case "image": {
+        const url = String(data.file?.url || data.url || "");
+        const caption = stripHtml(data.caption ?? data.name ?? "");
+        if (/^https?:\/\//i.test(url)) parts.push(`![${caption}](${url})`);
+        else if (caption) parts.push(caption);
+        break;
+      }
+      case "todo": {
+        const lines = (Array.isArray(data.items) ? data.items : [])
+          .map((item) => {
+            const text = stripHtml(item?.text);
+            const done = item?.status === "done" || (!item?.status && item?.done);
+            return text ? `- [${done ? "x" : " "}] ${text}` : "";
+          })
+          .filter(Boolean);
+        if (lines.length) parts.push(lines.join("\n"));
+        break;
+      }
+      case "delimiter":
+        parts.push("---");
+        break;
+      default: {
+        const text = stripHtml(data.text ?? data.title ?? data.name ?? "");
+        if (text) parts.push(text);
+      }
+    }
+  }
+  return parts.join("\n\n").trim();
+}
+
+export function documentToMarkdown(body) {
+  return blocksToMarkdown(body?.blocks);
+}
+
+const ROUND_TRIP = new Set(["header", "paragraph", "list", "quote", "code", "table", "toggle", "image", "delimiter"]);
+
+/** 转成 Markdown 再存回去会丢失的块类型 */
+export function lossyBlocks(body) {
+  const found = new Set();
+  const visit = (blocks) => {
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      if (!ROUND_TRIP.has(block?.type)) found.add(String(block?.type || "unknown"));
+      if (block?.type === "image" && !/^https?:\/\//i.test(String(block.data?.file?.url || block.data?.url || ""))) found.add("image");
+      if (block?.type === "toggle") visit(block.data?.blocks);
+    }
+  };
+  visit(body?.blocks);
+  return [...found];
+}

@@ -1,0 +1,216 @@
+/**
+ * wiki-agent 的 MCP 服务（stdio）。AI 客户端把 Markdown 传进来，直接存成文章。
+ */
+
+import readline from "node:readline";
+import { createArticle, updateArticle } from "./wiki-article.mjs";
+import {
+  listDocuments,
+  loadDocument,
+  loadSession,
+  loginRemote,
+  prepareSession,
+  resolveGateway,
+  saveSession,
+} from "./wiki-cli.mjs";
+import { documentToMarkdown, lossyBlocks } from "./wiki-markdown.mjs";
+
+const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+const text = (description) => ({ type: "string", description });
+const ID = text("文章 id，可用 list_articles 查到");
+const MARKDOWN = text("Markdown 正文。支持标题、列表、表格、引用、代码块、图片和 <details> 折叠块");
+
+const TOOLS = [
+  {
+    name: "create_article",
+    description: "把 Markdown 保存成一篇新的 wiki-agent 文章，返回文章 id。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        markdown: MARKDOWN,
+        title: text("文章标题。不填时使用 Markdown 里的第一个标题"),
+        parent_id: text("放到这篇文章下面，作为子页面"),
+      },
+      required: ["markdown"],
+    },
+  },
+  {
+    name: "append_article",
+    description: "把 Markdown 追加到已有文章末尾，原有内容保持不变。",
+    inputSchema: { type: "object", properties: { id: ID, markdown: MARKDOWN }, required: ["id", "markdown"] },
+  },
+  {
+    name: "update_article",
+    description: "用 Markdown 替换已有文章的全部内容。只想补充内容时请用 append_article。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: ID,
+        markdown: MARKDOWN,
+        title: text("新的文章标题"),
+        force: { type: "boolean", description: "文章含有附件、待办等 Markdown 无法保留的内容时，仍然覆盖" },
+      },
+      required: ["id", "markdown"],
+    },
+  },
+  {
+    name: "read_article",
+    description: "以 Markdown 读取一篇文章。",
+    inputSchema: { type: "object", properties: { id: ID }, required: ["id"] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "list_articles",
+    description: "列出当前账号的文章，可按标题筛选。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: text("标题关键词"),
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "最多返回多少篇，默认 100" },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+];
+
+function arg(args, key, required = true) {
+  const value = args?.[key];
+  if (value === undefined || value === null || value === "") {
+    if (required) throw new Error(`缺少参数 ${key}`);
+    return "";
+  }
+  if (typeof value !== "string") throw new Error(`参数 ${key} 必须是字符串`);
+  return value;
+}
+
+export function createMcpHandler({ gateway = "", env = process.env, version = "1.0.0" } = {}) {
+  let pending = null;
+
+  async function loadReady() {
+    let session = loadSession();
+    if (session) {
+      session.baseUrl = resolveGateway({ flag: gateway, sessionBase: session.baseUrl, env });
+      session = await prepareSession(session, saveSession);
+    }
+    if (!session?.token && env.WIKI_USERNAME && env.WIKI_PASSWORD) {
+      session = await loginRemote({
+        baseUrl: resolveGateway({ flag: gateway, env }),
+        username: env.WIKI_USERNAME,
+        password: env.WIKI_PASSWORD,
+      });
+      saveSession(session);
+    }
+    if (!session?.token) throw new Error("wiki-agent 还没有登录，请先在终端运行 wiki-agent login");
+    return session;
+  }
+
+  // 并发调用共用同一次刷新，避免刷新令牌被重复使用
+  function session() {
+    pending ??= loadReady().finally(() => {
+      pending = null;
+    });
+    return pending.then((ready) => ({ ...ready }));
+  }
+
+  async function call(name, args) {
+    const tool = TOOLS.find((item) => item.name === name);
+    if (!tool) throw new Error(`未知工具 ${name}`);
+    for (const key of tool.inputSchema.required ?? []) arg(args, key);
+    const ready = await session();
+    if (name === "create_article") {
+      return createArticle(ready, {
+        markdown: arg(args, "markdown"),
+        title: arg(args, "title", false).trim(),
+        parentId: arg(args, "parent_id", false).trim() || null,
+      });
+    }
+    if (name === "append_article") {
+      const page = await loadDocument(ready, arg(args, "id").trim());
+      return updateArticle(ready, page, { markdown: arg(args, "markdown"), append: true });
+    }
+    if (name === "update_article") {
+      const page = await loadDocument(ready, arg(args, "id").trim());
+      const lossy = lossyBlocks(page.body);
+      if (lossy.length && args.force !== true) {
+        throw new Error(`这篇文章含有 Markdown 无法保留的内容（${lossy.join("、")}）。请改用 append_article，或设置 force 为 true 覆盖`);
+      }
+      return updateArticle(ready, page, { markdown: arg(args, "markdown"), title: arg(args, "title", false).trim() });
+    }
+    if (name === "read_article") {
+      const page = await loadDocument(ready, arg(args, "id").trim());
+      return { id: page.id, title: page.title, markdown: documentToMarkdown(page.body) };
+    }
+    const query = arg(args, "query", false).trim().toLowerCase();
+    const limit = Math.min(500, Math.max(1, Number(args?.limit) || 100));
+    const rows = (await listDocuments(ready)).filter((row) => !query || row.title.toLowerCase().includes(query));
+    return { total: rows.length, articles: rows.slice(0, limit) };
+  }
+
+  async function dispatch(method, params) {
+    if (method === "initialize") {
+      const asked = params?.protocolVersion;
+      return {
+        protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "wiki-agent", version },
+        instructions: "用 Markdown 读写 wiki-agent 文章。新建用 create_article，补充内容用 append_article。",
+      };
+    }
+    if (method === "ping") return {};
+    if (method === "tools/list") return { tools: TOOLS };
+    if (method === "tools/call") {
+      try {
+        const result = await call(params?.name, params?.arguments ?? {});
+        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result };
+      } catch (err) {
+        return { content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }], isError: true };
+      }
+    }
+    const error = new Error(`不支持的方法 ${method}`);
+    error.code = -32601;
+    throw error;
+  }
+
+  return async function handle(message) {
+    if (!message || typeof message !== "object" || typeof message.method !== "string") {
+      return message && "id" in message && !("result" in message) && !("error" in message)
+        ? { jsonrpc: "2.0", id: message.id, error: { code: -32600, message: "无效请求" } }
+        : null;
+    }
+    if (message.id === undefined || message.id === null) return null;
+    try {
+      return { jsonrpc: "2.0", id: message.id, result: await dispatch(message.method, message.params) };
+    } catch (err) {
+      return { jsonrpc: "2.0", id: message.id, error: { code: err?.code || -32603, message: err?.message || String(err) } };
+    }
+  };
+}
+
+export async function serveMcp({ input = process.stdin, output = process.stdout, ...options } = {}) {
+  const handle = createMcpHandler(options);
+  const send = (message) => output.write(`${JSON.stringify(message)}\n`);
+  const running = new Set();
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "无法解析 JSON" } });
+      continue;
+    }
+    const task = (async () => {
+      if (Array.isArray(message)) {
+        const replies = (await Promise.all(message.map(handle))).filter(Boolean);
+        if (replies.length) send(replies);
+        return;
+      }
+      const reply = await handle(message);
+      if (reply) send(reply);
+    })().finally(() => running.delete(task));
+    running.add(task);
+  }
+  await Promise.all(running);
+}

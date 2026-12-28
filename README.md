@@ -69,13 +69,137 @@ pnpm ed deploy          # 只部署网页
 ./apps/editor/scripts/wiki.mjs install   # 开发时从仓库安装全局命令
 wiki-agent login                        # 登录
 wiki-agent                              # 进入交互写作
-wiki-agent write "写一篇周报"            # 流式输出到终端
+wiki-agent create --file notes.md       # 用 Markdown 新建文章
+wiki-agent update <id> --file notes.md  # 用 Markdown 替换文章内容
+wiki-agent edit <id>                    # 在终端编辑器里修改文章
+wiki-agent write "写一篇周报"            # 让 AI 写作，流式输出到终端
 wiki-agent ask "登录接口是哪个"          # 问知识库
 wiki-agent ls                           # 列出文章
+wiki-agent mcp config                   # 打印 MCP 客户端配置
 wiki-agent logout                       # 退出
 ```
 
 写作可以加 `--save` 存进知识库，`--page <id>` 带上某篇文章，`--out draft.md` 写到文件。桌面端附带的命令默认使用桌面端的网关，从仓库安装的命令默认读仓库 `.env` 的 `GATEWAY_BASE_URL`，都可用 `WIKI_GATEWAY` 或 `--gateway` 覆盖。`wiki-agent uninstall` 移除全局命令，`wiki-agent help` 列出全部命令。
+
+### MCP
+
+AI 客户端可以通过 MCP 直接读写文章。服务走 stdio，由客户端拉起本机进程，登录态继续用 `wiki-agent login` 写下的会话。先登录，再生成配置：
+
+```bash
+wiki-agent login
+wiki-agent mcp config
+```
+
+`mcp config` 会打印当前机器上的绝对启动命令，图形客户端通常读不到终端里的 `PATH`，不要手写成 `wiki-agent mcp`。开发时也可以用仓库脚本：
+
+```bash
+node apps/editor/scripts/wiki.mjs mcp config
+```
+
+输出形如：
+
+```json
+{
+  "mcpServers": {
+    "wiki-agent": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/wiki-cli", "mcp"]
+    }
+  }
+}
+```
+
+把其中的 `command` 和 `args` 填进客户端。需要改网关时，在 `args` 末尾加上 `--gateway` 和地址，或先运行 `wiki-agent mcp config --gateway <地址>`。
+
+可用工具：
+
+| 工具 | 作用 |
+|------|------|
+| `list_articles` | 列出文章，可按标题筛选 |
+| `read_article` | 按 Markdown 读取一篇文章 |
+| `create_article` | 用 Markdown 新建文章 |
+| `append_article` | 把 Markdown 追加到已有文章末尾 |
+| `update_article` | 用 Markdown 替换整篇内容。原文含附件、待办等无法用 Markdown 保留的块时，需要 `force` |
+
+Markdown 支持标题、列表、表格、引用、代码块、图片和 `<details>` 折叠块。可以这样用：
+
+- 列出我的 wiki 文章
+- 读取「发布步骤」并总结
+- 用下面的 Markdown 新建一篇文章
+- 把这段补充追加到某篇文章
+
+#### Cursor
+
+把 `wiki-agent mcp config` 的输出合并进配置文件。已有其他服务器时，只追加 `wiki-agent` 这一项，不要整文件覆盖。
+
+| 范围 | 文件 |
+|------|------|
+| 所有项目 | `~/.cursor/mcp.json` |
+| 当前项目 | `.cursor/mcp.json` |
+
+保存后在 Customize 的 MCP 列表里确认 `wiki-agent` 已连接。项目级配置首次加载需要批准。之后直接在对话里让它列文章、读文章或保存 Markdown。
+
+#### Codex
+
+Codex CLI、IDE 扩展和 ChatGPT 桌面端共用 `~/.codex/config.toml`。把 `mcp config` 里的命令填进去：
+
+```bash
+codex mcp add wiki-agent -- /absolute/path/to/node /absolute/path/to/wiki-cli mcp
+```
+
+也可以手写：
+
+```toml
+[mcp_servers.wiki-agent]
+command = "/absolute/path/to/node"
+args = ["/absolute/path/to/wiki-cli", "mcp"]
+```
+
+Windows 路径在 TOML 里写成 `C:\\Users\\...`。加好后运行 `codex mcp list`，或在会话里输入 `/mcp`。ChatGPT 网页版不读这份本地配置。
+
+#### WorkBuddy
+
+桌面端用户级配置在 `~/.workbuddy/mcp.json`，Windows 在 `%USERPROFILE%\.workbuddy\mcp.json`。也可以打开连接器，进入自定义连接器后编辑 MCP 配置。把 `mcp config` 的 JSON 合并进去并保存，然后对该服务器点信任。新开一个会话，让它列出 wiki-agent 的工具。
+
+WorkBuddy 代码助手如果读的是 `~/.codebuddy/mcp.json`，同样合并这份 JSON。
+
+#### 豆包
+
+使用豆包工作客户端，并切到本地电脑。云电脑跑不了本机 MCP。
+
+1. 打开 **插件·技能·伙伴**，在插件页点 **+**，选择 **新建自定义连接器**。
+2. 传输类型选 **STDIO**。
+3. 运行命令填 `mcp config` 里的 `command`，参数按顺序填 `args` 的每一项。
+4. 保存。若提示运行失败，到连接器列表里重新启动。
+
+之后在工作任务里指定这个插件，或直接说「把这篇 Markdown 存进 wiki-agent」。
+
+#### DeepSeek
+
+DeepSeek Harness 桌面端可以接本地 MCP。网页版对话不启动本机进程。
+
+1. 打开 **插件**，在实验性插件里开启 **连接器**。
+2. 在连接器分组点 **+**，添加 MCP 服务器，传输选本地命令 / stdio。
+3. 命令和参数填 `mcp config` 的 `command`、`args`，确认后保存，再点测试连接。正常时应看到 5 个工具。
+
+也可以把服务器写进 `~/.dsh/profiles/desktop/cordis.patch.yml`，`command` 和 `args` 仍用 `mcp config` 的值：
+
+```yaml
+- insert:
+    - id: mcp-server-wiki-agent
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: wiki-agent
+        transport: stdio
+        command: /absolute/path/to/node
+        args: ['/absolute/path/to/wiki-cli', 'mcp']
+```
+
+#### 连不上时
+
+- `wiki-agent help` 里没有 `mcp`：当前全局命令还是旧版，改用仓库脚本生成配置，或等带 MCP 的版本安装后再试。
+- 提示还没有登录：先运行 `wiki-agent login`，再让客户端重连。
+- 客户端找不到命令：改用 `mcp config` 打出的绝对路径，不要只写 `wiki-agent` 或 `node`。
 
 ### GitHub Actions 配置
 

@@ -6,11 +6,14 @@
  *   wiki-agent                     # 交互写作
  *   wiki-agent login
  *   wiki-agent logout
+ *   wiki-agent create --file notes.md
  *   wiki-agent write "写一篇周报"
  *   wiki-agent ask "知识库里有哪些部署说明"
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { stdin as input, stdout as output, stderr } from "node:process";
@@ -22,6 +25,7 @@ import {
   WRITE_SYSTEM,
   chatStatus,
   clearSession,
+  cliEntryPath,
   createDocument,
   documentToMarkdown,
   installCli,
@@ -31,8 +35,10 @@ import {
   loadSession,
   loginRemote,
   logoutRemote,
+  lossyBlocks,
   markdownToDocument,
   parseCli,
+  parseMarkdown,
   prepareSession,
   printTree,
   resolveGateway,
@@ -44,6 +50,9 @@ import {
   uninstallCli,
   withPageContext,
 } from "./lib/wiki-cli.mjs";
+import { createArticle, updateArticle } from "./lib/wiki-article.mjs";
+import { cliLaunchCommand } from "./lib/cli-install.mjs";
+import { serveMcp } from "./lib/wiki-mcp.mjs";
 
 loadRepoEnv();
 
@@ -85,10 +94,25 @@ ${bold("命令")}
   ${cyan("status")}                 登录状态、网关、写作服务
   ${cyan("ls")}                     列出自己的文章
   ${cyan("read")} <id>              阅读一篇文章
-  ${cyan("write")} [内容]           写作，结果打到标准输出
+  ${cyan("create")} [Markdown]      用 Markdown 新建文章
+                     ${dim("--file 文件.md；--title 标题；--parent id 放到某篇下面")}
+  ${cyan("update")} <id> [Markdown] 用 Markdown 替换文章内容
+                     ${dim("--file 文件.md；--append 追加到文末")}
+  ${cyan("edit")} <id>              在终端编辑器里用 Markdown 修改文章
+  ${cyan("mcp")}                    启动 MCP 服务，供 AI 客户端读写文章
+                     ${dim("mcp config 输出客户端配置")}
+  ${cyan("write")} [内容]           让 AI 写作，结果打到标准输出
                      ${dim("--page id 带上该文；--save 写入知识库；--out 文件")}
   ${cyan("ask")} [问题]             问知识库（默认打开检索）
   ${cyan("chat")}                   交互写作，与不带参数相同
+
+${bold("Markdown 输入")}
+  --file <文件>          读取 Markdown 文件，- 表示标准输入
+  --md                   让 write 直接把输入当作 Markdown 保存
+  --title <标题>         文章标题
+  --parent <id>          新建到指定文章下面
+  --append               追加到文章末尾
+  也可以用管道传入；在终端里不带内容时会打开 $EDITOR
 
 ${bold("写作参数")}
   --page <id>            把指定文章当作上下文；配合 --save 时写回这一页
@@ -109,6 +133,9 @@ ${
 
 ${bold("例子")}
   ${CLI_NAME} login
+  ${CLI_NAME} create --file notes.md
+  cat notes.md | ${CLI_NAME} create
+  ${CLI_NAME} update <id> --append "## 补充"
   ${CLI_NAME} write "写一篇关于周末徒步的短文" --save
   ${CLI_NAME} ask "登录接口是哪个"
   ${CLI_NAME} "把这段改成更口语" --page <id>
@@ -291,7 +318,8 @@ async function cmdRead(flags, positional) {
     output.write(`${JSON.stringify({ id: page.id, title: page.title, markdown }, null, 2)}\n`);
     return;
   }
-  output.write(`# ${page.title}\n\n${markdown}\n`);
+  const titled = page.body.blocks[0]?.type === "header" && markdown.startsWith("#");
+  output.write(titled ? `${markdown}\n` : `# ${page.title}\n\n${markdown}\n`);
 }
 
 function attachAbort() {
@@ -365,7 +393,120 @@ async function finishWrite(session, flags, result, { pageId, streamed }) {
   return saved;
 }
 
+function editInTerminal(initial) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-agent-"));
+  const file = path.join(dir, "article.md");
+  fs.writeFileSync(file, initial, "utf8");
+  const editor = process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi");
+  try {
+    const result = spawnSync(`${editor} "${file}"`, { stdio: "inherit", shell: true });
+    if (result.status !== 0) throw new Error(`编辑器 ${editor} 没有正常退出`);
+    return fs.readFileSync(file, "utf8");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function readMarkdownInput(flags, positional) {
+  let file = flags.file;
+  if (!file && positional.length === 1 && /\.(md|markdown|txt)$/i.test(positional[0]) && fs.existsSync(positional[0])) {
+    file = positional[0];
+  }
+  if (file && file !== "-") {
+    const resolved = path.resolve(file);
+    if (!fs.existsSync(resolved)) fail(`找不到文件 ${file}`);
+    return { source: fs.readFileSync(resolved, "utf8").replace(/^\uFEFF/, ""), name: path.basename(resolved).replace(/\.[^.]+$/, "") };
+  }
+  if (file === "-" || (positional.length === 1 && positional[0] === "-")) return { source: await readStdinText(), name: "" };
+  if (positional.length) return { source: positional.join(" "), name: "" };
+  if (!input.isTTY) return { source: await readStdinText(), name: "" };
+  return { source: editInTerminal(flags.title ? `# ${flags.title}\n\n` : ""), name: "" };
+}
+
+function reportSaved(flags, saved, action) {
+  ok(`已${action}文章 ${saved.title}  ${saved.id}`);
+  if (flags.json) output.write(`${JSON.stringify({ id: saved.id, title: saved.title })}\n`);
+}
+
+async function cmdCreate(flags, positional) {
+  const session = requireSession(flags);
+  await ensureReady(session);
+  const { source, name } = await readMarkdownInput(flags, positional);
+  const saved = await keepDraftOnError(source, () =>
+    createArticle(session, { markdown: source, title: flags.title, parentId: flags.parent || null, fallbackTitle: name }),
+  );
+  reportSaved(flags, saved, "新建");
+}
+
+async function keepDraftOnError(source, save) {
+  if (!parseMarkdown(source).length) fail("Markdown 内容是空的");
+  try {
+    return await save();
+  } catch (err) {
+    const draft = path.join(os.tmpdir(), `wiki-agent-draft-${Date.now()}.md`);
+    fs.writeFileSync(draft, source, "utf8");
+    note(`内容已暂存到 ${draft}`);
+    throw err;
+  }
+}
+
+async function saveMarkdown(session, flags, page, source) {
+  const saved = await keepDraftOnError(source, () =>
+    updateArticle(session, page, { markdown: source, title: flags.title, append: flags.append }),
+  );
+  reportSaved(flags, saved, "更新");
+}
+
+async function cmdMcp(flags, positional) {
+  if (positional[0] === "config") {
+    const { command, args } = cliLaunchCommand({ entry: cliEntryPath(), bundled: CLI_BUNDLED });
+    const server = { command, args: [...args, "mcp", ...(flags.gateway ? ["--gateway", flags.gateway] : [])] };
+    output.write(`${JSON.stringify({ mcpServers: { [CLI_NAME]: server } }, null, 2)}\n`);
+    return;
+  }
+  if (positional[0]) fail(`用法：${CLI_NAME} mcp [config]`);
+  // 标准输出只留给 MCP 协议
+  console.log = console.error;
+  console.info = console.error;
+  await serveMcp({ gateway: flags.gateway });
+}
+
+async function cmdUpdate(flags, positional) {
+  const id = flags.page || positional[0];
+  if (!id) fail(`用法：${CLI_NAME} update <文章 id> [Markdown]`);
+  const rest = flags.page ? positional : positional.slice(1);
+  const session = requireSession(flags);
+  await ensureReady(session);
+  if (!flags.file && !rest.length && input.isTTY) return cmdEdit(flags, [id]);
+  const page = await loadDocument(session, id);
+  const { source } = await readMarkdownInput(flags, rest);
+  await saveMarkdown(session, flags, page, source);
+}
+
+async function cmdEdit(flags, positional) {
+  const id = positional[0] || flags.page;
+  if (!id) fail(`用法：${CLI_NAME} edit <文章 id>`);
+  if (!input.isTTY) fail(`edit 需要在终端里运行；脚本里请用 ${CLI_NAME} update`);
+  const session = requireSession(flags);
+  await ensureReady(session);
+  const page = await loadDocument(session, id);
+  const lossy = lossyBlocks(page.body);
+  if (lossy.length && !flags.force) {
+    fail(`这篇文章含有 Markdown 无法保留的内容（${lossy.join("、")}）。可以用 update --append 追加，或加 --force 继续`);
+  }
+  const before = `${documentToMarkdown(page.body)}\n`;
+  const after = editInTerminal(before);
+  if (after.trim() === before.trim() && !flags.title) {
+    note("没有改动");
+    return;
+  }
+  await saveMarkdown(session, { ...flags, append: false }, page, after);
+}
+
 async function cmdWrite(flags, positional, { rag = false, system = WRITE_SYSTEM } = {}) {
+  if (!rag && (flags.md || flags.file)) {
+    return flags.page ? cmdUpdate(flags, positional) : cmdCreate(flags, positional);
+  }
   const session = requireSession(flags);
   await ensureReady(session);
   let prompt = positional.join(" ").trim();
@@ -548,6 +689,10 @@ async function main() {
     else if (command === "status") await cmdStatus(flags);
     else if (command === "ls") await cmdLs(flags);
     else if (command === "read") await cmdRead(flags, rest);
+    else if (command === "create" || command === "new") await cmdCreate(flags, rest);
+    else if (command === "update") await cmdUpdate(flags, rest);
+    else if (command === "edit") await cmdEdit(flags, rest);
+    else if (command === "mcp") await cmdMcp(flags, rest);
     else if (command === "write") await cmdWrite(flags, rest);
     else if (command === "ask") await cmdAsk(flags, rest);
     else if (command === "chat") await cmdChat(flags);

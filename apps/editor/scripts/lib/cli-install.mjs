@@ -373,6 +373,20 @@ export function installGlobalCli({
   return { ...base, onPath, pathAdded, pathFiles };
 }
 
+/** 给 MCP 客户端用的绝对启动命令，不依赖对方的 PATH */
+export function cliLaunchCommand({ entry, bundled = false, platform = process.platform, node = process.execPath, env = process.env }) {
+  if (!bundled) return { command: node, args: [entry] };
+  const runtime = cliRuntimeDir(env);
+  const copy = path.join(runtime, BUNDLE);
+  const target = fs.existsSync(copy) ? copy : entry;
+  if (platform === "win32") {
+    const winNode = path.join(runtime, WIN_NODE);
+    if (fs.existsSync(winNode)) return { command: winNode, args: [target] };
+    return { command: "cmd.exe", args: ["/c", launcherPath(defaultCliBinDir(env, platform), platform)] };
+  }
+  return { command: node, args: [target] };
+}
+
 export function uninstallGlobalCli({ binDir, platform = process.platform, auto = false, env = process.env } = {}) {
   const dir = binDir || defaultCliBinDir(env, platform);
   const launcher = launcherPath(dir, platform);

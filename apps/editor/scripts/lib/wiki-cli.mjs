@@ -9,8 +9,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { installGlobalCli, launcherSource as buildLauncher, uninstallGlobalCli } from "./cli-install.mjs";
 import { DEFAULT_GATEWAY, stripSlash } from "./gateway.mjs";
+import { documentToMarkdown } from "./wiki-markdown.mjs";
 
 export { defaultCliBinDir, pathHasDir } from "./cli-install.mjs";
+export { documentToMarkdown, lossyBlocks, markdownToDocument, parseMarkdown, titleFromMarkdown, withTitle } from "./wiki-markdown.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = path.dirname(SELF);
@@ -42,6 +44,11 @@ export const COMMANDS = new Set([
   "status",
   "ls",
   "read",
+  "create",
+  "new",
+  "update",
+  "edit",
+  "mcp",
   "write",
   "ask",
   "chat",
@@ -122,6 +129,11 @@ export function parseCli(argv) {
     json: false,
     rag: false,
     auto: false,
+    file: "",
+    parent: "",
+    md: false,
+    append: false,
+    force: false,
   };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
@@ -135,6 +147,17 @@ export function parseCli(argv) {
     else if (a === "--json") flags.json = true;
     else if (a === "--rag") flags.rag = true;
     else if (a === "--auto") flags.auto = true;
+    else if (a === "--md" || a === "--markdown") flags.md = true;
+    else if (a === "--append") flags.append = true;
+    else if (a === "--force") flags.force = true;
+    else if (a === "-f" || a === "--file") {
+      flags.file = argv[i + 1] === "-" ? "-" : takeValue(argv, i, a);
+      i += 1;
+    } else if (a.startsWith("--file=")) flags.file = a.slice("--file=".length);
+    else if (a === "--parent") {
+      flags.parent = takeValue(argv, i, a);
+      i += 1;
+    } else if (a.startsWith("--parent=")) flags.parent = a.slice("--parent=".length);
     else if (a === "-u" || a === "--username") {
       flags.username = takeValue(argv, i, a);
       i += 1;
@@ -159,7 +182,7 @@ export function parseCli(argv) {
       flags.title = takeValue(argv, i, a);
       i += 1;
     } else if (a.startsWith("--title=")) flags.title = a.slice("--title=".length);
-    else if (a.startsWith("-")) throw new Error(`未知参数 ${a}`);
+    else if (a.startsWith("-") && !/^-\s/.test(a) && a !== "-" && !/^-{3,}\s*$/.test(a)) throw new Error(`未知参数 ${a}`);
     else positional.push(a);
   }
   return { flags, positional };
@@ -426,6 +449,10 @@ export async function loadDocument(session, id) {
     title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "未命名",
     parentId: typeof raw.parentId === "string" ? raw.parentId : null,
     body,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+    teamId: raw.teamId ?? raw.team_id ?? null,
+    props: raw.props && typeof raw.props === "object" ? raw.props : {},
+    visibility: typeof raw.visibility === "string" ? raw.visibility : "",
   };
 }
 
@@ -455,9 +482,11 @@ export async function saveDocument(session, page) {
     parentId: page.parentId ?? null,
     summary: "",
     coverUrl: "",
-    props: {},
+    props: page.props ?? {},
     body: page.body,
-    visibility: "private",
+    ...(page.visibility ? { visibility: page.visibility } : {}),
+    ...(page.teamId ? { teamId: page.teamId } : {}),
+    ...(page.updatedAt ? { baseUpdatedAt: page.updatedAt } : {}),
   });
   const raw = data?.post ?? data?.document;
   return {
@@ -606,194 +635,6 @@ export async function streamChat(session, { messages, system, rag, conversationI
   const reply = state.reply.trim();
   if (!reply) throw new Error("没有生成内容");
   return { reply, conversationId: state.conversationId, sources: state.sources };
-}
-
-/* -------------------------------------------------------------- markdown */
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function renderInline(text) {
-  let out = escapeHtml(text);
-  out = out.replace(/`([^`\n]+)`/g, '<code class="md-inline-code">$1</code>');
-  const links = [];
-  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_all, label, href) => {
-    links.push(`<a href="${href}" target="_blank" rel="noopener">${label}</a>`);
-    return `\u0000${links.length - 1}\u0000`;
-  });
-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
-  return out.replace(/\u0000(\d+)\u0000/g, (_all, index) => links[Number(index)] ?? "");
-}
-
-function stripHtml(text) {
-  return String(text || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .trim();
-}
-
-export function markdownToDocument(source) {
-  const lines = String(source || "").replace(/\r\n/g, "\n").split("\n");
-  const blocks = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i] ?? "";
-    if (!line.trim()) {
-      i += 1;
-      continue;
-    }
-    const fence = line.match(/^\s*```(\S*)\s*$/);
-    if (fence) {
-      const code = [];
-      i += 1;
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i] ?? "")) {
-        code.push(lines[i] ?? "");
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      const text = code.join("\n");
-      if (text.trim()) {
-        blocks.push({ type: "code", data: { code: text, language: fence[1] || "" } });
-      }
-      continue;
-    }
-    const heading = line.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const text = renderInline(heading[2] || "").trim();
-      if (text) blocks.push({ type: "header", data: { text, level: heading[1].length } });
-      i += 1;
-      continue;
-    }
-    if (/^\s*---+\s*$/.test(line)) {
-      blocks.push({ type: "delimiter", data: {} });
-      i += 1;
-      continue;
-    }
-    if (/^\s*>\s?/.test(line)) {
-      const quote = [];
-      while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? "")) {
-        quote.push((lines[i] ?? "").replace(/^\s*>\s?/, ""));
-        i += 1;
-      }
-      const text = quote.map((item) => renderInline(item).trim()).filter(Boolean).join("<br>");
-      if (text) blocks.push({ type: "quote", data: { text, caption: "", alignment: "left" } });
-      continue;
-    }
-    const listMatch = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
-    if (listMatch) {
-      const ordered = /^\d/.test(listMatch[2]);
-      const items = [];
-      while (i < lines.length) {
-        const next = (lines[i] ?? "").match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
-        if (!next) break;
-        items.push({ content: renderInline(next[3] || "").trim(), meta: {}, items: [] });
-        i += 1;
-      }
-      if (items.length) {
-        blocks.push({ type: "list", data: { style: ordered ? "ordered" : "unordered", meta: {}, items } });
-      }
-      continue;
-    }
-    const para = [line];
-    i += 1;
-    while (
-      i < lines.length &&
-      (lines[i] ?? "").trim() &&
-      !/^\s*```/.test(lines[i] ?? "") &&
-      !/^(#{1,6})\s+/.test(lines[i] ?? "") &&
-      !/^\s*>\s?/.test(lines[i] ?? "") &&
-      !/^(\s*)([-*+]|\d+[.)])\s+/.test(lines[i] ?? "") &&
-      !/^\s*---+\s*$/.test(lines[i] ?? "")
-    ) {
-      para.push(lines[i] ?? "");
-      i += 1;
-    }
-    const text = renderInline(para.join("\n")).replace(/\n/g, "<br>").trim();
-    if (text) blocks.push({ type: "paragraph", data: { text } });
-  }
-  return {
-    time: Date.now(),
-    version: "2.30.7",
-    blocks: blocks.length ? blocks : [{ type: "header", data: { text: "", level: 1 } }],
-  };
-}
-
-export function titleFromMarkdown(source, fallback = "未命名") {
-  for (const block of markdownToDocument(source).blocks) {
-    if (block.type !== "header") continue;
-    const text = stripHtml(block.data?.text);
-    if (text) return text;
-  }
-  const first = String(source || "")
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean);
-  return first ? first.replace(/^#+\s*/, "").slice(0, 80) : fallback;
-}
-
-function previewList(items, ordered, depth) {
-  const lines = [];
-  items.forEach((item, index) => {
-    const row = item && typeof item === "object" ? item : { content: String(item ?? "") };
-    const text = stripHtml(row.content ?? row.text ?? "");
-    const mark = ordered ? `${index + 1}.` : "-";
-    if (text) lines.push(`${"  ".repeat(depth)}${mark} ${text}`);
-    const children = Array.isArray(row.items) ? row.items : [];
-    if (children.length) lines.push(...previewList(children, ordered, depth + 1));
-  });
-  return lines;
-}
-
-export function documentToMarkdown(body) {
-  const blocks = Array.isArray(body?.blocks) ? body.blocks : [];
-  const parts = [];
-  for (const block of blocks) {
-    const data = block?.data ?? {};
-    if (block?.type === "header") {
-      const level = Math.min(6, Math.max(1, Number(data.level) || 2));
-      const text = stripHtml(data.text);
-      if (text) parts.push(`${"#".repeat(level)} ${text}`);
-      continue;
-    }
-    if (block?.type === "paragraph") {
-      const text = stripHtml(data.text);
-      if (text) parts.push(text);
-      continue;
-    }
-    if (block?.type === "list") {
-      const items = Array.isArray(data.items) ? data.items : [];
-      const lines = previewList(items, data.style === "ordered", 0);
-      if (lines.length) parts.push(lines.join("\n"));
-      continue;
-    }
-    if (block?.type === "quote") {
-      const text = stripHtml(data.text);
-      if (text) parts.push(text.split("\n").map((line) => `> ${line}`).join("\n"));
-      continue;
-    }
-    if (block?.type === "code") {
-      const code = String(data.code ?? "").replace(/\n$/, "");
-      if (code.trim()) parts.push(`\`\`\`${data.language || ""}\n${code}\n\`\`\``);
-      continue;
-    }
-    if (block?.type === "delimiter") {
-      parts.push("---");
-    }
-  }
-  return parts.join("\n\n").trim();
 }
 
 export function withPageContext(prompt, page) {
