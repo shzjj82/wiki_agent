@@ -1,4 +1,5 @@
 import type { OutputBlockData } from "@editorjs/editorjs";
+import { normalizeCodeLanguage } from "./codeLint";
 import { cssColor, FAKE_HIGHLIGHT } from "./inline";
 
 type ListItem = { content: string; meta: { checked?: boolean }; items: ListItem[] };
@@ -197,7 +198,41 @@ function tableRows(table: Element): { rows: string[][]; withHeadings: boolean } 
   return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill("")]), withHeadings };
 }
 
-function walk(container: Node, blocks: OutputBlockData[]): void {
+/** 可编辑区里的 pre 可能被浏览器塞进 br / div，按行还原成纯文本 */
+function preText(node: Node): string {
+  let out = "";
+  node.childNodes.forEach((child) => {
+    if (child.nodeType === Node.TEXT_NODE) {
+      out += child.textContent ?? "";
+      return;
+    }
+    if (!(child instanceof HTMLElement) || DROP_TAGS.has(child.tagName)) {
+      return;
+    }
+    if (child.tagName === "BR") {
+      out += "\n";
+      return;
+    }
+    const block = BLOCK_TAGS.has(child.tagName);
+    if (block && out && !out.endsWith("\n")) {
+      out += "\n";
+    }
+    out += preText(child);
+    if (block && child.nextSibling && !out.endsWith("\n")) {
+      out += "\n";
+    }
+  });
+  return out;
+}
+
+function preLanguage(pre: HTMLElement): string {
+  const code = pre.querySelector("code");
+  const named = pre.getAttribute("data-language") || code?.getAttribute("data-language");
+  const classed = /(?:^|\s)(?:language|lang)-([\w+#.-]+)/.exec(`${pre.className} ${code?.className ?? ""}`)?.[1];
+  return normalizeCodeLanguage(named || classed || "");
+}
+
+function walk(container: Node, blocks: OutputBlockData[], keepCode = false): void {
   let pending = document.createElement("div");
   const flush = () => {
     const text = tidy(inlineHtml(pending));
@@ -253,6 +288,13 @@ function walk(container: Node, blocks: OutputBlockData[]): void {
       return;
     }
     if (tag === "PRE") {
+      if (keepCode) {
+        const code = preText(child).replace(/\r\n/g, "\n").replace(/\u00a0/g, " ").replace(/\n+$/, "");
+        if (code.trim()) {
+          blocks.push({ type: "code", data: { code, language: preLanguage(child) } });
+        }
+        return;
+      }
       const text = escapeText(child.textContent ?? "").replace(/\n+$/, "").replace(/\n/g, "<br>");
       if (text.trim()) {
         blocks.push({ type: "paragraph", data: { text } });
@@ -280,7 +322,7 @@ function walk(container: Node, blocks: OutputBlockData[]): void {
         }
       });
       const nested: OutputBlockData[] = [];
-      walk(inner, nested);
+      walk(inner, nested, true);
       blocks.push({
         type: "toggle",
         data: { summary, open: child.hasAttribute("open"), blocks: nested },
@@ -291,7 +333,7 @@ function walk(container: Node, blocks: OutputBlockData[]): void {
       appendInlineAndImages(child, blocks);
       return;
     }
-    walk(child, blocks);
+    walk(child, blocks, keepCode);
   });
   flush();
 }
@@ -301,9 +343,9 @@ export function sanitizeInline(html: string): string {
 }
 
 /** 把剪贴板里的 HTML 转成编辑器块；标题只保留到三级。http(s) 和 import-image 图片会变成图片块 */
-export function htmlToBlocks(html: string): OutputBlockData[] {
+export function htmlToBlocks(html: string, { keepCode = false }: { keepCode?: boolean } = {}): OutputBlockData[] {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const blocks: OutputBlockData[] = [];
-  walk(doc.body, blocks);
+  walk(doc.body, blocks, keepCode);
   return blocks;
 }

@@ -39,7 +39,10 @@ function blockToToggleHtml(block: EditorJsBlock): string {
     }
     case "code": {
       const code = escapeText(String(data.code ?? "").replace(/\n$/, ""));
-      return code.trim() ? `<pre>${code}</pre>` : "";
+      const language = String(data.language ?? "").replace(/[^\w+#.-]/g, "");
+      const attr = language && language !== "plain" ? ` data-language="${language}"` : "";
+      // 包一层 code，避免 HTML 解析吃掉 pre 开头的换行
+      return code.trim() ? `<pre${attr}><code>${code}</code></pre>` : "";
     }
     case "table": {
       const rows = Array.isArray(data.content) ? (data.content as string[][]) : [];

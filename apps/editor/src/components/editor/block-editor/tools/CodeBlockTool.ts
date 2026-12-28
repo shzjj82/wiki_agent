@@ -87,6 +87,8 @@ export class CodeBlockTool implements BlockTool {
   private waitingHighlight = false;
   private lintKey = "";
   private lintResult: CodeLint = { ok: true };
+  /** 嵌在折叠块里时，空代码块的退出交给外层处理 */
+  onLeaveEmpty: (() => void) | null = null;
 
   constructor({ data, api, readOnly }: BlockToolConstructorOptions<CodeBlockData>) {
     this.api = api;
@@ -271,6 +273,10 @@ export class CodeBlockTool implements BlockTool {
 
   /** 空代码块换成正文；否则在代码块下面插入一段 */
   private leaveDown() {
+    if (this.onLeaveEmpty) {
+      this.onLeaveEmpty();
+      return;
+    }
     const index = this.api.blocks.getCurrentBlockIndex();
     if (index < 0) {
       return;

@@ -63,7 +63,7 @@ function todoHeadBox(block: HTMLElement): DOMRect | null {
 /** 代码块可能很长，移动手柄对齐顶栏，停在卡片左上角。 */
 function codeHeadBox(block: HTMLElement): DOMRect | null {
   const head = block.querySelector<HTMLElement>(".cdx-code__top");
-  if (!head) {
+  if (!head || head.closest(".cdx-toggle")) {
     return null;
   }
   const rect = head.getBoundingClientRect();
@@ -138,7 +138,7 @@ export function blockIconKey(block: HTMLElement): string {
   if (block.querySelector(".cdx-quote")) {
     return "quote";
   }
-  if (block.querySelector(".cdx-code")) {
+  if (block.querySelector(".cdx-code") && !block.querySelector(".cdx-toggle")) {
     return "code";
   }
   if (block.querySelector(".ce-delimiter")) {

@@ -39,7 +39,8 @@
 }
 
 .notion-editor .cdx-toggle__summary:empty::before,
-.notion-editor .cdx-toggle__body:has(> p:only-child > br:only-child)::before {
+.notion-editor .cdx-toggle__body.is-empty::before,
+.notion-editor .cdx-toggle__text.is-empty::before {
   content: attr(data-placeholder);
   color: var(--muted-foreground, #787774);
   font-weight: 400;
@@ -57,15 +58,26 @@
   display: none;
 }
 
-.notion-editor .cdx-toggle__body > :first-child {
+.notion-editor .cdx-toggle__body > .cdx-code {
+  margin: 6px 0;
+}
+
+.notion-editor .cdx-toggle__body > :first-child,
+.notion-editor .cdx-toggle__text > :first-child {
   margin-top: 0;
 }
 
-.notion-editor .cdx-toggle__body > :last-child {
+.notion-editor .cdx-toggle__body > :last-child,
+.notion-editor .cdx-toggle__text > :last-child {
   margin-bottom: 0;
 }
 
-.notion-editor .cdx-toggle__body p,
+.notion-editor .cdx-toggle__text {
+  min-width: 0;
+  outline: none;
+}
+
+.notion-editor .cdx-toggle__body p:not(.cdx-code__status),
 .notion-editor .cdx-toggle__body h1,
 .notion-editor .cdx-toggle__body h2,
 .notion-editor .cdx-toggle__body h3,
@@ -79,13 +91,15 @@
   padding-left: 1.3em;
 }
 
-.notion-editor .cdx-toggle__body pre {
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text) {
   margin: 0.4em 0;
   padding: 8px 10px;
   overflow: auto;
   border-radius: 8px;
   background: color-mix(in oklab, var(--foreground, #191919) 6%, transparent);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   font-size: 13px;
+  white-space: pre;
 }
 
 .notion-editor .cdx-toggle .cdx-toggle {
