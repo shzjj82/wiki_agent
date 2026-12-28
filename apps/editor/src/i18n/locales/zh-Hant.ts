@@ -240,6 +240,9 @@ export const zhHant: Messages = {
     colorBackgroundName: "{{color}}背景",
     placeholderShort: "寫標題，輸入 / 新增塊",
     outlineEmpty: "這篇頁面還沒有標題。",
+    toggle: "摺疊塊",
+    toggleSummary: "摺疊標題",
+    toggleBody: "摺疊內容",
   },
   editorJs: {
     clickToTune: "點擊調整",
@@ -274,6 +277,7 @@ export const zhHant: Messages = {
     file: "檔案",
     image: "圖片",
     code: "程式碼",
+    toggle: "摺疊塊",
     addLink: "新增連結",
     stub: "該內容區塊無法正確顯示。",
     addColumnLeft: "在左側新增欄",

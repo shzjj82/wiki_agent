@@ -41,6 +41,11 @@ export function looksLikeMarkdown(text: string): boolean {
   return /^(#{1,6}\s|```|\|.+\||>\s|\s*([-*+]|\d+\.)\s)/m.test(text);
 }
 
+/** 源文里写了 details / summary，按 HTML 折叠块解析 */
+export function looksLikeDetailsHtml(text: string): boolean {
+  return /<\s*details\b/i.test(text);
+}
+
 export function isMarkdownFileName(name: string): boolean {
   return /\.(md|markdown)$/i.test(name);
 }
@@ -48,7 +53,7 @@ export function isMarkdownFileName(name: string): boolean {
 /** 粘贴正文转成块：Markdown 文件或像 Markdown 的长文走解析，其余按空行分段 */
 export function blocksFromPaste(text: string, asMarkdown: boolean): EditorJsBlock[] {
   const source = text.replace(/\r\n?/g, "\n");
-  if (asMarkdown || looksLikeMarkdown(source)) {
+  if (asMarkdown || looksLikeMarkdown(source) || looksLikeDetailsHtml(source)) {
     return markdownToEditorBlocks(source);
   }
   return paragraphBlocks(source);

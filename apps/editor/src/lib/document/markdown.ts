@@ -65,7 +65,8 @@ export type Block =
   | { kind: "ol"; items: ListNode[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
   | { kind: "p"; text: string }
-  | { kind: "hr" };
+  | { kind: "hr" }
+  | { kind: "details"; summary: string; open: boolean; blocks: Block[] };
 
 function parseListMarker(line: string): { indent: number; ordered: boolean; text: string } | null {
   const match = /^(\s*)(?:([-*+])|(\d+)\.)\s+(.*)$/.exec(line);
@@ -119,6 +120,54 @@ function listForest(lines: string[], start: number): { nodes: ListNode[]; next: 
     stack.push({ indent: item.indent, node });
   }
   return { nodes: roots, next: i };
+}
+
+function isDetailsStart(line: string): boolean {
+  return /^\s*<details\b/i.test(line);
+}
+
+function detailsTagDelta(line: string): number {
+  return (line.match(/<details\b/gi) ?? []).length - (line.match(/<\/details>/gi) ?? []).length;
+}
+
+function decodeHtmlText(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function stripHtmlText(value: string): string {
+  return decodeHtmlText(value.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+}
+
+/** 收齐一对 details，里面的 Markdown 再按块解析。没写闭合标签时收到文末。 */
+function takeDetails(lines: string[], start: number): { chunk: string; next: number } {
+  const chunk: string[] = [];
+  let depth = 0;
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    chunk.push(line);
+    depth += detailsTagDelta(line);
+    i += 1;
+    if (depth <= 0) {
+      break;
+    }
+  }
+  return { chunk: chunk.join("\n"), next: i };
+}
+
+function parseDetailsChunk(chunk: string): Block {
+  const open = /<details\b[^>]*\sopen(?:\s|=|\/|>)/i.test(chunk);
+  const summaryMatch = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i.exec(chunk);
+  const summary = summaryMatch ? stripHtmlText(summaryMatch[1] ?? "") : "";
+  let inner = chunk.replace(/^\s*<details\b[^>]*>/i, "").replace(/<\/details>\s*$/i, "");
+  inner = inner.replace(/<summary\b[^>]*>[\s\S]*?<\/summary>/i, "").trim();
+  return { kind: "details", summary, open, blocks: inner ? parseBlocks(inner) : [] };
 }
 
 function pushLists(blocks: Block[], nodes: ListNode[]) {
@@ -217,6 +266,13 @@ export function parseBlocks(source: string): Block[] {
       continue;
     }
 
+    if (isDetailsStart(line)) {
+      const taken = takeDetails(lines, i);
+      blocks.push(parseDetailsChunk(taken.chunk));
+      i = taken.next;
+      continue;
+    }
+
     if (!line.trim()) {
       i += 1;
       continue;
@@ -231,6 +287,7 @@ export function parseBlocks(source: string): Block[] {
       !/^(#{1,6})\s+/.test(lines[i] ?? "") &&
       !/^\s*>\s?/.test(lines[i] ?? "") &&
       !parseListMarker(lines[i] ?? "") &&
+      !isDetailsStart(lines[i] ?? "") &&
       !/^\s*---+\s*$/.test(lines[i] ?? "") &&
       !(
         isTableRow(lines[i] ?? "") &&
@@ -314,6 +371,13 @@ export function blocksToPreviewMarkdown(blocks: EditorJsBlock[]): string {
         }
         break;
       }
+      case "toggle": {
+        const summary = stripHtml(String(data.summary ?? "").trim());
+        const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsBlock[]) : [];
+        const body = blocksToPreviewMarkdown(nested);
+        parts.push([summary, body].filter(Boolean).join("\n\n"));
+        break;
+      }
       case "todo": {
         const items = Array.isArray(data.items) ? data.items : [];
         const lines = items
@@ -384,10 +448,9 @@ function editorListItems(nodes: ListNode[]): EditorListItem[] {
     .filter((item) => item.content || item.items.length);
 }
 
-/** 单条回复原样转成正文块，不再经过模型总结 */
-export function markdownToEditorBlocks(source: string): EditorJsBlock[] {
+function parsedToEditorBlocks(parsed: Block[]): EditorJsBlock[] {
   const blocks: EditorJsBlock[] = [];
-  for (const block of parseBlocks(source)) {
+  for (const block of parsed) {
     if (block.kind === "heading") {
       const text = renderInline(block.text).trim();
       if (text) {
@@ -441,8 +504,25 @@ export function markdownToEditorBlocks(source: string): EditorJsBlock[] {
     }
     if (block.kind === "hr") {
       blocks.push({ type: "delimiter", data: {} });
+      continue;
+    }
+    if (block.kind === "details") {
+      blocks.push({
+        type: "toggle",
+        data: {
+          summary: renderInline(block.summary).trim(),
+          open: block.open,
+          blocks: parsedToEditorBlocks(block.blocks),
+        },
+      });
     }
   }
+  return blocks;
+}
+
+/** 单条回复原样转成正文块，不再经过模型总结 */
+export function markdownToEditorBlocks(source: string): EditorJsBlock[] {
+  const blocks = parsedToEditorBlocks(parseBlocks(source));
   if (!blocks.length && source.trim()) {
     blocks.push({ type: "paragraph", data: { text: renderInline(source.trim()) } });
   }

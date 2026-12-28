@@ -121,6 +121,10 @@ function isHollowBlock(block: EditorJsBlock): boolean {
   if (block.type === "delimiter") {
     return false;
   }
+  if (block.type === "toggle") {
+    const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsBlock[]) : [];
+    return !plainText(data.summary) && nested.every((item) => isHollowBlock(item));
+  }
   return false;
 }
 

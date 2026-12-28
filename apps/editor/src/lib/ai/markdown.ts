@@ -66,6 +66,11 @@ function blockToHtml(block: Block): string {
       return `<hr class="md-hr" />`;
     case "p":
       return `<p class="md-p">${renderInline(block.text).replace(/\n/g, "<br />")}</p>`;
+    case "details": {
+      const summary = renderInline(block.summary);
+      const body = block.blocks.map(blockToHtml).join("");
+      return `<details class="md-details"${block.open ? " open" : ""}><summary>${summary}</summary>${body}</details>`;
+    }
     default:
       return "";
   }

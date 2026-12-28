@@ -111,6 +111,12 @@ export function blockHtml(block: EditorJsBlock | undefined): string {
         })
         .join("\n");
     }
+    case "toggle": {
+      const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsBlock[]) : [];
+      const body = nested.map((item) => blockHtml(item)).filter(Boolean).join("\n");
+      const open = data.open ? " open" : "";
+      return `<details${open}><summary>${renderInline(String(data.summary ?? ""))}</summary>${body}</details>`;
+    }
     default:
       return typeof data.text === "string" ? `<p>${renderInline(data.text)}</p>` : "";
   }

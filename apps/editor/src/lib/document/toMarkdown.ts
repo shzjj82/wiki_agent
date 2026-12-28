@@ -97,10 +97,9 @@ function tableMarkdown(data: Record<string, unknown>): string[] {
   return lines;
 }
 
-/** Editor.js 文档 → Markdown 源文 */
-export function documentToMarkdown(doc: EditorJsDocument): string {
+function blocksToMarkdown(blocks: EditorJsDocument["blocks"]): string[] {
   const chunks: string[] = [];
-  for (const block of doc.blocks ?? []) {
+  for (const block of blocks ?? []) {
     const data = (block.data ?? {}) as Record<string, unknown>;
     switch (block.type) {
       case "header": {
@@ -197,9 +196,23 @@ export function documentToMarkdown(doc: EditorJsDocument): string {
         }
         break;
       }
+      case "toggle": {
+        const summary = inlineToMarkdown(String(data.summary ?? "")).trim();
+        const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsDocument["blocks"]) : [];
+        const body = blocksToMarkdown(nested).join("\n\n").trim();
+        const open = data.open ? " open" : "";
+        chunks.push(`<details${open}>\n<summary>${summary}</summary>${body ? `\n\n${body}\n` : "\n"}</details>`);
+        break;
+      }
       default:
         break;
     }
   }
+  return chunks;
+}
+
+/** Editor.js 文档 → Markdown 源文 */
+export function documentToMarkdown(doc: EditorJsDocument): string {
+  const chunks = blocksToMarkdown(doc.blocks ?? []);
   return chunks.join("\n\n").replace(/\n{3,}/g, "\n\n").trim() + (chunks.length ? "\n" : "");
 }

@@ -324,6 +324,15 @@ function blocksToChildren(doc: EditorJsDocument): FileChild[] {
         }
         break;
       }
+      case "toggle": {
+        const summary = stripTags(String(data.summary ?? "")).trim();
+        if (summary) {
+          children.push(new Paragraph({ spacing: BODY_SPACING, children: inlineRuns(String(data.summary ?? ""), { bold: true }) }));
+        }
+        const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsDocument["blocks"]) : [];
+        children.push(...blocksToChildren({ blocks: nested }));
+        break;
+      }
       default:
         break;
     }

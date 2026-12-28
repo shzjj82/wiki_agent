@@ -269,6 +269,23 @@ function walk(container: Node, blocks: OutputBlockData[]): void {
       blocks.push({ type: "delimiter", data: {} });
       return;
     }
+    if (tag === "DETAILS") {
+      const summaryEl = Array.from(child.children).find((el) => el.tagName === "SUMMARY");
+      const summary = summaryEl ? tidy(inlineHtml(summaryEl)) : "";
+      const inner = child.cloneNode(true) as HTMLElement;
+      Array.from(inner.children).forEach((el) => {
+        if (el.tagName === "SUMMARY") {
+          el.remove();
+        }
+      });
+      const nested: OutputBlockData[] = [];
+      walk(inner, nested);
+      blocks.push({
+        type: "toggle",
+        data: { summary, open: child.hasAttribute("open"), blocks: nested },
+      });
+      return;
+    }
     if (tag === "P" && !hasBlockChild(child)) {
       appendInlineAndImages(child, blocks);
       return;

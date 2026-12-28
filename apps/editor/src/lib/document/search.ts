@@ -129,6 +129,9 @@ export function documentText(body: EditorJsDocument): string {
           ),
         );
         break;
+      case "toggle":
+        parts.push(plain(data.summary), documentText({ blocks: (data.blocks as EditorJsDocument["blocks"]) ?? [] }));
+        break;
     }
   }
   return parts.map((part) => part.trim()).filter(Boolean).join(" ");

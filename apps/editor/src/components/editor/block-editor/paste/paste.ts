@@ -3,7 +3,7 @@ import type { AttachmentData } from "@/store/fileStore";
 import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 import { isImageFile } from "@/lib/document/fileKinds";
 import { insertManyChunked } from "@/lib/document/insertChunks";
-import { blocksFromPaste, isLargePaste, isMarkdownFileName, looksLikeMarkdown } from "@/lib/document/pasteBlocks";
+import { blocksFromPaste, isLargePaste, isMarkdownFileName, looksLikeDetailsHtml, looksLikeMarkdown } from "@/lib/document/pasteBlocks";
 import {
   sanitizeCopiedHtml,
   sanitizeCopiedText,
@@ -212,7 +212,7 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
     }
     const inBlock = Boolean(target?.closest(".ce-block"));
     const inEditor = inBlock || Boolean(target && holder.contains(target));
-    if (!inEditor || target?.closest(".tc-table, .cdx-quote__caption, input, textarea")) {
+    if (!inEditor || target?.closest(".tc-table, .cdx-quote__caption, .cdx-toggle, input, textarea")) {
       return;
     }
     const html = data.getData("text/html");
@@ -229,6 +229,12 @@ export function bindPaste(holder: HTMLElement, editor: EditorJS, options: PasteO
       }
     }
     if (options.isReadOnly()) {
+      return;
+    }
+    if (inBlock && cleanText && looksLikeDetailsHtml(cleanText)) {
+      event.preventDefault();
+      event.stopPropagation();
+      void insertConvertedPaste(editor, holder, blocksFromPaste(cleanText, true), options.isAlive);
       return;
     }
     // 超长 Markdown / 正文如果交给 Editor.js，会按行同步拆成大量块，页面会卡死

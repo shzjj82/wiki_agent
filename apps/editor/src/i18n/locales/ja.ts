@@ -240,6 +240,9 @@ export const ja: Messages = {
     "colorBackgroundName": "{{color}}の背景",
     "placeholderShort": "見出しを書く。/ でブロック",
     "outlineEmpty": "このページにはまだ見出しがありません。",
+    "toggle": "折りたたみ",
+    "toggleSummary": "折りたたみの見出し",
+    "toggleBody": "折りたたみの内容",
   },
   "editorJs": {
     "clickToTune": "クリックして調整",
@@ -274,6 +277,7 @@ export const ja: Messages = {
     "file": "ファイル",
     "image": "画像",
     "code": "コード",
+    "toggle": "折りたたみ",
     "addLink": "リンクを追加",
     "stub": "このブロックは正しく表示できません。",
     "addColumnLeft": "左に列を追加",

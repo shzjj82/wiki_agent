@@ -53,6 +53,9 @@ function summarizeDocument(document?: EditorJsDocument): string {
         const file = data.file as { url?: string } | undefined;
         return `${index + 1}. [image] ${file?.url ?? ""}`;
       }
+      if (block.type === "toggle") {
+        return `${index + 1}. [toggle] ${String(data.summary ?? "")}`;
+      }
       if (block.type === "todo") {
         const lines = (Array.isArray(data.items) ? data.items : [])
           .map((item) => {

@@ -68,6 +68,7 @@ function editorMessages() {
       Checklist: t("editorJs.checklist"),
       "Todo · todo": t("editorJs.todoTodo"),
       Quote: t("blockEditor.quote"),
+      "Toggle · toggle": t("editorJs.toggle"),
       Table: t("editorJs.table"),
       Delimiter: t("editorJs.delimiter"),
       Link: t("editorJs.link"),

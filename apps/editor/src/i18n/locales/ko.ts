@@ -240,6 +240,9 @@ export const ko: Messages = {
     "colorBackgroundName": "{{color}} 배경",
     "placeholderShort": "제목 쓰기, / 로 블록",
     "outlineEmpty": "이 페이지에는 아직 제목이 없습니다.",
+    "toggle": "접기 블록",
+    "toggleSummary": "접기 제목",
+    "toggleBody": "접기 내용",
   },
   "editorJs": {
     "clickToTune": "클릭하여 조정",
@@ -274,6 +277,7 @@ export const ko: Messages = {
     "file": "파일",
     "image": "이미지",
     "code": "코드",
+    "toggle": "접기 블록",
     "addLink": "링크 추가",
     "stub": "이 블록을 올바르게 표시할 수 없습니다.",
     "addColumnLeft": "왼쪽에 열 추가",

@@ -238,6 +238,9 @@ export const zh = {
     colorBackgroundName: "{{color}}背景",
     placeholderShort: "写标题，输入 / 添加块",
     outlineEmpty: "这篇页面还没有标题。",
+    toggle: "折叠块",
+    toggleSummary: "折叠标题",
+    toggleBody: "折叠内容",
   },
   editorJs: {
     clickToTune: "点击调整",
@@ -272,6 +275,7 @@ export const zh = {
     file: "文件",
     image: "图片",
     code: "代码",
+    toggle: "折叠块",
     addLink: "添加链接",
     stub: "该内容块无法正确显示。",
     addColumnLeft: "在左侧添加列",

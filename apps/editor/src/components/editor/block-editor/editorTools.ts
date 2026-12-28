@@ -18,6 +18,7 @@ import { ImageBlockTool } from "./tools/ImageBlockTool";
 import { TodoBlockTool, type TodoBlockDetailRequest } from "./tools/TodoBlockTool";
 import { VideoBlockTool } from "./tools/VideoBlockTool";
 import { CodeBlockTool } from "./tools/CodeBlockTool";
+import { ToggleBlockTool } from "./tools/ToggleBlockTool";
 import type { AttachmentData } from "@/store/fileStore";
 import { menuIcons } from "./format/menuIcons";
 import type { ColorStyle } from "./format/useColorStyle";
@@ -103,6 +104,11 @@ export function createEditorTools(host: EditorToolHost) {
       inlineToolbar,
       config: { quotePlaceholder: t("blockEditor.quote"), captionPlaceholder: t("blockEditor.caption") },
       toolbox: { icon: menuIcons.quote },
+    },
+    toggle: {
+      class: ToggleBlockTool as unknown as typeof Header,
+      inlineToolbar,
+      toolbox: { icon: menuIcons.toggle },
     },
     delimiter: {
       class: Delimiter,

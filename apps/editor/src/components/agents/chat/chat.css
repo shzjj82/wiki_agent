@@ -171,6 +171,20 @@
   white-space: pre;
 }
 
+.chat-md .md-details {
+  margin: 0.45em 0 0.7em;
+  padding: 0.15em 0;
+}
+
+.chat-md .md-details > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.chat-md .md-details[open] > summary {
+  margin-bottom: 0.35em;
+}
+
 .chat-md a {
   color: var(--foreground, #191919);
   cursor: pointer;

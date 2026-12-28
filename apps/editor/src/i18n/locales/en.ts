@@ -240,6 +240,9 @@ export const en: Messages = {
     colorBackgroundName: "{{color}} background",
     placeholderShort: "Write a title, / for blocks",
     outlineEmpty: "This page has no headings yet.",
+    toggle: "Toggle",
+    toggleSummary: "Toggle title",
+    toggleBody: "Toggle content",
   },
   editorJs: {
     clickToTune: "Click to tune",
@@ -274,6 +277,7 @@ export const en: Messages = {
     file: "File",
     image: "Image",
     code: "Code",
+    toggle: "Toggle",
     addLink: "Add a link",
     stub: "The block can not be displayed correctly.",
     addColumnLeft: "Add column to left",

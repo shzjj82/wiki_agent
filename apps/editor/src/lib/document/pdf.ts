@@ -333,6 +333,15 @@ function blocksToContent(doc: EditorJsDocument): PdfNode[] {
           content.push(card(String(data.name)));
         }
         break;
+      case "toggle": {
+        const summary = String(data.summary ?? "").trim();
+        if (summary) {
+          content.push({ text: inlineSpans(summary, { bold: true }), margin: [0, 6, 0, 4] });
+        }
+        const nested = Array.isArray(data.blocks) ? (data.blocks as EditorJsDocument["blocks"]) : [];
+        content.push(...blocksToContent({ blocks: nested }));
+        break;
+      }
       default:
         break;
     }
