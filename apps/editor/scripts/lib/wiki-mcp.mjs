@@ -14,11 +14,12 @@ import {
   saveSession,
 } from "./wiki-cli.mjs";
 import { documentToMarkdown, lossyBlocks } from "./wiki-markdown.mjs";
+import { searchArticles } from "./wiki-search.mjs";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const text = (description) => ({ type: "string", description });
-const ID = text("文章 id，可用 list_articles 查到");
+const ID = text("文章 id，可用 list_articles 或 search_articles 查到");
 const MARKDOWN = text("Markdown 正文。支持标题、列表、表格、引用、代码块、图片和 <details> 折叠块");
 
 const TOOLS = [
@@ -61,8 +62,21 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: "search_articles",
+    description: "按标题和正文检索已有文章，返回命中片段。回答知识库问题、查找某段内容时先用这个，再用 read_article 读全文。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: text("要查找的关键词或问题"),
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "最多返回多少篇，默认 8" },
+      },
+      required: ["query"],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: "list_articles",
-    description: "列出当前账号的文章，可按标题筛选。",
+    description: "列出当前账号的文章，可按标题筛选。按正文查找请用 search_articles。",
     inputSchema: {
       type: "object",
       properties: {
@@ -86,6 +100,49 @@ function arg(args, key, required = true) {
 
 export function createMcpHandler({ gateway = "", env = process.env, version = "1.0.0" } = {}) {
   let pending = null;
+  const bodies = new Map();
+
+  async function loadSearchDocs(session) {
+    const rows = await listDocuments(session);
+    const stale = rows.filter((row) => bodies.get(row.id)?.updatedAt !== row.updatedAt);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < stale.length) {
+        const row = stale[cursor++];
+        try {
+          const page = await loadDocument(session, row.id);
+          bodies.set(row.id, {
+            id: page.id,
+            title: page.title,
+            markdown: documentToMarkdown(page.body),
+            updatedAt: page.updatedAt || row.updatedAt,
+          });
+        } catch {
+          bodies.set(row.id, { id: row.id, title: row.title, markdown: "", updatedAt: row.updatedAt });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, stale.length) }, worker));
+    const live = new Set(rows.map((row) => row.id));
+    for (const id of bodies.keys()) {
+      if (!live.has(id)) bodies.delete(id);
+    }
+    return rows.map((row) => bodies.get(row.id)).filter(Boolean);
+  }
+
+  async function remember(session, id) {
+    try {
+      const page = await loadDocument(session, id);
+      bodies.set(page.id, {
+        id: page.id,
+        title: page.title,
+        markdown: documentToMarkdown(page.body),
+        updatedAt: page.updatedAt,
+      });
+    } catch {
+      bodies.delete(id);
+    }
+  }
 
   async function loadReady() {
     let session = loadSession();
@@ -119,15 +176,19 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
     for (const key of tool.inputSchema.required ?? []) arg(args, key);
     const ready = await session();
     if (name === "create_article") {
-      return createArticle(ready, {
+      const created = await createArticle(ready, {
         markdown: arg(args, "markdown"),
         title: arg(args, "title", false).trim(),
         parentId: arg(args, "parent_id", false).trim() || null,
       });
+      await remember(ready, created.id);
+      return created;
     }
     if (name === "append_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
-      return updateArticle(ready, page, { markdown: arg(args, "markdown"), append: true });
+      const saved = await updateArticle(ready, page, { markdown: arg(args, "markdown"), append: true });
+      await remember(ready, page.id);
+      return saved;
     }
     if (name === "update_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
@@ -135,11 +196,20 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
       if (lossy.length && args.force !== true) {
         throw new Error(`这篇文章含有 Markdown 无法保留的内容（${lossy.join("、")}）。请改用 append_article，或设置 force 为 true 覆盖`);
       }
-      return updateArticle(ready, page, { markdown: arg(args, "markdown"), title: arg(args, "title", false).trim() });
+      const saved = await updateArticle(ready, page, { markdown: arg(args, "markdown"), title: arg(args, "title", false).trim() });
+      await remember(ready, page.id);
+      return saved;
     }
     if (name === "read_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
       return { id: page.id, title: page.title, markdown: documentToMarkdown(page.body) };
+    }
+    if (name === "search_articles") {
+      const query = arg(args, "query").trim();
+      if (!query) throw new Error("缺少参数 query");
+      const limit = Math.min(50, Math.max(1, Number(args?.limit) || 8));
+      const hits = searchArticles(await loadSearchDocs(ready), query, limit);
+      return { query, total: hits.length, articles: hits };
     }
     const query = arg(args, "query", false).trim().toLowerCase();
     const limit = Math.min(500, Math.max(1, Number(args?.limit) || 100));
@@ -154,7 +224,7 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "wiki-agent", version },
-        instructions: "用 Markdown 读写 wiki-agent 文章。新建用 create_article，补充内容用 append_article。",
+        instructions: "用 Markdown 读写 wiki-agent 文章。查找已有内容用 search_articles，再按需 read_article。新建用 create_article，补充内容用 append_article。",
       };
     }
     if (method === "ping") return {};

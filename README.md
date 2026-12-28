@@ -115,6 +115,7 @@ node apps/editor/scripts/wiki.mjs mcp config
 
 | 工具 | 作用 |
 |------|------|
+| `search_articles` | 按标题和正文检索已有文章，返回命中片段 |
 | `list_articles` | 列出文章，可按标题筛选 |
 | `read_article` | 按 Markdown 读取一篇文章 |
 | `create_article` | 用 Markdown 新建文章 |
@@ -123,6 +124,7 @@ node apps/editor/scripts/wiki.mjs mcp config
 
 Markdown 支持标题、列表、表格、引用、代码块、图片和 `<details>` 折叠块。可以这样用：
 
+- 检索文章里关于登录接口的内容
 - 列出我的 wiki 文章
 - 读取「发布步骤」并总结
 - 用下面的 Markdown 新建一篇文章

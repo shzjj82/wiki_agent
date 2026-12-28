@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentToMarkdown, lossyBlocks, markdownToDocument, parseCli, saveSession } from "../../scripts/lib/wiki-cli.mjs";
+import { searchArticles } from "../../scripts/lib/wiki-search.mjs";
 
 const wikiCli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/wiki.mjs");
 
@@ -49,6 +50,19 @@ describe("wiki cli markdown", () => {
 
   it("accepts markdown that starts with a dash", () => {
     expect(parseCli(["create", "- 一项"]).positional).toEqual(["create", "- 一项"]);
+  });
+});
+
+describe("wiki article search", () => {
+  const docs = [
+    { id: "a", title: "发布步骤", markdown: "# 发布步骤\n\n先备份数据库，再执行迁移。", updatedAt: "2" },
+    { id: "b", title: "会议记录", markdown: "# 会议记录\n\n下周讨论登录接口。", updatedAt: "1" },
+  ];
+
+  it("finds body text that titles do not contain", () => {
+    expect(searchArticles(docs, "备份数据库").map((hit) => hit.id)).toEqual(["a"]);
+    expect(searchArticles(docs, "登录接口是哪个")[0]?.id).toBe("b");
+    expect(searchArticles(docs, "备份数据库")[0]?.snippet).toContain("备份数据库");
   });
 });
 
@@ -154,7 +168,9 @@ describe("wiki cli markdown commands", () => {
       expect(init.result.protocolVersion).toBe("2025-03-26");
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
       const listed = await rpc("tools/list");
-      expect(listed.result.tools.map((item: { name: string }) => item.name)).toContain("create_article");
+      expect(listed.result.tools.map((item: { name: string }) => item.name)).toEqual(
+        expect.arrayContaining(["create_article", "search_articles"]),
+      );
 
       const created = (await tool("create_article", { markdown: SOURCE, title: "MCP 文章" })).structuredContent;
       expect(created.title).toBe("MCP 文章");
@@ -164,8 +180,16 @@ describe("wiki cli markdown commands", () => {
       expect(read.markdown).toContain("追加内容");
       const found = (await tool("list_articles", { query: "mcp" })).structuredContent;
       expect(found.articles.map((item: { id: string }) => item.id)).toEqual([created.id]);
+      expect((await tool("list_articles", { query: "追加内容" })).structuredContent.articles).toEqual([]);
+      const hits = (await tool("search_articles", { query: "追加内容" })).structuredContent;
+      expect(hits.articles.map((item: { id: string }) => item.id)).toEqual([created.id]);
+      expect(hits.articles[0].snippet).toContain("追加内容");
+      expect((await tool("search_articles", { query: "备份参数怎么写" })).structuredContent.articles[0].id).toBe(created.id);
       await tool("update_article", { id: created.id, markdown: "替换后" });
       expect((await tool("read_article", { id: created.id })).structuredContent.markdown).toBe("# MCP 文章\n\n替换后");
+      expect((await tool("search_articles", { query: "追加内容" })).structuredContent.articles).toEqual([]);
+      expect((await tool("search_articles", { query: "替换后" })).structuredContent.articles[0].id).toBe(created.id);
+      expect((await tool("search_articles", {})).isError).toBe(true);
       expect((await tool("create_article", {})).isError).toBe(true);
       expect((await rpc("unknown")).error.code).toBe(-32601);
     } finally {
