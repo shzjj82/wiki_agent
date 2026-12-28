@@ -590,6 +590,7 @@ function flattenColorNest(parent: HTMLElement) {
 
 export function clearMarks(range: Range) {
   const fragment = range.extractContents();
+  stripFakeHighlight(fragment);
   stripMarks(fragment, false);
   const holder = document.createElement("span");
   holder.append(fragment);
@@ -605,6 +606,10 @@ export function clearMarks(range: Range) {
     parent = next;
   }
   holder.replaceWith(...holder.childNodes);
+  const host = editableOf(range.commonAncestorContainer);
+  if (host) {
+    stripFakeHighlight(host);
+  }
 }
 
 
@@ -624,6 +629,7 @@ export function canonicalStyle(paint: Paint): string {
 
 /** 重新打开后，WebKit 可能把色标收成 font，或写成 color(srgb)。读状态之前收回带十六进制的 span。 */
 export function normalizeColorMarks(root: ParentNode) {
+  stripFakeHighlight(root);
   const nodes = [...root.querySelectorAll("font, span")];
   for (const node of nodes) {
     if (!(node instanceof HTMLElement) || node.closest(".ce-inline-toolbar, .ce-color-palette")) {

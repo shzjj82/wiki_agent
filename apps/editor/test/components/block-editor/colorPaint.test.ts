@@ -1,6 +1,7 @@
 import type { API } from "@editorjs/editorjs";
 import { afterEach, describe, expect, it } from "vitest";
 import { normalizeColorMarks, TextColorInlineTool } from "@/components/editor/block-editor/tools/FormatInlineTool";
+import { clearMarks } from "@/components/editor/block-editor/tools/format/paint";
 import { cssColor } from "@/lib/document/inline";
 import { t } from "@/i18n";
 
@@ -342,6 +343,20 @@ describe("background color", () => {
     swatch?.click();
     expect(backgroundOf(host)).toEqual([YELLOW]);
     expect(swatch?.classList.contains("is-active")).toBe(true);
+  });
+
+  it("drops a leftover selection highlight when marks are normalized or cleared", () => {
+    const host = editor('<span style="background-color:#a8d6ff">hello</span><span class="cdx-color" style="background-color:#fbf3db">底色</span>');
+    normalizeColorMarks(host);
+    expect(host.innerHTML).toBe('hello<span class="cdx-color" style="background-color:#fbf3db">底色</span>');
+    host.innerHTML = '<span style="background-color:rgb(168, 214, 255)">hello</span>';
+    const text = host.querySelector("span")?.firstChild;
+    if (!(text instanceof Text)) {
+      throw new Error("missing text");
+    }
+    clearMarks(select(text, 0, 5));
+    expect(host.textContent).toBe("hello");
+    expect(host.querySelector("[style*='background']")).toBeNull();
   });
 
   it("replaces the editor selection highlight instead of leaving it on top", () => {

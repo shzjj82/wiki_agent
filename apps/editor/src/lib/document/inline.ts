@@ -2,6 +2,9 @@ export type ListItem = { content?: string; meta?: { checked?: boolean }; items?:
 
 export type InlineMarks = { bold?: boolean; italics?: boolean; underline?: boolean; strike?: boolean; color?: string; background?: string };
 
+/** Editor.js 用 backColor 临时涂上的选区蓝，不是用户设的背景色。 */
+export const FAKE_HIGHLIGHT = "#a8d6ff";
+
 export type InlinePart =
   | ({ kind: "text"; text: string } & InlineMarks)
   | { kind: "break" }
@@ -67,7 +70,8 @@ export function parseInline(html: string): InlinePart[] {
 
 function readPaint(node: HTMLElement, kind: "color" | "background"): string | undefined {
   const raw = kind === "color" && node.tagName === "FONT" ? node.getAttribute("color") : kind === "color" ? node.style.color : node.style.backgroundColor;
-  return cssColor(raw);
+  const parsed = cssColor(raw);
+  return kind === "background" && parsed === FAKE_HIGHLIGHT ? undefined : parsed;
 }
 
 function hexByte(value: number): string {

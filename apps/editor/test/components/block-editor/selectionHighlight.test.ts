@@ -104,6 +104,23 @@ describe("selection highlight", () => {
     expect(root.innerHTML).toBe('选中<span class="cdx-color" style="background-color:#fbf3db">底色</span>');
   });
 
+  it("removes a fake highlight left after select-all once the selection collapses", async () => {
+    stubExecCommand();
+    const { holder, editable } = mount("全选这段");
+    bind(holder);
+    editable.innerHTML = '<span style="background-color:#a8d6ff">全选这段</span><span class="cdx-color" style="background-color:#fbf3db">底色</span>';
+    const text = editable.firstChild?.firstChild;
+    if (!(text instanceof Text)) {
+      throw new Error("missing text");
+    }
+    select(text, 0, text.length);
+    document.dispatchEvent(new Event("selectionchange"));
+    document.getSelection()?.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    await flushPaint();
+    expect(editable.innerHTML).toBe('全选这段<span class="cdx-color" style="background-color:#fbf3db">底色</span>');
+  });
+
   it("keeps the selected words visible after the convert menu takes focus", async () => {
     stubExecCommand();
     const word = { x: 8, y: 8, left: 8, top: 8, right: 72, bottom: 28, width: 64, height: 20, toJSON: () => ({}) } as DOMRect;

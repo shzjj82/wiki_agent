@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blocksFromPaste, isLargePaste, looksLikeMarkdown } from "@/lib/document/pasteBlocks";
+import { htmlToBlocks } from "@/lib/document/htmlToBlocks";
 import { chunkCount, INSERT_CHUNK } from "@/lib/document/insertChunks";
 import { acceptsEditorChange, isCurrentOpen } from "@/lib/document/editorChange";
 
@@ -14,6 +15,11 @@ describe("large paste", () => {
     expect(looksLikeMarkdown("# 标题\n\n正文")).toBe(true);
     expect(looksLikeMarkdown("- 一项\n- 二项")).toBe(true);
     expect(looksLikeMarkdown("只是一段普通说明")).toBe(false);
+  });
+
+  it("does not keep the editor selection highlight as a real background", () => {
+    const blocks = htmlToBlocks('<p><span style="background-color:#a8d6ff">选中</span><span style="background-color:#fbf3db">底色</span></p>');
+    expect(blocks[0]?.data).toMatchObject({ text: '选中<span class="cdx-color" style="background-color:#fbf3db">底色</span>' });
   });
 
   it("turns long markdown into headings and lists", () => {

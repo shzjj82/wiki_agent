@@ -1,5 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
-import { cssColor } from "./inline";
+import { cssColor, FAKE_HIGHLIGHT } from "./inline";
 import type { DiffPart } from "./textDiff";
 
 const INLINE = new Set(["b", "strong", "i", "em", "u", "s", "code", "br", "a", "mark", "span"]);
@@ -25,7 +25,8 @@ function decode(value: string): string {
 function styleHex(attrs: string, kind: "color" | "background"): string | null {
   const source = kind === "background" ? attrs : attrs.replace(/background-color\s*:[^;"]+/gi, "");
   const pattern = kind === "background" ? /background-color\s*:\s*([^;"']+)/i : /color\s*:\s*([^;"']+)/i;
-  return cssColor(pattern.exec(source)?.[1]) ?? null;
+  const parsed = cssColor(pattern.exec(source)?.[1]) ?? null;
+  return kind === "background" && parsed === FAKE_HIGHLIGHT ? null : parsed;
 }
 
 function renderInline(raw: string): string {

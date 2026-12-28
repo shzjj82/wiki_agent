@@ -1,5 +1,5 @@
 import type { OutputBlockData } from "@editorjs/editorjs";
-import { cssColor } from "./inline";
+import { cssColor, FAKE_HIGHLIGHT } from "./inline";
 
 type ListItem = { content: string; meta: { checked?: boolean }; items: ListItem[] };
 
@@ -74,7 +74,8 @@ function inlineHtml(node: Node): string {
       return;
     }
     const color = cssColor(child.tagName === "FONT" ? child.getAttribute("color") : child.style.color);
-    const background = cssColor(child.style.backgroundColor);
+    const painted = cssColor(child.style.backgroundColor);
+    const background = painted === FAKE_HIGHLIGHT ? undefined : painted;
     if (color || background) {
       const style = [color ? `color:${color}` : "", background ? `background-color:${background}` : ""].filter(Boolean).join(";");
       inner = `<span class="cdx-color" style="${style}">${inner}</span>`;

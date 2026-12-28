@@ -195,7 +195,9 @@ export function bindSelectionHighlight(holder: HTMLElement): () => void {
 
   const paint = () => {
     const open = convertOpen(holder);
-    if (open && !convertWasOpen) {
+    const live = liveRange(holder);
+    // 全选后转换菜单会涂上假高亮。挂载时正文还没画出来，这里在菜单开关和选区收起后再清一次。
+    if ((open && !convertWasOpen) || (!open && convertWasOpen) || (!open && !live && kept && !kept.collapsed)) {
       stripFakeHighlight(holder);
     }
     convertWasOpen = open;

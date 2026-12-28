@@ -1,8 +1,8 @@
 import { useCallback } from "react";
-import { cssColor } from "@/lib/document/inline";
+import { cssColor, FAKE_HIGHLIGHT } from "@/lib/document/inline";
 
 /** Editor.js 用 backColor 把选区涂成这块蓝，随后再用 transparent 清掉。清的时候会把刚设置的背景一起抹掉。 */
-export const FAKE_HIGHLIGHT = "#a8d6ff";
+export { FAKE_HIGHLIGHT };
 
 export type Paint = { color: string | null; background: string | null };
 
