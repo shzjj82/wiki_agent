@@ -16,6 +16,7 @@ import readline from "node:readline";
 import { stdin as input, stdout as output, stderr } from "node:process";
 import {
   ASK_SYSTEM,
+  CLI_BUNDLED,
   CLI_NAME,
   COMMANDS,
   WRITE_SYSTEM,
@@ -40,6 +41,7 @@ import {
   sessionPath,
   streamChat,
   titleFromMarkdown,
+  uninstallCli,
   withPageContext,
 } from "./lib/wiki-cli.mjs";
 
@@ -74,7 +76,8 @@ ${bold("用法")}  ${CLI_NAME} [命令] [参数]
        ${CLI_NAME} "直接写作的内容"
 
 ${bold("命令")}
-  ${cyan("install")}                把 ${CLI_NAME} 装到本机命令目录
+  ${cyan("install")}                安装全局 ${CLI_NAME} 命令
+  ${cyan("uninstall")}              移除全局 ${CLI_NAME} 命令
   ${cyan("login")}                  登录。终端里会隐藏输入密码
                      ${dim("--username 用户名；也可用 WIKI_USERNAME / WIKI_PASSWORD")}
   ${cyan("logout")}                 退出登录，并清掉本机会话
@@ -98,8 +101,11 @@ ${bold("写作参数")}
 
 ${bold("环境")}
   会话文件  ${sessionPath()}
-  网关      WIKI_GATEWAY，否则仓库 .env 的 GATEWAY_BASE_URL，否则生产网关
-  发版部署仍用 pnpm ed，和这个命令分开
+${
+    CLI_BUNDLED
+      ? "  网关      WIKI_GATEWAY，否则使用桌面端的网关"
+      : "  网关      WIKI_GATEWAY，否则仓库 .env 的 GATEWAY_BASE_URL，否则生产网关\n  发版部署仍用 pnpm ed，和这个命令分开"
+  }
 
 ${bold("例子")}
   ${CLI_NAME} login
@@ -189,12 +195,21 @@ async function ensureReady(session) {
   return session;
 }
 
-function cmdInstall() {
-  const result = installCli();
+function cmdInstall(flags) {
+  const result = installCli({ auto: flags.auto });
+  if (result.skipped) return;
   ok(`已安装 ${result.launcher}`);
   if (!result.onPath) {
     note(`把 ${result.binDir} 加进 PATH 后，就可以直接运行 ${CLI_NAME}`);
+  } else if (result.pathAdded) {
+    note(`重新打开终端后，就可以直接运行 ${CLI_NAME}`);
   }
+}
+
+function cmdUninstall(flags) {
+  const result = uninstallCli({ auto: flags.auto });
+  if (result.removed) ok(`已移除 ${result.launcher}`);
+  else note(`没有找到已安装的 ${CLI_NAME}`);
 }
 
 async function cmdLogin(flags, positional) {
@@ -522,10 +537,11 @@ async function main() {
 
   const head = positional[0] || "";
   const rest = COMMANDS.has(head) ? positional.slice(1) : positional;
-  const command = COMMANDS.has(head) ? head : head || (input.isTTY ? "chat" : "write");
+  const command = COMMANDS.has(head) ? head : head || !input.isTTY ? "write" : "chat";
 
   try {
-    if (command === "install") cmdInstall();
+    if (command === "install") cmdInstall(flags);
+    else if (command === "uninstall") cmdUninstall(flags);
     else if (command === "login") await cmdLogin(flags, rest);
     else if (command === "logout") await cmdLogout();
     else if (command === "whoami") await cmdWhoami(flags);

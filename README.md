@@ -63,10 +63,10 @@ pnpm ed deploy          # 只部署网页
 
 `pnpm ed` 还可以查看状态、只部署网页、列出 OSS 上的版本。业务接口在 NestJS 的 wiki 服务，编辑器只请求 `/wiki/*`。
 
-命令行写作（类似 Cursor CLI，登录态写在本机 `~/.wiki-agent/session.json`，不占用浏览器缓存）。命令名是 `wiki-agent`，装一次之后就可以直接用：
+命令行写作（类似 Cursor CLI，登录态写在本机 `~/.wiki-agent/session.json`，不占用浏览器缓存）。桌面端自带 `wiki-agent` 命令，安装或首次打开桌面端时会注册成全局命令，并使用桌面端自带的运行时。之后直接在终端运行，不需要打开编辑器：
 
 ```bash
-./apps/editor/scripts/wiki.mjs install   # 装到 ~/.local/bin
+./apps/editor/scripts/wiki.mjs install   # 开发时从仓库安装全局命令
 wiki-agent login                        # 登录
 wiki-agent                              # 进入交互写作
 wiki-agent write "写一篇周报"            # 流式输出到终端
@@ -75,7 +75,7 @@ wiki-agent ls                           # 列出文章
 wiki-agent logout                       # 退出
 ```
 
-写作可以加 `--save` 存进知识库，`--page <id>` 带上某篇文章，`--out draft.md` 写到文件。网关默认读仓库 `.env` 的 `GATEWAY_BASE_URL`，也可用 `WIKI_GATEWAY` 或 `--gateway` 覆盖。`wiki-agent help` 列出全部命令。
+写作可以加 `--save` 存进知识库，`--page <id>` 带上某篇文章，`--out draft.md` 写到文件。桌面端附带的命令默认使用桌面端的网关，从仓库安装的命令默认读仓库 `.env` 的 `GATEWAY_BASE_URL`，都可用 `WIKI_GATEWAY` 或 `--gateway` 覆盖。`wiki-agent uninstall` 移除全局命令，`wiki-agent help` 列出全部命令。
 
 ### GitHub Actions 配置
 

@@ -1001,11 +1001,43 @@ fn open_local_app(window: &tauri::WebviewWindow, port: u16) -> Result<(), String
 }
 
 #[cfg(not(debug_assertions))]
+fn register_cli(app: &tauri::AppHandle) {
+    let (Some(node), Some(cli)) = (bundled_node(app), bundled_path(app, "wiki-cli.mjs")) else {
+        return;
+    };
+    let node = for_child_path(&node);
+    let cli = for_child_path(&cli);
+    std::thread::spawn(move || {
+        let mut cmd = Command::new(&node);
+        cmd.arg(&cli)
+            .args(["install", "--auto"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        match cmd.output() {
+            Ok(out) if out.status.success() => {}
+            Ok(out) => append_log(&format!(
+                "cli install failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )),
+            Err(err) => append_log(&format!("cli install failed: {err}")),
+        }
+    });
+}
+
+#[cfg(not(debug_assertions))]
 fn finish_release_startup(handle: tauri::AppHandle, window: tauri::WebviewWindow) {
     let started = Instant::now();
     let update_handle = handle.clone();
     let update_task = tauri::async_runtime::spawn(async move { required_update::find_major_update(&update_handle).await });
     let server = start_desktop_server(&handle);
+    // 放在清理残留服务之后，避免 Windows 上刚拉起的安装进程被 taskkill 带走。
+    register_cli(&handle);
     let update = tauri::async_runtime::block_on(update_task).unwrap_or_else(|err| Err(err.to_string()));
     match &update {
         Ok(Some(found)) => append_log(&format!(

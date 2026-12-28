@@ -79,4 +79,17 @@ await build({
   },
 });
 
+await build({
+  entryPoints: [path.join(root, "scripts/wiki.mjs")],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  outfile: path.join(root, "src-tauri/resources/wiki-cli.mjs"),
+  logLevel: "info",
+  define: {
+    __BAKED_GATEWAY_BASE__: JSON.stringify(gatewayBase),
+    __WIKI_CLI_BUNDLED__: "true",
+  },
+});
+
 console.log(`desktop-server gateway → ${gatewayBase}`);

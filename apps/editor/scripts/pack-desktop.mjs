@@ -47,7 +47,7 @@ function copyInto(file) {
     run("ditto", [file, dest]);
   } else {
     fs.copyFileSync(file, dest);
-    50|  }
+  }
   console.log(dest);
 }
 
@@ -57,7 +57,7 @@ function loadUpdaterKey() {
   if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
     return;
   }
-    60|  const keyFile = path.join(root, "src-tauri/.updater/wiki-agent.key");
+  const keyFile = path.join(root, "src-tauri/.updater/wiki-agent.key");
   if (!fs.existsSync(keyFile)) {
     console.error("缺少更新签名私钥：src-tauri/.updater/wiki-agent.key");
     console.error("也可以把密钥内容设到 TAURI_SIGNING_PRIVATE_KEY。没有私钥，以后的版本无法在应用内安装。");
@@ -67,7 +67,7 @@ function loadUpdaterKey() {
 }
 
 function copyUpdaterFiles(dir) {
-    70|  if (!fs.existsSync(dir)) {
+  if (!fs.existsSync(dir)) {
     return;
   }
   for (const name of fs.readdirSync(dir)) {
@@ -78,7 +78,7 @@ function copyUpdaterFiles(dir) {
 }
 
 function writeUpdateManifest() {
-    80|  const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+  const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
   run(process.execPath, ["scripts/gen-update-manifest.mjs", releaseDir, version]);
 }
 

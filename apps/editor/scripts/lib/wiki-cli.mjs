@@ -7,10 +7,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { installGlobalCli, launcherSource as buildLauncher, uninstallGlobalCli } from "./cli-install.mjs";
 import { DEFAULT_GATEWAY, stripSlash } from "./gateway.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+export { defaultCliBinDir, pathHasDir } from "./cli-install.mjs";
+
+const SELF = fileURLToPath(import.meta.url);
+const HERE = path.dirname(SELF);
 export const REPO_ROOT = path.resolve(HERE, "../../../..");
+/** 随桌面端打包的单文件命令行，不读取仓库 .env */
+export const CLI_BUNDLED = typeof __WIKI_CLI_BUNDLED__ === "boolean" && __WIKI_CLI_BUNDLED__;
+const BAKED_GATEWAY = typeof __BAKED_GATEWAY_BASE__ === "string" ? __BAKED_GATEWAY_BASE__ : "";
 
 export const WIKI_APP_CODE = "wiki";
 export const EXPIRY_SKEW_MS = 60_000;
@@ -28,6 +35,7 @@ export const CLI_NAME = "wiki-agent";
 export const COMMANDS = new Set([
   "help",
   "install",
+  "uninstall",
   "login",
   "logout",
   "whoami",
@@ -60,6 +68,7 @@ function parseEnvFile(text) {
 
 /** 进程环境优先；只有未设置时才用仓库根 .env 兜底 */
 export function loadRepoEnv(root = REPO_ROOT, files = [".env", ".env.local"]) {
+  if (CLI_BUNDLED) return;
   for (const name of files) {
     const file = path.join(root, name);
     if (!fs.existsSync(file)) continue;
@@ -80,7 +89,9 @@ export function sessionPath(env = process.env) {
 }
 
 export function resolveGateway({ flag = "", sessionBase = "", env = process.env } = {}) {
-  const candidates = [flag, env.WIKI_GATEWAY, sessionBase, env.GATEWAY_BASE_URL, env.DESKTOP_GATEWAY_BASE, DEFAULT_GATEWAY];
+  const candidates = CLI_BUNDLED
+    ? [flag, env.WIKI_GATEWAY, sessionBase, BAKED_GATEWAY, DEFAULT_GATEWAY]
+    : [flag, env.WIKI_GATEWAY, sessionBase, env.GATEWAY_BASE_URL, env.DESKTOP_GATEWAY_BASE, DEFAULT_GATEWAY];
   for (const item of candidates) {
     const url = stripSlash(item);
     if (url) return url;
@@ -110,6 +121,7 @@ export function parseCli(argv) {
     title: "",
     json: false,
     rag: false,
+    auto: false,
   };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
@@ -122,6 +134,7 @@ export function parseCli(argv) {
     else if (a === "--save") flags.save = true;
     else if (a === "--json") flags.json = true;
     else if (a === "--rag") flags.rag = true;
+    else if (a === "--auto") flags.auto = true;
     else if (a === "-u" || a === "--username") {
       flags.username = takeValue(argv, i, a);
       i += 1;
@@ -817,50 +830,17 @@ export function printTree(nodes) {
 /* --------------------------------------------------------------- install */
 
 export function cliEntryPath() {
-  return path.join(REPO_ROOT, "apps/editor/scripts/wiki.mjs");
+  return CLI_BUNDLED ? SELF : path.join(REPO_ROOT, "apps/editor/scripts/wiki.mjs");
 }
 
-export function defaultCliBinDir(env = process.env, platform = process.platform) {
-  const custom = String(env.WIKI_CLI_BIN || "").trim();
-  if (custom) return path.resolve(custom);
-  const home = env.HOME || env.USERPROFILE || os.homedir();
-  return path.join(home, ".local", "bin");
+export function launcherSource(entry = cliEntryPath(), platform = process.platform, options = {}) {
+  return buildLauncher(entry, platform, options);
 }
 
-export function pathHasDir(dir, env = process.env, platform = process.platform) {
-  const target = path.resolve(dir);
-  const parts = String(env.PATH || env.Path || "")
-    .split(platform === "win32" ? ";" : ":")
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .map((item) => path.resolve(item));
-  return parts.includes(target);
+export function installCli({ entry = cliEntryPath(), bundled = CLI_BUNDLED, ...options } = {}) {
+  return installGlobalCli({ entry, bundled, ...options });
 }
 
-function shellQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
-}
-
-export function launcherSource(entry = cliEntryPath(), platform = process.platform) {
-  if (platform === "win32") {
-    return `@echo off\r\nnode "${entry}" %*\r\n`;
-  }
-  return `#!/bin/sh\nexec node ${shellQuote(entry)} "$@"\n`;
-}
-
-export function installCli({
-  binDir = defaultCliBinDir(),
-  entry = cliEntryPath(),
-  platform = process.platform,
-} = {}) {
-  fs.mkdirSync(binDir, { recursive: true });
-  const launcher = path.join(binDir, platform === "win32" ? `${CLI_NAME}.cmd` : CLI_NAME);
-  fs.writeFileSync(launcher, launcherSource(entry, platform), { encoding: "utf8", mode: 0o755 });
-  if (platform !== "win32") fs.chmodSync(launcher, 0o755);
-  return {
-    name: CLI_NAME,
-    binDir,
-    launcher,
-    onPath: pathHasDir(binDir, process.env, platform),
-  };
+export function uninstallCli(options = {}) {
+  return uninstallGlobalCli(options);
 }

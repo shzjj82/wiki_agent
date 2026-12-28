@@ -18,6 +18,7 @@ import {
   resolveGateway,
   saveSession,
   titleFromMarkdown,
+  uninstallCli,
   wikiHeaders,
   withPageContext,
 } from "../../scripts/lib/wiki-cli.mjs";
@@ -159,7 +160,7 @@ describe("wiki cli process", () => {
 
   it("installs a launcher named wiki-agent", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-cli-bin-"));
-    const installed = installCli({ binDir: dir, entry: wikiCli });
+    const installed = installCli({ binDir: dir, entry: wikiCli, env: { ...process.env, WIKI_HOME: path.join(dir, "home") } });
     const result =
       process.platform === "win32"
         ? spawnSync(installed.launcher, ["help"], { encoding: "utf8", shell: true })
@@ -168,6 +169,16 @@ describe("wiki cli process", () => {
     expect(installed.launcher.endsWith(process.platform === "win32" ? "wiki-agent.cmd" : "wiki-agent")).toBe(true);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("wiki-agent login");
+  });
+
+  it("treats a bare prompt as a write request", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-cli-prompt-"));
+    const result = spawnSync(process.execPath, [wikiCli, "写一篇周报"], {
+      encoding: "utf8",
+      env: { ...process.env, WIKI_HOME: dir },
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(result.stderr).toContain("请先运行 wiki-agent login");
   });
 
   it("reports logged-out status without failing", () => {
@@ -179,5 +190,67 @@ describe("wiki cli process", () => {
     fs.rmSync(dir, { recursive: true, force: true });
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("未登录");
+  });
+});
+
+describe("wiki cli global install", () => {
+  let home = "";
+  let env: Record<string, string> = {};
+  let bundle = "";
+
+  const setup = () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-cli-home-"));
+    env = { HOME: home, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
+    bundle = path.join(home, "app", "wiki-cli.mjs");
+    fs.mkdirSync(path.dirname(bundle));
+    fs.writeFileSync(bundle, "console.log('bundled', process.argv.slice(2).join(' '));\n");
+  };
+
+  afterEach(() => {
+    if (home) fs.rmSync(home, { recursive: true, force: true });
+    home = "";
+  });
+
+  it.skipIf(process.platform === "win32")("registers the bundled cli on the shell PATH", () => {
+    setup();
+    fs.writeFileSync(path.join(home, ".zshrc"), "alias ll='ls -l'\n");
+    const installed = installCli({ entry: bundle, bundled: true, auto: true, env, platform: "darwin" });
+    installCli({ entry: bundle, bundled: true, auto: true, env, platform: "darwin" });
+    const rc = fs.readFileSync(path.join(home, ".zshrc"), "utf8");
+    expect(rc.match(/wiki-agent cli >>>/g)).toHaveLength(1);
+    expect(installed.launcher).toBe(path.join(home, ".local", "bin", "wiki-agent"));
+
+    fs.rmSync(bundle);
+    const result = spawnSync("/bin/sh", ["-c", '. "$HOME/.zshrc"; wiki-agent hello'], { encoding: "utf8", env });
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("bundled hello");
+
+    uninstallCli({ env, platform: "darwin" });
+    expect(fs.existsSync(installed.launcher)).toBe(false);
+    expect(fs.readFileSync(path.join(home, ".zshrc"), "utf8")).toBe("alias ll='ls -l'\n");
+    fs.writeFileSync(bundle, "");
+    expect(installCli({ entry: bundle, bundled: true, auto: true, env, platform: "darwin" }).skipped).toBe("disabled");
+  });
+
+  it("does not replace a foreign launcher or install from a temporary app", () => {
+    setup();
+    const bin = path.join(home, ".local", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "wiki-agent"), "#!/bin/sh\necho custom\n");
+    expect(installCli({ entry: bundle, bundled: true, auto: true, env, platform: "darwin" }).skipped).toBe("foreign");
+    expect(
+      installCli({ entry: "/Volumes/wiki-agent/wiki-cli.mjs", bundled: true, auto: true, env, platform: "darwin" }).skipped,
+    ).toBe("temporary");
+  });
+
+  it("prepares a separate console runtime for the Windows bundle", () => {
+    setup();
+    const installed = installCli({ entry: bundle, bundled: true, env, platform: "win32", configurePath: false });
+    const runtime = path.join(home, ".wiki-agent", "cli");
+    const launcher = fs.readFileSync(installed.launcher, "utf8");
+    expect(launcher).toContain("%~dp0..\\cli");
+    expect(launcher).toContain("wiki-agent-cli.exe");
+    expect(fs.readFileSync(path.join(runtime, "prepare.ps1"), "utf8")).toContain("$fs.WriteByte(3)");
+    expect(JSON.parse(fs.readFileSync(path.join(runtime, "runtime.json"), "utf8")).node).toBe(process.execPath);
   });
 });

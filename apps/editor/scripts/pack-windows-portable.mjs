@@ -26,8 +26,9 @@ if (!fs.existsSync(exe)) {
 
 const nodeSrc = path.join(root, "src-tauri/resources/node.exe");
 const serverSrc = path.join(root, "src-tauri/resources/desktop-server.mjs");
+const cliSrc = path.join(root, "src-tauri/resources/wiki-cli.mjs");
 const distSrc = path.join(root, "dist");
-for (const file of [nodeSrc, serverSrc]) {
+for (const file of [nodeSrc, serverSrc, cliSrc]) {
   if (!fs.existsSync(file)) {
     console.error(`缺少 ${file}，先跑 pnpm build:desktop`);
     process.exit(1);
@@ -60,6 +61,7 @@ fs.copyFileSync(nodeSrc, path.join(runtime, "node.exe"));
 hideWindowsConsole(path.join(runtime, "wiki-agent-service.exe"));
 hideWindowsConsole(path.join(runtime, "node.exe"));
 fs.copyFileSync(serverSrc, path.join(runtime, "desktop-server.mjs"));
+fs.copyFileSync(cliSrc, path.join(runtime, "wiki-cli.mjs"));
 fs.cpSync(distSrc, path.join(runtime, "dist"), { recursive: true });
 
 fs.writeFileSync(
@@ -75,8 +77,10 @@ fs.writeFileSync(
     "       wiki-agent-service.exe",
     "       node.exe",
     "       desktop-server.mjs",
+    "       wiki-cli.mjs",
     "       dist/",
     "3. 双击 wiki-agent.exe 启动。联网依赖 runtime 里的本机服务。",
+    "   启动过一次后，重新打开终端即可使用 wiki-agent 命令，之后不需要打开编辑器。",
     "4. 若提示无法启动 / 无法联网：",
     "   - 确认 runtime 目录完整（尤其是 dist/）",
     "   - 把 runtime 里的 exe 加入杀软白名单并允许联网",
@@ -90,6 +94,7 @@ const required = [
   path.join(out, "wiki-agent.exe"),
   path.join(runtime, "wiki-agent-service.exe"),
   path.join(runtime, "desktop-server.mjs"),
+  path.join(runtime, "wiki-cli.mjs"),
   path.join(runtime, "dist", "index.html"),
 ];
 for (const file of required) {

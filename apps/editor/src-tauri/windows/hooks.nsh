@@ -16,9 +16,13 @@
   ; 以及桌面/下载目录里已有的 wiki-agent.exe，用户关掉再打开还是这一版。
   System::Call 'Kernel32::SetEnvironmentVariable(t "WIKI_AGENT_INSTDIR", t "$INSTDIR")'
   nsExec::ExecToLog 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\runtime\sync-install.ps1"'
+  ; 注册全局 wiki-agent 命令，命令行独立运行，不需要打开编辑器。
+  nsExec::ExecToLog '"$INSTDIR\runtime\wiki-agent-service.exe" "$INSTDIR\runtime\wiki-cli.mjs" install --auto'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; 移除全局命令；覆盖安装会在 POSTINSTALL 里重新注册。
+  nsExec::ExecToLog '"$INSTDIR\runtime\wiki-agent-service.exe" "$INSTDIR\runtime\wiki-cli.mjs" uninstall --auto'
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
