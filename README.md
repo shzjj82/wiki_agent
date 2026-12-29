@@ -122,9 +122,10 @@ node apps/editor/scripts/wiki.mjs mcp config
 | `read_article` | 按 Markdown 读取一篇文章，并返回父页面和子页面 |
 | `create_article` | 用 Markdown 新建文章。传入 `parent_id` 时会挂到该页下面，并在父页加上子页面链接 |
 | `append_article` | 把 Markdown 追加到已有文章末尾 |
-| `update_article` | 用 Markdown 替换整篇内容。原文含附件、待办等无法用 Markdown 保留的块时，需要 `force` |
+| `update_article` | 用 Markdown 替换整篇内容，子页面链接会保留。原文含附件、待办等无法用 Markdown 保留的块时，需要 `force` |
+| `sync_subpages` | 把目录里的子页面补进这篇文章的正文 |
 
-Markdown 支持标题、列表、表格、引用、代码块、图片和 `<details>` 折叠块。可以这样用：
+Markdown 支持标题、列表、表格、引用、代码块、图片和 `<details>` 折叠块。单独一行的 `[标题](wiki:文章id)` 表示子页面链接。可以这样用：
 
 - 检索文章里关于登录接口的内容
 - 列出我的 wiki 文章

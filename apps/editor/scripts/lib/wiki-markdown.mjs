@@ -79,6 +79,17 @@ const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const QUOTE = /^\s*>\s?/;
 const DETAILS = /^\s*<details\b/i;
 const IMAGE = /^\s*!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)\s*$/;
+const PAGE_LINK = /^\s*\[(.+)\]\(wiki:([^\s)]+)\)\s*$/;
+
+export function pageLinkBlock(pageId, title) {
+  return { type: "pageLink", data: { pageId, slug: pageId, title: String(title || "").trim() || "子页面" } };
+}
+
+function parsePageLink(line) {
+  const match = PAGE_LINK.exec(line);
+  if (!match || match[1].includes("](")) return null;
+  return pageLinkBlock(match[2], match[1]);
+}
 
 function listMarker(line) {
   const match = /^(\s*)(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(line);
@@ -105,7 +116,7 @@ function startsBlock(lines, i) {
   const line = lines[i] ?? "";
   return (
     FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || DETAILS.test(line) ||
-    IMAGE.test(line) || Boolean(listMarker(line)) || isTableStart(lines, i)
+    IMAGE.test(line) || Boolean(parsePageLink(line)) || Boolean(listMarker(line)) || isTableStart(lines, i)
   );
 }
 
@@ -147,6 +158,12 @@ function takeList(lines, start, blocks) {
   let group = [];
   const flush = () => {
     if (!group.length) return;
+    const links = group.map((node) => (node.children.length ? null : parsePageLink(node.text)));
+    if (links.every(Boolean)) {
+      blocks.push(...links);
+      group = [];
+      return;
+    }
     blocks.push({
       type: "list",
       data: { style: group[0].ordered ? "ordered" : "unordered", meta: {}, items: group.map(toItem) },
@@ -257,6 +274,12 @@ export function parseMarkdown(source) {
     const image = IMAGE.exec(line);
     if (image) {
       blocks.push({ type: "image", data: { file: { url: image[2] }, caption: escapeHtml(image[1]) } });
+      i += 1;
+      continue;
+    }
+    const pageLink = parsePageLink(line);
+    if (pageLink) {
+      blocks.push(pageLink);
       i += 1;
       continue;
     }
@@ -405,7 +428,7 @@ function blocksToMarkdown(blocks) {
         parts.push("---");
         break;
       case "pageLink": {
-        const title = stripHtml(data.title) || "子页面";
+        const title = String(data.title || "").replace(/\s+/g, " ").trim() || "子页面";
         const id = String(data.pageId || data.slug || "").trim();
         parts.push(id ? `[${title}](wiki:${id})` : title);
         break;
@@ -423,7 +446,50 @@ export function documentToMarkdown(body) {
   return blocksToMarkdown(body?.blocks);
 }
 
-const ROUND_TRIP = new Set(["header", "paragraph", "list", "quote", "code", "table", "toggle", "image", "delimiter"]);
+/** 旧版保存时把子页面链接写成了普通段落，这里还原成子页面块 */
+function restoreLegacyLinks(block, children) {
+  if (block?.type !== "paragraph") return [block];
+  const lines = stripHtml(block.data?.text).split("\n").map((line) => line.trim()).filter(Boolean);
+  const links = lines.map(parsePageLink);
+  if (!links.length || !links.every((link) => link && children.has(link.data.pageId))) return [block];
+  return links.map((link, index) => (index === 0 && block.id ? { ...link, id: block.id } : link));
+}
+
+/** 让正文里的子页面块和目录树里的直接子页面一致：还原旧链接、更新标题、补上缺失的链接 */
+export function withChildLinks(body, children) {
+  const byId = new Map(children.map((child) => [child.id, child.title]));
+  const source = Array.isArray(body?.blocks) ? body.blocks : [];
+  const seen = new Set();
+  let changed = false;
+  const visit = (blocks) =>
+    blocks.flatMap((original) => {
+      const restored = restoreLegacyLinks(original, byId);
+      if (restored.length !== 1 || restored[0] !== original) changed = true;
+      return restored.map((block) => {
+        if (block?.type === "toggle" && Array.isArray(block.data?.blocks)) {
+          const inner = visit(block.data.blocks);
+          return inner.some((item, index) => item !== block.data.blocks[index]) ? { ...block, data: { ...block.data, blocks: inner } } : block;
+        }
+        if (block?.type !== "pageLink") return block;
+        const id = String(block.data?.pageId || block.data?.slug || "");
+        seen.add(id);
+        const title = byId.get(id);
+        if (!title || block.data?.title === title) return block;
+        changed = true;
+        return { ...block, data: { ...block.data, title } };
+      });
+    });
+  const blocks = visit(source);
+  for (const child of children) {
+    if (seen.has(child.id)) continue;
+    seen.add(child.id);
+    blocks.push(pageLinkBlock(child.id, child.title));
+    changed = true;
+  }
+  return changed ? { ...body, blocks } : body;
+}
+
+const ROUND_TRIP = new Set(["header", "paragraph", "list", "quote", "code", "table", "toggle", "image", "delimiter", "pageLink"]);
 
 /** 转成 Markdown 再存回去会丢失的块类型 */
 export function lossyBlocks(body) {

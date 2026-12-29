@@ -3,7 +3,7 @@
  */
 
 import readline from "node:readline";
-import { createArticle, updateArticle } from "./wiki-article.mjs";
+import { childPages, createArticle, syncSubpages, updateArticle } from "./wiki-article.mjs";
 import {
   listDocuments,
   loadDocument,
@@ -13,14 +13,14 @@ import {
   resolveGateway,
   saveSession,
 } from "./wiki-cli.mjs";
-import { documentToMarkdown, lossyBlocks } from "./wiki-markdown.mjs";
+import { documentToMarkdown, lossyBlocks, withChildLinks } from "./wiki-markdown.mjs";
 import { searchArticles } from "./wiki-search.mjs";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const text = (description) => ({ type: "string", description });
 const ID = text("文章 id，可用 list_articles 或 search_articles 查到");
-const MARKDOWN = text("Markdown 正文。支持标题、列表、表格、引用、代码块、图片和 <details> 折叠块");
+const MARKDOWN = text("Markdown 正文。支持标题、列表、表格、引用、代码块、图片和 <details> 折叠块。单独一行的 [标题](wiki:文章id) 会保存为子页面链接");
 
 const TOOLS = [
   {
@@ -43,7 +43,7 @@ const TOOLS = [
   },
   {
     name: "update_article",
-    description: "用 Markdown 替换已有文章的全部内容。只想补充内容时请用 append_article。",
+    description: "用 Markdown 替换已有文章的全部内容。正文里的子页面链接会保留，缺少的会自动补到末尾。只想补充内容时请用 append_article。",
     inputSchema: {
       type: "object",
       properties: {
@@ -54,6 +54,11 @@ const TOOLS = [
       },
       required: ["id", "markdown"],
     },
+  },
+  {
+    name: "sync_subpages",
+    description: "把这篇文章的子页面补进正文。目录里有子页面、正文里却看不到时使用。",
+    inputSchema: { type: "object", properties: { id: ID }, required: ["id"] },
   },
   {
     name: "read_article",
@@ -193,7 +198,13 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
         parentId: arg(args, "parent_id", false).trim() || null,
       });
       await remember(ready, created.id);
+      if (created.parentId) bodies.delete(created.parentId);
       return created;
+    }
+    if (name === "sync_subpages") {
+      const synced = await syncSubpages(ready, arg(args, "id").trim());
+      await remember(ready, synced.id);
+      return synced;
     }
     if (name === "append_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
@@ -213,10 +224,9 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
     }
     if (name === "read_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
-      const children = (await listDocuments(ready))
-        .filter((row) => row.parentId === page.id)
-        .map((row) => ({ id: row.id, title: row.title }));
-      return { id: page.id, title: page.title, parentId: page.parentId, children, markdown: documentToMarkdown(page.body) };
+      const children = await childPages(ready, page.id);
+      const body = withChildLinks(page.body, children);
+      return { id: page.id, title: page.title, parentId: page.parentId, children, markdown: documentToMarkdown(body) };
     }
     if (name === "search_articles") {
       const query = arg(args, "query").trim();
@@ -242,7 +252,7 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "wiki-agent", version },
-        instructions: "用 Markdown 读写 wiki-agent 文章。查找已有内容用 search_articles，再按需 read_article。列出子页面用 list_articles 并传 parent_id。新建子页面时给 create_article 传 parent_id。补充内容用 append_article。",
+        instructions: "用 Markdown 读写 wiki-agent 文章。查找已有内容用 search_articles，再按需 read_article。列出子页面用 list_articles 并传 parent_id。新建子页面时给 create_article 传 parent_id，父页正文会自动加上子页面链接。正文里缺少子页面链接时用 sync_subpages 补上。补充内容用 append_article。",
       };
     }
     if (method === "ping") return {};

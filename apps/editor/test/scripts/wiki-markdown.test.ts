@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentToMarkdown, lossyBlocks, markdownToDocument, parseCli, saveSession } from "../../scripts/lib/wiki-cli.mjs";
+import { withChildLinks } from "../../scripts/lib/wiki-markdown.mjs";
 import { searchArticles } from "../../scripts/lib/wiki-search.mjs";
 
 const wikiCli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/wiki.mjs");
@@ -47,6 +48,37 @@ describe("wiki cli markdown", () => {
   it("keeps a trailing hash in headings and reports lossy blocks", () => {
     expect(markdownToDocument("# C#").blocks[0].data.text).toBe("C#");
     expect(lossyBlocks({ blocks: [{ type: "attachment", data: {} }] })).toEqual(["attachment"]);
+  });
+
+  it("round-trips subpage links", () => {
+    const source = "# 目录\n\n[附录 [一]](wiki:p2)\n\n正文";
+    const doc = markdownToDocument(source);
+    expect(doc.blocks[1]).toEqual({ type: "pageLink", data: { pageId: "p2", slug: "p2", title: "附录 [一]" } });
+    expect(documentToMarkdown(doc)).toBe(source);
+    expect(lossyBlocks(doc)).toEqual([]);
+    expect(markdownToDocument("- [A](wiki:a)\n- [B](wiki:b)").blocks.map((block: { type: string }) => block.type)).toEqual([
+      "pageLink",
+      "pageLink",
+    ]);
+  });
+
+  it("restores and fills subpage links", () => {
+    const body = {
+      blocks: [
+        { id: "x", type: "paragraph", data: { text: "[A &amp; B](wiki:a)" } },
+        { type: "toggle", data: { summary: "", blocks: [{ type: "pageLink", data: { pageId: "b", slug: "b", title: "旧" } }] } },
+      ],
+    };
+    const children = [
+      { id: "a", title: "A & B" },
+      { id: "b", title: "B" },
+      { id: "c", title: "C" },
+    ];
+    const next = withChildLinks(body, children);
+    expect(next.blocks[0]).toEqual({ id: "x", type: "pageLink", data: { pageId: "a", slug: "a", title: "A & B" } });
+    expect(next.blocks[1].data.blocks[0].data.title).toBe("B");
+    expect(next.blocks[2].data.pageId).toBe("c");
+    expect(withChildLinks(next, children)).toBe(next);
   });
 
   it("keeps table column widths", () => {
@@ -208,6 +240,26 @@ describe("wiki cli markdown commands", () => {
       expect((await tool("list_articles", { parent_id: created.id })).structuredContent.articles.map((item: { id: string }) => item.id)).toEqual([
         subpage.id,
       ]);
+      const links = () =>
+        (docs.get(created.id)?.body as { blocks: { type: string; data: { pageId?: string } }[] }).blocks
+          .filter((block) => block.type === "pageLink")
+          .map((block) => block.data.pageId);
+      expect((await tool("update_article", { id: created.id, markdown: parent.markdown })).isError).toBeUndefined();
+      expect(links()).toEqual([subpage.id]);
+      await tool("update_article", { id: created.id, markdown: "只剩正文" });
+      expect(links()).toEqual([subpage.id]);
+
+      const stored = docs.get(created.id)!;
+      stored.body = { blocks: [{ type: "paragraph", data: { text: `[附录](wiki:${subpage.id})` } }] };
+      expect((await tool("sync_subpages", { id: created.id })).structuredContent.updated).toBe(true);
+      expect(links()).toEqual([subpage.id]);
+      expect((await tool("sync_subpages", { id: created.id })).structuredContent.updated).toBe(false);
+
+      const batch = await Promise.all(
+        ["一", "二", "三"].map((title) => tool("create_article", { markdown: title, title, parent_id: created.id })),
+      );
+      expect(links()).toEqual(expect.arrayContaining(batch.map((item) => item.structuredContent.id)));
+      expect((await tool("create_article", { markdown: "孤儿", parent_id: "missing" })).isError).toBe(true);
       expect((await tool("create_article", {})).isError).toBe(true);
       expect((await rpc("unknown")).error.code).toBe(-32601);
     } finally {

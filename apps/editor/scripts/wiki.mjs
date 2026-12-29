@@ -425,6 +425,7 @@ async function readMarkdownInput(flags, positional) {
 
 function reportSaved(flags, saved, action) {
   ok(`已${action}文章 ${saved.title}  ${saved.id}`);
+  if (saved.warning) note(saved.warning);
   if (flags.json) output.write(`${JSON.stringify({ id: saved.id, title: saved.title })}\n`);
 }
 
