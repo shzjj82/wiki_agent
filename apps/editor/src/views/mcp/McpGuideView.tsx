@@ -5,6 +5,7 @@ import { isDesktopApp } from "@/lib/desktop";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { loadSession, subscribeSession, type RemoteSession } from "@/store/remoteStore";
 import {
+  DEEPSEEK_PATCH_PATH,
   PUBLIC_MCP_ORIGIN,
   codexHttpToml,
   codexStdioToml,
@@ -12,7 +13,6 @@ import {
   cursorStdioJson,
   deepseekHttpYaml,
   deepseekStdioYaml,
-  stdioArgsLines,
   stdioArgsText,
   workbuddyHttpJson,
   workbuddyStdioJson,
@@ -112,8 +112,9 @@ export function McpGuidePanel() {
     if (client === "doubao") {
       return [t("mcpGuide.doubaoStep1"), t("mcpGuide.doubaoStep2"), t("mcpGuide.doubaoStep3"), t("mcpGuide.doubaoStep4")];
     }
-    return [t("mcpGuide.deepseekStep1"), t("mcpGuide.deepseekStep2"), t("mcpGuide.deepseekStep3"), t("mcpGuide.deepseekStep4")];
-  }, [client, t]);
+    const setup = [t("mcpGuide.deepseekStep2"), t("mcpGuide.deepseekStep3"), t("mcpGuide.deepseekStep4")];
+    return transport === "stdio" ? [t("mcpGuide.deepseekStep1"), ...setup] : setup;
+  }, [client, t, transport]);
 
   const shots = useMemo(() => {
     if (client === "doubao") {
@@ -254,11 +255,8 @@ function ClientFields({
     if (client === "deepseek") {
       return (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">{t("mcpGuide.formHint")}</p>
-          <CopyRow label={t("mcpGuide.serverName")} value="wiki-agent" />
-          <CopyRow label={t("mcpGuide.transport")} value={t("mcpGuide.deepseekLocal")} />
-          <CopyRow label={t("mcpGuide.command")} value={stdio.command} />
-          <CopyRow label={t("mcpGuide.argsLines")} value={stdioArgsLines(stdio)} />
+          <p className="text-xs leading-5 text-muted-foreground">{t("mcpGuide.deepseekFileHint")}</p>
+          <CopyRow label={t("mcpGuide.deepseekPath")} value={DEEPSEEK_PATCH_PATH} />
           <CopyRow label={t("mcpGuide.yamlFile")} value={deepseekStdioYaml(stdio)} />
         </div>
       );
@@ -307,12 +305,8 @@ function ClientFields({
   if (client === "deepseek") {
     return (
       <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">{t("mcpGuide.formHint")}</p>
-        <CopyRow label={t("mcpGuide.serverName")} value="wiki-agent" />
-        <CopyRow label={t("mcpGuide.transport")} value="URL" />
-        <CopyRow label={t("mcpGuide.url")} value={httpUrl} />
-        <CopyRow label={t("mcpGuide.deepseekAuth")} value={t("mcpGuide.bearerToken")} />
-        <CopyRow label={t("mcpGuide.bearerToken")} value={token} />
+        <p className="text-xs leading-5 text-muted-foreground">{t("mcpGuide.deepseekFileHint")}</p>
+        <CopyRow label={t("mcpGuide.deepseekPath")} value={DEEPSEEK_PATCH_PATH} />
         <CopyRow label={t("mcpGuide.yamlFile")} value={deepseekHttpYaml(httpUrl, token)} />
       </div>
     );

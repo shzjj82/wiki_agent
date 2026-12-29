@@ -960,7 +960,6 @@ export const ko: Messages = {
     "transport": "전송 유형",
     "command": "실행 명령",
     "args": "인수",
-    "argsLines": "인수(한 줄에 하나)",
     "url": "서버 URL",
     "headerName": "Header 이름",
     "headerValue": "Header 값",
@@ -1001,12 +1000,12 @@ export const ko: Messages = {
     "doubaoShotHttp": "사용자 지정 커넥터를 만들고 전송 유형을 HTTP로 고른 뒤 서버 URL과 사용자 지정 Headers를 넣습니다.",
     "workbuddyShotEntry": "WorkBuddy 왼쪽의 전문가·스킬·커넥터를 열고 커넥터로 바꾼 뒤 오른쪽 위 사용자 지정 커넥터를 사용합니다.",
     "workbuddyShotManage": "MCP 서버 관리에서 MCP 구성을 누르고 JSON을 합칩니다.",
-    "deepseekSurface": "DeepSeek Harness 데스크톱은 플러그인 작업 공간의 커넥터 그룹에서 양식으로 서버를 추가합니다. YAML을 직접 쓸 수도 있습니다.",
-    "deepseekStep1": "DeepSeek Harness 데스크톱의 플러그인을 열고 실험적 플러그인에서 커넥터를 켭니다.",
-    "deepseekStep2": "설치됨 사이드바에 커넥터 그룹이 나타납니다. 그룹 제목 옆 +를 누른 뒤 MCP 서버를 추가합니다.",
-    "deepseekStep3": "로컬은 로컬 명령을 고르고 명령과 인수를 한 줄씩 넣습니다. 원격은 URL을 고르고 인증을 Bearer 토큰으로 합니다.",
-    "deepseekStep4": "로컬 명령을 저장할 때 현재 사용자 권한으로 실행됨을 확인한 다음 연결을 시험하세요. 웹 대화는 원격 HTTP를 사용하세요.",
-    "deepseekLocal": "로컬 명령",
-    "deepseekAuth": "인증"
+    "deepseekSurface": "DeepSeek Harness 데스크톱은 설정 파일 cordis.patch.yml로 MCP를 연결합니다. Add plugin 창은 플러그인 패키지 설치 전용이므로 여기에는 입력하지 않습니다.",
+    "deepseekStep1": "먼저 터미널에서 wiki-agent login으로 로그인합니다. 로컬 stdio는 이 로그인 상태를 사용합니다.",
+    "deepseekStep2": "DeepSeek Harness 설정을 열고 위쪽의 Open configuration file을 누르거나, 아래 설정 파일 경로를 직접 엽니다.",
+    "deepseekStep3": "아래 YAML을 파일 끝에 추가하고 기존 내용은 그대로 둡니다. 파일에 []만 있으면 []를 이 YAML로 바꿉니다.",
+    "deepseekStep4": "저장한 뒤 DeepSeek Harness를 다시 시작하고 새 세션에서 wiki 글 목록을 요청합니다. 도구 이름은 mcp__wiki-agent__로 시작합니다.",
+    "deepseekPath": "설정 파일 경로",
+    "deepseekFileHint": "이 부분만 추가하고 기존 설정은 덮어쓰지 마세요. Windows 경로는 %USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml입니다."
   }
 };

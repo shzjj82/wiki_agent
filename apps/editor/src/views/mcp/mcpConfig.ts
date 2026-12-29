@@ -62,8 +62,8 @@ export function deepseekStdioYaml(launch: StdioLaunch): string {
   const args = launch.args.map((item) => yamlString(item)).join(", ");
   return [
     "- insert:",
-    "    - id: mcp-server-wiki-agent",
-    "      name: '@deepseek-ai/dsh-mcp-manager/server'",
+    "    - id: mcp-wiki-agent",
+    "      name: '@deepseek-ai/dsh-mcp-client'",
     "      config:",
     "        serverName: wiki-agent",
     "        transport: stdio",
@@ -75,8 +75,8 @@ export function deepseekStdioYaml(launch: StdioLaunch): string {
 export function deepseekHttpYaml(url: string, token: string): string {
   return [
     "- insert:",
-    "    - id: mcp-server-wiki-agent",
-    "      name: '@deepseek-ai/dsh-mcp-manager/server'",
+    "    - id: mcp-wiki-agent",
+    "      name: '@deepseek-ai/dsh-mcp-client'",
     "      config:",
     "        serverName: wiki-agent",
     "        transport: streamable-http",
@@ -90,6 +90,4 @@ export function stdioArgsText(launch: StdioLaunch): string {
   return launch.args.join(" ");
 }
 
-export function stdioArgsLines(launch: StdioLaunch): string {
-  return launch.args.join("\n");
-}
+export const DEEPSEEK_PATCH_PATH = "~/.dsh/profiles/desktop/cordis.patch.yml";

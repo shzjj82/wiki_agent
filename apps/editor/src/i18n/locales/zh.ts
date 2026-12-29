@@ -959,7 +959,6 @@ export const zh = {
     transport: "传输类型",
     command: "运行命令",
     args: "参数",
-    argsLines: "参数（每行一项）",
     url: "服务器 URL",
     headerName: "Header 名称",
     headerValue: "Header 值",
@@ -1000,13 +999,13 @@ export const zh = {
     doubaoShotHttp: "新建自定义连接器，传输类型选 HTTP，填写服务器 URL 和自定义 Headers。",
     workbuddyShotEntry: "WorkBuddy 左侧打开专家·技能·连接器，顶部切到连接器，右上角是自定义连接器。",
     workbuddyShotManage: "MCP 服务管理窗口里点配置 MCP，把 JSON 合并进去。",
-    deepseekSurface: "DeepSeek Harness 桌面端在插件工作区的连接器分组里用表单添加服务器，也可以手写 YAML。",
-    deepseekStep1: "打开 DeepSeek Harness 桌面端的插件，在实验性插件里开启连接器。",
-    deepseekStep2: "已安装侧栏会出现连接器分组。点分组标题旁的 +，再选添加 MCP 服务器。",
-    deepseekStep3: "本地选本地命令，按行填命令和参数；远程选 URL，认证选 Bearer 令牌。",
-    deepseekStep4: "保存本地命令时确认它会以当前用户权限运行，再点测试连接。网页版对话请改用远程 HTTP。",
-    deepseekLocal: "本地命令",
-    deepseekAuth: "认证"
+    deepseekSurface: "DeepSeek Harness 桌面端通过配置文件 cordis.patch.yml 接入 MCP。「添加插件」窗口只用来安装插件包，这里不用填。",
+    deepseekStep1: "先在终端运行 wiki-agent login 登录，本机 stdio 会使用这份登录状态。",
+    deepseekStep2: "打开 DeepSeek Harness 的设置，点顶部的「打开配置文件」，也可以直接打开下面的配置文件路径。",
+    deepseekStep3: "把下面的 YAML 追加到文件末尾，保留原有内容。如果文件里只有 []，就用这段 YAML 替换 []。",
+    deepseekStep4: "保存后重启 DeepSeek Harness，新开一个会话让它列出 wiki 文章。工具名会以 mcp__wiki-agent__ 开头。",
+    deepseekPath: "配置文件路径",
+    deepseekFileHint: "只追加这一段，不要覆盖文件里已有的配置。Windows 上路径是 %USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml。"
   },
 };
 

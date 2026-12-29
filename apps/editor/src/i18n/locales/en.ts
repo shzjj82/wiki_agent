@@ -961,7 +961,6 @@ export const en: Messages = {
     transport: "Transport",
     command: "Command",
     args: "Arguments",
-    argsLines: "Arguments (one per line)",
     url: "Server URL",
     headerName: "Header name",
     headerValue: "Header value",
@@ -1002,12 +1001,12 @@ export const en: Messages = {
     doubaoShotHttp: "Create a custom connector, choose HTTP, and fill in the server URL and custom headers.",
     workbuddyShotEntry: "In WorkBuddy, open Experts, skills, and connectors on the left, switch to Connectors, and use Custom connectors on the top right.",
     workbuddyShotManage: "In MCP Server Management, choose Configure MCP and merge the JSON.",
-    deepseekSurface: "DeepSeek Harness desktop adds servers with a form in the Connectors group of the Plugins workspace. You can also write YAML.",
-    deepseekStep1: "Open Plugins in the DeepSeek Harness desktop app and turn on Connectors under experimental plugins.",
-    deepseekStep2: "A Connectors group appears in the Installed sidebar. Click + next to the group title, then add an MCP server.",
-    deepseekStep3: "For a local server, choose local command and fill in the command and one argument per line. For a remote server, choose URL and Bearer token.",
-    deepseekStep4: "When saving a local command, confirm it runs with your user permissions, then test the connection. Web chat should use remote HTTP.",
-    deepseekLocal: "Local command",
-    deepseekAuth: "Authentication"
+    deepseekSurface: "DeepSeek Harness desktop connects MCP servers through the cordis.patch.yml configuration file. The Add plugin dialog only installs plugin packages, so leave it alone.",
+    deepseekStep1: "Run wiki-agent login in a terminal first. Local stdio uses that session.",
+    deepseekStep2: "Open Settings in DeepSeek Harness and click Open configuration file at the top, or open the file path below directly.",
+    deepseekStep3: "Append the YAML below to the end of the file and keep what is already there. If the file only contains [], replace [] with this YAML.",
+    deepseekStep4: "Save and restart DeepSeek Harness, then ask it in a new session to list your wiki articles. Tool names start with mcp__wiki-agent__.",
+    deepseekPath: "Configuration file path",
+    deepseekFileHint: "Append only this block and keep the existing configuration. On Windows the path is %USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml."
   },
 };

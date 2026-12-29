@@ -960,7 +960,6 @@ export const ja: Messages = {
     "transport": "転送方式",
     "command": "実行コマンド",
     "args": "引数",
-    "argsLines": "引数（1 行に 1 つ）",
     "url": "サーバー URL",
     "headerName": "Header 名",
     "headerValue": "Header 値",
@@ -1001,12 +1000,12 @@ export const ja: Messages = {
     "doubaoShotHttp": "カスタムコネクタを作成し、転送方式を HTTP にしてサーバー URL とカスタム Headers を入れます。",
     "workbuddyShotEntry": "WorkBuddy 左側の専門家・スキル・コネクタを開き、コネクタに切り替えて右上のカスタムコネクタを使います。",
     "workbuddyShotManage": "MCP サーバー管理で MCP を設定し、JSON を追加します。",
-    "deepseekSurface": "DeepSeek Harness デスクトップはプラグイン作業領域のコネクタグループでフォーム追加します。YAML を書くこともできます。",
-    "deepseekStep1": "DeepSeek Harness デスクトップのプラグインを開き、実験的プラグインでコネクタを有効にします。",
-    "deepseekStep2": "インストール済みサイドバーにコネクタグループが出ます。見出し横の + から MCP サーバーを追加します。",
-    "deepseekStep3": "ローカルはローカルコマンドを選び、コマンドと引数を 1 行ずつ入れます。リモートは URL を選び、認証を Bearer トークンにします。",
-    "deepseekStep4": "ローカルコマンドを保存するときは、現在のユーザー権限で実行されることを確認し、接続をテストします。ウェブの会話ではリモート HTTP を使ってください。",
-    "deepseekLocal": "ローカルコマンド",
-    "deepseekAuth": "認証"
+    "deepseekSurface": "DeepSeek Harness デスクトップは設定ファイル cordis.patch.yml で MCP を接続します。Add plugin ダイアログはプラグインパッケージのインストール専用なので、ここには入力しません。",
+    "deepseekStep1": "先にターミナルで wiki-agent login を実行してログインします。ローカル stdio はこのログイン状態を使います。",
+    "deepseekStep2": "DeepSeek Harness の設定を開いて上部の Open configuration file をクリックするか、下のファイルパスを直接開きます。",
+    "deepseekStep3": "下の YAML をファイルの末尾に追記し、既存の内容は残します。ファイルに [] しかない場合は、[] をこの YAML に置き換えます。",
+    "deepseekStep4": "保存して DeepSeek Harness を再起動し、新しいセッションで wiki 記事の一覧を頼みます。ツール名は mcp__wiki-agent__ で始まります。",
+    "deepseekPath": "設定ファイルのパス",
+    "deepseekFileHint": "この部分だけを追記し、既存の設定は上書きしないでください。Windows のパスは %USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml です。"
   }
 };

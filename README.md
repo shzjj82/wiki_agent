@@ -181,23 +181,38 @@ WorkBuddy 代码助手如果读的是 `~/.codebuddy/mcp.json`，同样合并这�
 
 #### DeepSeek
 
-DeepSeek Harness 桌面端可以接本地 MCP。网页版对话不启动本机进程。
+DeepSeek Harness 桌面端通过配置文件 `~/.dsh/profiles/desktop/cordis.patch.yml` 接入 MCP，Windows 上是 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`。**添加插件** 窗口只用来安装插件包，这里不需要填写。
 
-1. 打开 **插件**，在实验性插件里开启 **连接器**。
-2. 已安装侧栏会出现 **连接器** 分组。点分组标题旁的 **+**，再选 **添加 MCP 服务器**。本机选 **本地命令**，远程选 **URL**。
-3. 本地命令填 `mcp config` 的 `command`，参数每行一项；远程填 HTTP 地址，认证选 Bearer 令牌。保存本地命令时要确认它会以当前用户权限运行，再点测试连接。正常时应看到工具列表。
+1. 用本机 stdio 时，先运行 `wiki-agent login` 登录。
+2. 打开 DeepSeek Harness 的设置，点顶部的 **打开配置文件**，也可以直接打开上面的路径。
+3. 把下面的 YAML 追加到文件末尾，保留原有配置。如果文件里只有 `[]`，就用这段 YAML 替换 `[]`。
+4. 保存后重启 DeepSeek Harness，新开一个会话让它列出 wiki 文章。工具名会以 `mcp__wiki-agent__` 开头。
 
-也可以把服务器写进 `~/.dsh/profiles/desktop/cordis.patch.yml`，`command` 和 `args` 仍用 `mcp config` 的值：
+本机 stdio 的 `command` 和 `args` 用 `mcp config` 的值：
 
 ```yaml
 - insert:
-    - id: mcp-server-wiki-agent
-      name: '@deepseek-ai/dsh-mcp-manager/server'
+    - id: mcp-wiki-agent
+      name: '@deepseek-ai/dsh-mcp-client'
       config:
         serverName: wiki-agent
         transport: stdio
         command: /absolute/path/to/node
         args: ['/absolute/path/to/wiki-cli', 'mcp']
+```
+
+远程 HTTP 改用下面这段，和 stdio 二选一：
+
+```yaml
+- insert:
+    - id: mcp-wiki-agent
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: wiki-agent
+        transport: streamable-http
+        url: 'https://wiki.championsea.online/mcp'
+        headers:
+          Authorization: 'Bearer <访问令牌>'
 ```
 
 #### 连不上时

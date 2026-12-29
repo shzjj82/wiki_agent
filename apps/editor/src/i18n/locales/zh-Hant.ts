@@ -961,7 +961,6 @@ export const zhHant: Messages = {
     transport: "傳輸類型",
     command: "執行命令",
     args: "參數",
-    argsLines: "參數（每行一項）",
     url: "伺服器 URL",
     headerName: "Header 名稱",
     headerValue: "Header 值",
@@ -1002,12 +1001,12 @@ export const zhHant: Messages = {
     doubaoShotHttp: "新建自訂連接器，傳輸類型選 HTTP，填寫伺服器 URL 和自訂 Headers。",
     workbuddyShotEntry: "WorkBuddy 左側開啟專家·技能·連接器，頂部切到連接器，右上角是自訂連接器。",
     workbuddyShotManage: "MCP 服務管理視窗裡點設定 MCP，把 JSON 合併進去。",
-    deepseekSurface: "DeepSeek Harness 桌面端在外掛工作區的連接器分組裡用表單新增伺服器，也可以手寫 YAML。",
-    deepseekStep1: "開啟 DeepSeek Harness 桌面端的外掛，在實驗性外掛裡開啟連接器。",
-    deepseekStep2: "已安裝側欄會出現連接器分組。點分組標題旁的 +，再選新增 MCP 伺服器。",
-    deepseekStep3: "本機選本機命令，按行填命令和參數；遠端選 URL，認證選 Bearer 權杖。",
-    deepseekStep4: "儲存本機命令時確認它會以目前使用者權限執行，再點測試連線。網頁版對話請改用遠端 HTTP。",
-    deepseekLocal: "本機命令",
-    deepseekAuth: "認證"
+    deepseekSurface: "DeepSeek Harness 桌面端透過設定檔 cordis.patch.yml 接入 MCP。「添加插件」視窗只用來安裝外掛套件，這裡不用填。",
+    deepseekStep1: "先在終端機執行 wiki-agent login 登入，本機 stdio 會使用這份登入狀態。",
+    deepseekStep2: "開啟 DeepSeek Harness 的設定，點頂部的「打开配置文件」（Open configuration file），也可以直接開啟下面的設定檔路徑。",
+    deepseekStep3: "把下面的 YAML 追加到檔案末尾，保留原有內容。如果檔案裡只有 []，就用這段 YAML 取代 []。",
+    deepseekStep4: "儲存後重新啟動 DeepSeek Harness，開一個新對話讓它列出 wiki 文章。工具名稱會以 mcp__wiki-agent__ 開頭。",
+    deepseekPath: "設定檔路徑",
+    deepseekFileHint: "只追加這一段，不要覆蓋檔案裡已有的設定。Windows 上路徑是 %USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml。"
   },
 };
