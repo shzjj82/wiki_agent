@@ -10,13 +10,19 @@ afterEach(async () => {
   await closeDesktopServer();
 });
 
-function request(port: number, pathname: string, headers: Record<string, string> = {}): Promise<http.IncomingMessage & { body: string }> {
+function request(
+  port: number,
+  pathname: string,
+  headers: Record<string, string> = {},
+  init: { method?: string; body?: string } = {},
+): Promise<http.IncomingMessage & { body: string }> {
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
         host: "127.0.0.1",
         port,
         path: pathname,
+        method: init.method ?? "GET",
         headers,
       },
       (res) => {
@@ -28,7 +34,7 @@ function request(port: number, pathname: string, headers: Record<string, string>
       },
     );
     req.on("error", reject);
-    req.end();
+    req.end(init.body);
   });
 }
 
@@ -74,7 +80,7 @@ describe("desktop server startup helpers", () => {
     const port = await startDesktopServer(dist);
     const page = { accept: "text/html,application/xhtml+xml" };
 
-    for (const pathname of ["/app/team/t1", "/login", "/s/token", "/some-old-page"]) {
+    for (const pathname of ["/app/team/t1", "/app/mcp", "/login", "/s/token", "/some-old-page"]) {
       const res = await request(port, pathname, page);
       expect(res.statusCode, pathname).toBe(200);
       expect(res.body).toContain("app");
@@ -86,6 +92,48 @@ describe("desktop server startup helpers", () => {
     expect((await request(port, "/assets/gone.js", page)).statusCode).toBe(404);
     expect((await request(port, "/some-old-page", { accept: "application/json" })).statusCode).toBe(404);
     expect((await request(port, "/app/%E0%A4%A", page)).statusCode).toBe(400);
+  });
+
+  it("serves remote MCP over HTTP and rejects missing tokens", async () => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), "wiki-agent-dist-"));
+    fs.writeFileSync(path.join(dist, "index.html"), "<html>app</html>");
+    const port = await startDesktopServer(dist);
+
+    const denied = await request(port, "/mcp", { "content-type": "application/json" }, {
+      method: "POST",
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }),
+    });
+    expect(denied.statusCode).toBe(401);
+    expect(JSON.parse(denied.body).message).toContain("访问令牌");
+
+    const auth = { authorization: "Bearer test-token", "content-type": "application/json", accept: "application/json" };
+    const init = await request(port, "/mcp", auth, {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "1" } },
+      }),
+    });
+    expect(init.statusCode).toBe(200);
+    expect(JSON.parse(init.body).result.serverInfo.name).toBe("wiki-agent");
+
+    const listed = await request(port, "/mcp", auth, {
+      method: "POST",
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    });
+    expect(listed.statusCode).toBe(200);
+    expect(JSON.parse(listed.body).result.tools.map((item: { name: string }) => item.name)).toEqual(
+      expect.arrayContaining(["search_articles", "list_articles", "read_article"]),
+    );
+
+    const stdio = await request(port, "/mcp/stdio-config", { host: `127.0.0.1:${port}` });
+    expect(stdio.statusCode).toBe(200);
+    expect(JSON.parse(stdio.body).data.args.at(-1)).toBe("mcp");
+
+    const remoteStdio = await request(port, "/mcp/stdio-config", { host: "wiki.example" });
+    expect(remoteStdio.statusCode).toBe(404);
   });
 
   it("forwards websocket data in both directions", async () => {

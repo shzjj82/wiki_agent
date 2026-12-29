@@ -1,5 +1,6 @@
 import type { EditorJsBlock } from "@myblog/shared";
 import { normalizeCodeLanguage } from "@/lib/document/codeLint";
+import { normalizeWidths, parseWidthsComment, widthsComment } from "@/lib/document/tableWidths";
 
 export function escapeHtml(value: string): string {
   return value
@@ -63,7 +64,7 @@ export type Block =
   | { kind: "quote"; lines: string[] }
   | { kind: "ul"; items: ListNode[] }
   | { kind: "ol"; items: ListNode[] }
-  | { kind: "table"; headers: string[]; rows: string[][] }
+  | { kind: "table"; headers: string[]; rows: string[][]; widths?: number[] }
   | { kind: "p"; text: string }
   | { kind: "hr" }
   | { kind: "details"; summary: string; open: boolean; blocks: Block[] };
@@ -228,7 +229,11 @@ export function parseBlocks(source: string): Block[] {
         rows.push(cells.slice(0, headers.length));
         i += 1;
       }
-      blocks.push({ kind: "table", headers, rows });
+      const widths = parseWidthsComment(lines[i] ?? "");
+      if (widths) {
+        i += 1;
+      }
+      blocks.push({ kind: "table", headers, rows, widths: widths ?? undefined });
       continue;
     }
 
@@ -351,7 +356,8 @@ export function blocksToPreviewMarkdown(blocks: EditorJsBlock[]): string {
           const rows = [header, sep, ...content.slice(1)].map(
             (row) => `| ${row.map((cell) => stripHtml(String(cell ?? ""))).join(" | ")} |`,
           );
-          parts.push(rows.join("\n"));
+          const widths = normalizeWidths(data.widths, header.length);
+          parts.push(widths ? `${rows.join("\n")}\n${widthsComment(widths)}` : rows.join("\n"));
         }
         break;
       }
@@ -498,7 +504,7 @@ function parsedToEditorBlocks(parsed: Block[]): EditorJsBlock[] {
     if (block.kind === "table") {
       const content = [block.headers, ...block.rows].map((row) => row.map((cell) => cell.trim()));
       if (content.length) {
-        blocks.push({ type: "table", data: { withHeadings: true, content } });
+        blocks.push({ type: "table", data: { withHeadings: true, content, ...(block.widths ? { widths: block.widths } : {}) } });
       }
       continue;
     }

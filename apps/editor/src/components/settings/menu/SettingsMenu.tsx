@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, LogOut, RefreshCw, Settings } from "lucide-react";
+import { Lock, LogOut, Plug, RefreshCw, Settings } from "lucide-react";
 import { AppSettings } from "@/components/settings/app";
 import { CheckUpdateSlot } from "@/components/settings/update";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ type Props = {
   onChangePassword: () => void;
   onCreateTeam: () => void;
   onJoinTeam: () => void;
+  onOpenMcp: () => void;
 };
 
 /** 只在登录后出现：创建/加入团队、同步、改密码、退出 */
@@ -26,6 +27,7 @@ export function SettingsMenu({
   onChangePassword,
   onCreateTeam,
   onJoinTeam,
+  onOpenMcp,
 }: Props) {
   const { t } = useTranslation();
   const showUpdate = isDesktopApp();
@@ -67,6 +69,17 @@ export function SettingsMenu({
             {t("team.joinTeam")}
           </button>
           <PopoverSeparator />
+          <button
+            type="button"
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"
+            onClick={() => {
+              setOpen(false);
+              onOpenMcp();
+            }}
+          >
+            <Plug {...iconProps} size={14} />
+            {t("mcpGuide.open")}
+          </button>
           <button
             type="button"
             className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted"

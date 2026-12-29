@@ -83,7 +83,9 @@ wiki-agent logout                       # 退出
 
 ### MCP
 
-AI 客户端可以通过 MCP 直接读写文章。服务走 stdio，由客户端拉起本机进程，登录态继续用 `wiki-agent login` 写下的会话。先登录，再生成配置：
+AI 客户端可以通过 MCP 直接读写文章。桌面端优先用 stdio，由客户端拉起本机进程，登录态继续用 `wiki-agent login` 写下的会话。网页或只接受 URL 的客户端改用远程 HTTP：`https://wiki.championsea.online/mcp`，请求头带 `Authorization: Bearer <访问令牌>`。点账号菜单里的 MCP，会弹出配置引导。打开 `/app/mcp` 也会弹出同一份引导。手机上暂不支持配置。
+
+stdio 先登录，再生成配置：
 
 ```bash
 wiki-agent login
@@ -116,9 +118,9 @@ node apps/editor/scripts/wiki.mjs mcp config
 | 工具 | 作用 |
 |------|------|
 | `search_articles` | 按标题和正文检索已有文章，返回命中片段 |
-| `list_articles` | 列出文章，可按标题筛选 |
-| `read_article` | 按 Markdown 读取一篇文章 |
-| `create_article` | 用 Markdown 新建文章 |
+| `list_articles` | 列出文章，可按标题筛选，也可只列某一页的直接子页面 |
+| `read_article` | 按 Markdown 读取一篇文章，并返回父页面和子页面 |
+| `create_article` | 用 Markdown 新建文章。传入 `parent_id` 时会挂到该页下面，并在父页加上子页面链接 |
 | `append_article` | 把 Markdown 追加到已有文章末尾 |
 | `update_article` | 用 Markdown 替换整篇内容。原文含附件、待办等无法用 Markdown 保留的块时，需要 `force` |
 
@@ -128,6 +130,7 @@ Markdown 支持标题、列表、表格、引用、代码块、图片和 `<detai
 - 列出我的 wiki 文章
 - 读取「发布步骤」并总结
 - 用下面的 Markdown 新建一篇文章
+- 在「发布步骤」下面新建一篇子页面
 - 把这段补充追加到某篇文章
 
 #### Cursor
@@ -139,7 +142,7 @@ Markdown 支持标题、列表、表格、引用、代码块、图片和 `<detai
 | 所有项目 | `~/.cursor/mcp.json` |
 | 当前项目 | `.cursor/mcp.json` |
 
-保存后在 Customize 的 MCP 列表里确认 `wiki-agent` 已连接。项目级配置首次加载需要批准。之后直接在对话里让它列文章、读文章或保存 Markdown。
+保存后在 Customize 的 MCPs 里确认 `wiki-agent` 已连接。项目级配置首次加载需要批准。之后直接在对话里让它列文章、读文章或保存 Markdown。
 
 #### Codex
 
@@ -157,11 +160,11 @@ command = "/absolute/path/to/node"
 args = ["/absolute/path/to/wiki-cli", "mcp"]
 ```
 
-Windows 路径在 TOML 里写成 `C:\\Users\\...`。加好后运行 `codex mcp list`，或在会话里输入 `/mcp`。ChatGPT 网页版不读这份本地配置。
+Windows 路径在 TOML 里写成 `C:\\Users\\...`。ChatGPT 桌面端也可以打开 Settings → MCP servers → Add server，类型选 STDIO 或 Streamable HTTP。加好后运行 `codex mcp list`，或在会话里输入 `/mcp`。ChatGPT 网页版不读这份本地配置。
 
 #### WorkBuddy
 
-桌面端用户级配置在 `~/.workbuddy/mcp.json`，Windows 在 `%USERPROFILE%\.workbuddy\mcp.json`。也可以打开连接器，进入自定义连接器后编辑 MCP 配置。把 `mcp config` 的 JSON 合并进去并保存，然后对该服务器点信任。新开一个会话，让它列出 wiki-agent 的工具。
+桌面端用户级配置在 `~/.workbuddy/mcp.json`，Windows 在 `%USERPROFILE%\.workbuddy\mcp.json`。也可以打开左侧的专家·技能·连接器，进入连接器，点右上角自定义连接器，再点配置 MCP。把 `mcp config` 的 JSON 合并进去并保存，然后对该服务器点信任。新开一个会话，让它列出 wiki-agent 的工具。
 
 WorkBuddy 代码助手如果读的是 `~/.codebuddy/mcp.json`，同样合并这份 JSON。
 
@@ -181,8 +184,8 @@ WorkBuddy 代码助手如果读的是 `~/.codebuddy/mcp.json`，同样合并这�
 DeepSeek Harness 桌面端可以接本地 MCP。网页版对话不启动本机进程。
 
 1. 打开 **插件**，在实验性插件里开启 **连接器**。
-2. 在连接器分组点 **+**，添加 MCP 服务器，传输选本地命令 / stdio。
-3. 命令和参数填 `mcp config` 的 `command`、`args`，确认后保存，再点测试连接。正常时应看到 5 个工具。
+2. 已安装侧栏会出现 **连接器** 分组。点分组标题旁的 **+**，再选 **添加 MCP 服务器**。本机选 **本地命令**，远程选 **URL**。
+3. 本地命令填 `mcp config` 的 `command`，参数每行一项；远程填 HTTP 地址，认证选 Bearer 令牌。保存本地命令时要确认它会以当前用户权限运行，再点测试连接。正常时应看到工具列表。
 
 也可以把服务器写进 `~/.dsh/profiles/desktop/cordis.patch.yml`，`command` 和 `args` 仍用 `mcp config` 的值：
 

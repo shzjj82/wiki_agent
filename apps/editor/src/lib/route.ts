@@ -29,8 +29,8 @@ function appSegments(pathname: string): string[] {
   return path.startsWith("/app/") ? path.slice("/app/".length).split("/") : [];
 }
 
-/** `join`、`team` 是固定前缀，不会是文档 id。 */
-const RESERVED = new Set(["join", "team"]);
+/** `join`、`team`、`mcp` 是固定前缀，不会是文档 id。 */
+const RESERVED = new Set(["join", "team", "mcp"]);
 
 /** 当前文档在地址里：`/app/:pageId`，只认第一段。刷新后按这个地址打开对应页面。 */
 export function readAppLocation(href = typeof window === "undefined" ? "http://localhost/app" : window.location.href): {
@@ -48,6 +48,16 @@ export function teamIdFromPath(pathname = window.location.pathname): string | nu
 
 export function appTeamPath(teamId: string): string {
   return `/app/team/${encodeURIComponent(teamId)}`;
+}
+
+/** `/app/mcp`：打开 MCP 引导弹窗。单独占一个地址，不跟文档 id 抢。 */
+export function appMcpPath(): string {
+  return "/app/mcp";
+}
+
+export function isMcpPath(pathname = window.location.pathname): boolean {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return path === "/app/mcp";
 }
 
 /** `/app/join/:code`：邀请链接。打开后用团队码加入，不另签凭证。 */

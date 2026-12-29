@@ -1,5 +1,6 @@
 import type { EditorJsBlock } from "@myblog/shared";
 import { cssColor, FAKE_HIGHLIGHT } from "./inline";
+import { normalizeWidths } from "./tableWidths";
 import type { DiffPart } from "./textDiff";
 
 const INLINE = new Set(["b", "strong", "i", "em", "u", "s", "code", "br", "a", "mark", "span"]);
@@ -88,10 +89,13 @@ export function blockHtml(block: EditorJsBlock | undefined): string {
       return `<pre class="overflow-auto rounded bg-muted px-2 py-1 text-xs">${escapeText(String(data.code ?? ""))}</pre>`;
     case "table": {
       const rows = Array.isArray(data.content) ? (data.content as unknown[][]) : [];
+      const columns = Math.max(0, ...rows.map((row) => row.length));
+      const widths = normalizeWidths(data.widths, columns);
+      const cols = widths ? `<colgroup>${widths.map((width) => `<col style="width:${width}%">`).join("")}</colgroup>` : "";
       const body = rows
         .map((row) => `<tr>${row.map((cell) => `<td class="border border-border px-1.5 py-0.5">${renderInline(String(cell ?? ""))}</td>`).join("")}</tr>`)
         .join("");
-      return `<table class="border-collapse text-xs">${body}</table>`;
+      return `<table class="border-collapse text-xs">${cols}${body}</table>`;
     }
     case "image": {
       const file = data.file as { url?: string } | undefined;

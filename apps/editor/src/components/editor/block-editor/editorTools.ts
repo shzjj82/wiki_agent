@@ -3,7 +3,7 @@ import Delimiter from "@editorjs/delimiter";
 import Header from "@editorjs/header";
 import List from "@editorjs/list";
 import Quote from "@editorjs/quote";
-import Table from "@editorjs/table";
+import { TableBlockTool } from "./tools/TableBlockTool";
 import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { ColorBackgroundSlashTool, ColorTextSlashTool } from "./tools/ColorSlashTool";
 import { AskAiInlineTool } from "./tools/AskAiInlineTool";
@@ -118,7 +118,7 @@ export function createEditorTools(host: EditorToolHost) {
       class: CodeBlockTool as unknown as typeof Header,
     },
     table: {
-      class: Table as unknown as typeof Header,
+      class: TableBlockTool as unknown as typeof Header,
       inlineToolbar,
       toolbox: { icon: menuIcons.table },
     },

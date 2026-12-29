@@ -42,7 +42,7 @@ function importKind(file: File | undefined): "word" | "excel" | "video" {
   return kind === "excel" || kind === "video" ? kind : "word";
 }
 
-/** `/app`、`/app/:pageId`、`/app/join/:code` 共用这一个视图，地址只决定打开哪篇文档。侧栏和团队弹窗在 WorkspaceLayout 里。 */
+/** `/app`、`/app/:pageId`、`/app/join/:code`、`/app/mcp` 共用这一个视图，地址只决定打开哪篇文档。侧栏、团队弹窗和 MCP 引导在 WorkspaceLayout 里。 */
 export function EditorView() {
   const { t, i18n } = useTranslation();
   const {

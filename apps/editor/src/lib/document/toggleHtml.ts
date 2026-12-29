@@ -1,4 +1,5 @@
 import type { EditorJsBlock } from "@myblog/shared";
+import { normalizeWidths } from "./tableWidths";
 
 function escapeText(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -50,7 +51,10 @@ function blockToToggleHtml(block: EditorJsBlock): string {
         return "";
       }
       const head = Boolean(data.withHeadings);
-      return `<table>${rows
+      const columns = Math.max(0, ...rows.map((row) => row.length));
+      const widths = normalizeWidths(data.widths, columns);
+      const cols = widths ? `<colgroup>${widths.map((width) => `<col style="width:${width}%">`).join("")}</colgroup>` : "";
+      return `<table>${cols}${rows
         .map((row, index) => {
           const cell = head && index === 0 ? "th" : "td";
           return `<tr>${row.map((value) => `<${cell}>${value ?? ""}</${cell}>`).join("")}</tr>`;

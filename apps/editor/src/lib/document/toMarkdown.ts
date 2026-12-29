@@ -1,6 +1,7 @@
 import type { EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
+import { normalizeWidths, widthsComment } from "./tableWidths";
 
 /** 纯文本里可能被当成 Markdown 语法的字符，按需转义 */
 function escapeMd(text: string): string {
@@ -93,6 +94,10 @@ function tableMarkdown(data: Record<string, unknown>): string[] {
     for (const row of rows.slice(1)) {
       lines.push(`| ${cells(row).join(" | ")} |`);
     }
+  }
+  const widths = normalizeWidths(data.widths, width);
+  if (widths) {
+    lines.push(widthsComment(widths));
   }
   return lines;
 }

@@ -66,6 +66,7 @@ export function searchArticles(docs, query, limit = 8) {
       id: doc.id,
       title,
       snippet: at >= 0 ? snippetAt(markdown, at, length) : title,
+      parentId: doc.parentId ?? null,
       score,
       matched,
       updatedAt: String(doc.updatedAt ?? ""),

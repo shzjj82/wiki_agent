@@ -43,6 +43,7 @@ export type WorkspaceContextValue = {
   /** 侧栏高亮哪一页，由子页面告诉外壳。 */
   setSelectedPageId: (id: string | null) => void;
   openLogin: (replace?: boolean) => void;
+  openMcp: () => void;
   sync: {
     /** 正在询问要不要同步，别的面板先不要盖上来 */
     asking: boolean;

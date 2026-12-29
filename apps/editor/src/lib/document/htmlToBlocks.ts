@@ -1,6 +1,7 @@
 import type { OutputBlockData } from "@editorjs/editorjs";
 import { normalizeCodeLanguage } from "./codeLint";
 import { cssColor, FAKE_HIGHLIGHT } from "./inline";
+import { normalizeWidths } from "./tableWidths";
 
 type ListItem = { content: string; meta: { checked?: boolean }; items: ListItem[] };
 
@@ -181,7 +182,7 @@ function listItems(list: Element): { items: ListItem[]; checklist: boolean } {
   return { items, checklist };
 }
 
-function tableRows(table: Element): { rows: string[][]; withHeadings: boolean } {
+function tableRows(table: Element): { rows: string[][]; withHeadings: boolean; widths: number[] | null } {
   const rows: string[][] = [];
   let withHeadings = false;
   table.querySelectorAll("tr").forEach((tr, index) => {
@@ -195,7 +196,17 @@ function tableRows(table: Element): { rows: string[][]; withHeadings: boolean } 
     rows.push(cells.map((cell) => tidy(inlineHtml(cell))));
   });
   const width = Math.max(0, ...rows.map((row) => row.length));
-  return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill("")]), withHeadings };
+  const cols = [...table.querySelectorAll(":scope > colgroup > col")];
+  const raw = cols.map((col) => {
+    const value = col.getAttribute("width") || (col instanceof HTMLElement ? col.style.width : "");
+    const match = /^([\d.]+)%$/.exec(value.trim());
+    return match ? Number(match[1]) : NaN;
+  });
+  return {
+    rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill("")]),
+    withHeadings,
+    widths: normalizeWidths(raw, width),
+  };
 }
 
 /** 可编辑区里的 pre 可能被浏览器塞进 br / div，按行还原成纯文本 */
@@ -302,9 +313,9 @@ function walk(container: Node, blocks: OutputBlockData[], keepCode = false): voi
       return;
     }
     if (tag === "TABLE") {
-      const { rows, withHeadings } = tableRows(child);
+      const { rows, withHeadings, widths } = tableRows(child);
       if (rows.length > 0) {
-        blocks.push({ type: "table", data: { withHeadings, content: rows } });
+        blocks.push({ type: "table", data: { withHeadings, content: rows, ...(widths ? { widths } : {}) } });
       }
       return;
     }

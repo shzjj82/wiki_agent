@@ -16,7 +16,8 @@ import { useTeamJoin } from "@/hooks/useTeamJoin";
 import { pageTitle } from "@/i18n";
 import type { ExportFormat } from "@/lib/document/export";
 import { showBootSplash } from "@/lib/bootSplash";
-import { appPagePath, loginPath, teamIdFromPath } from "@/lib/route";
+import { appPagePath, isMcpPath, loginPath, teamIdFromPath } from "@/lib/route";
+import { McpGuideDialog } from "@/views/mcp";
 import { readRecentPageIds } from "@/store/recentPages";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useRevealCaret, useVisualViewport } from "@/hooks/useKeyboardInset";
@@ -125,8 +126,23 @@ function WorkspaceShell() {
   const [sharePageId, setSharePageId] = useState<string | null>(null);
   const [shareEpoch, setShareEpoch] = useState(0);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(() => isMcpPath(pathname));
 
   const openLogin = useCallback((replace = false) => navigate(loginPath(), { replace }), [navigate]);
+  const openMcp = useCallback(() => setMcpOpen(true), []);
+  const onMcpOpenChange = useCallback(
+    (open: boolean) => {
+      setMcpOpen(open);
+      if (!open && isMcpPath(pathname)) {
+        navigate(appPagePath(selectedRef.current), { replace: true });
+      }
+    },
+    [navigate, pathname],
+  );
+
+  useEffect(() => {
+    if (isMcpPath(pathname)) setMcpOpen(true);
+  }, [pathname]);
   /** 只取侧栏的页面树。编辑器页会连同当前文档一起加载，用不到这里 */
   const loadNodes = useCallback(async (current: RemoteSession | null) => {
     if (!current) {
@@ -186,7 +202,14 @@ function WorkspaceShell() {
   useEffect(() => {
     if (commandsRef.current) return;
     setNodes([]);
-    void loadNodes(session).catch(() => undefined);
+    setPagesReady(false);
+    void loadNodes(session)
+      .then(() => {
+        if (!commandsRef.current) setPagesReady(true);
+      })
+      .catch(() => {
+        if (!commandsRef.current) setPagesReady(true);
+      });
   }, [session, loadNodes]);
 
   const sync = useLocalSync({ session, setHint, reloadPages });
@@ -291,10 +314,11 @@ function WorkspaceShell() {
       setSidebarOpen,
       setSelectedPageId,
       openLogin,
+      openMcp,
       sync: { asking: syncAsking, pending: syncPending, open: openSync },
       commandsRef,
     }),
-    [isMobile, session, nodes, pagesReady, teams, teamsReady, teamsFailed, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, syncPending, syncAsking, openSync],
+    [isMobile, session, nodes, pagesReady, teams, teamsReady, teamsFailed, activeTeamId, sidebarOpen, setSelectedPageId, openLogin, openMcp, syncPending, syncAsking, openSync],
   );
   const status = useMemo(() => ({ hint, error }), [hint, error]);
 
@@ -383,6 +407,7 @@ function WorkspaceShell() {
                   setTeamPanel("join");
                   setTeamOpen(true);
                 }}
+                onOpenMcp={openMcp}
               />
             ) : null
           }
@@ -475,6 +500,7 @@ function WorkspaceShell() {
         />
         <SyncSummaryDialog {...sync.summaryProps} />
         <SyncChecklistDialog {...sync.checklistProps} />
+        <McpGuideDialog open={mcpOpen} onOpenChange={onMcpOpenChange} />
       </div>
       </WorkspaceStatusContext.Provider>
     </WorkspaceContext.Provider>

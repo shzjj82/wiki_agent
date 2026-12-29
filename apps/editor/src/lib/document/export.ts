@@ -22,6 +22,7 @@ import {
 import type { EditorJsDocument } from "@myblog/shared";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
+import { equalWidths, normalizeWidths } from "./tableWidths";
 import { renderPdf } from "./pdf";
 import { documentToMarkdown } from "./toMarkdown";
 
@@ -156,6 +157,7 @@ function tableFromBlock(data: Record<string, unknown>): Table | null {
   }
   const head = Boolean(data.withHeadings);
   const width = Math.max(...rows.map((row) => row.length), 1);
+  const shares = normalizeWidths(data.widths, width) ?? equalWidths(width);
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: { ...cellBorders, insideHorizontal: HAIRLINE, insideVertical: HAIRLINE },
@@ -169,7 +171,7 @@ function tableFromBlock(data: Record<string, unknown>): Table | null {
             shading: isHead ? { type: ShadingType.CLEAR, fill: WASH } : undefined,
             margins: { top: 60, bottom: 60, left: 100, right: 100 },
             verticalAlign: VerticalAlignTable.CENTER,
-            width: { size: Math.floor(100 / width), type: WidthType.PERCENTAGE },
+            width: { size: Math.round((shares[col] ?? 100 / width) * 100) / 100, type: WidthType.PERCENTAGE },
             children: [
               new Paragraph({
                 spacing: { before: 20, after: 20, line: 360, lineRule: LineRuleType.AUTO },

@@ -1,5 +1,5 @@
 /**
- * wiki-agent 的 MCP 服务（stdio）。AI 客户端把 Markdown 传进来，直接存成文章。
+ * wiki-agent 的 MCP 服务。stdio 和 HTTP 共用同一套工具，AI 客户端用 Markdown 读写文章。
  */
 
 import readline from "node:readline";
@@ -31,7 +31,7 @@ const TOOLS = [
       properties: {
         markdown: MARKDOWN,
         title: text("文章标题。不填时使用 Markdown 里的第一个标题"),
-        parent_id: text("放到这篇文章下面，作为子页面"),
+        parent_id: text("放到这篇文章下面，作为子页面。新建后会在父页正文加上子页面链接"),
       },
       required: ["markdown"],
     },
@@ -57,7 +57,7 @@ const TOOLS = [
   },
   {
     name: "read_article",
-    description: "以 Markdown 读取一篇文章。",
+    description: "以 Markdown 读取一篇文章，并返回父页面和直接子页面。",
     inputSchema: { type: "object", properties: { id: ID }, required: ["id"] },
     annotations: { readOnlyHint: true },
   },
@@ -76,11 +76,12 @@ const TOOLS = [
   },
   {
     name: "list_articles",
-    description: "列出当前账号的文章，可按标题筛选。按正文查找请用 search_articles。",
+    description: "列出当前账号的文章，可按标题筛选，也可只列某一页的直接子页面。按正文查找请用 search_articles。",
     inputSchema: {
       type: "object",
       properties: {
         query: text("标题关键词"),
+        parent_id: text("只列出这篇文章下面的直接子页面"),
         limit: { type: "integer", minimum: 1, maximum: 500, description: "最多返回多少篇，默认 100" },
       },
     },
@@ -98,9 +99,10 @@ function arg(args, key, required = true) {
   return value;
 }
 
-export function createMcpHandler({ gateway = "", env = process.env, version = "1.0.0" } = {}) {
+export function createMcpHandler({ gateway = "", env = process.env, version = "1.0.0", session: injected = null } = {}) {
   let pending = null;
   const bodies = new Map();
+  const noPersist = () => {};
 
   async function loadSearchDocs(session) {
     const rows = await listDocuments(session);
@@ -114,11 +116,12 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
           bodies.set(row.id, {
             id: page.id,
             title: page.title,
+            parentId: page.parentId,
             markdown: documentToMarkdown(page.body),
             updatedAt: page.updatedAt || row.updatedAt,
           });
         } catch {
-          bodies.set(row.id, { id: row.id, title: row.title, markdown: "", updatedAt: row.updatedAt });
+          bodies.set(row.id, { id: row.id, title: row.title, parentId: row.parentId, markdown: "", updatedAt: row.updatedAt });
         }
       }
     };
@@ -136,6 +139,7 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
       bodies.set(page.id, {
         id: page.id,
         title: page.title,
+        parentId: page.parentId,
         markdown: documentToMarkdown(page.body),
         updatedAt: page.updatedAt,
       });
@@ -145,6 +149,13 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
   }
 
   async function loadReady() {
+    if (injected?.token) {
+      return {
+        ...injected,
+        persist: noPersist,
+        baseUrl: resolveGateway({ flag: gateway, sessionBase: injected.baseUrl, env }),
+      };
+    }
     let session = loadSession();
     if (session) {
       session.baseUrl = resolveGateway({ flag: gateway, sessionBase: session.baseUrl, env });
@@ -202,7 +213,10 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
     }
     if (name === "read_article") {
       const page = await loadDocument(ready, arg(args, "id").trim());
-      return { id: page.id, title: page.title, markdown: documentToMarkdown(page.body) };
+      const children = (await listDocuments(ready))
+        .filter((row) => row.parentId === page.id)
+        .map((row) => ({ id: row.id, title: row.title }));
+      return { id: page.id, title: page.title, parentId: page.parentId, children, markdown: documentToMarkdown(page.body) };
     }
     if (name === "search_articles") {
       const query = arg(args, "query").trim();
@@ -212,8 +226,12 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
       return { query, total: hits.length, articles: hits };
     }
     const query = arg(args, "query", false).trim().toLowerCase();
+    const parentId = arg(args, "parent_id", false).trim();
     const limit = Math.min(500, Math.max(1, Number(args?.limit) || 100));
-    const rows = (await listDocuments(ready)).filter((row) => !query || row.title.toLowerCase().includes(query));
+    const rows = (await listDocuments(ready)).filter((row) => {
+      if (parentId && row.parentId !== parentId) return false;
+      return !query || row.title.toLowerCase().includes(query);
+    });
     return { total: rows.length, articles: rows.slice(0, limit) };
   }
 
@@ -224,7 +242,7 @@ export function createMcpHandler({ gateway = "", env = process.env, version = "1
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "wiki-agent", version },
-        instructions: "用 Markdown 读写 wiki-agent 文章。查找已有内容用 search_articles，再按需 read_article。新建用 create_article，补充内容用 append_article。",
+        instructions: "用 Markdown 读写 wiki-agent 文章。查找已有内容用 search_articles，再按需 read_article。列出子页面用 list_articles 并传 parent_id。新建子页面时给 create_article 传 parent_id。补充内容用 append_article。",
       };
     }
     if (method === "ping") return {};

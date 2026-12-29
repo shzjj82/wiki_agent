@@ -13,6 +13,14 @@ const ALIASES = {
   cs: "csharp", "c++": "cpp", cc: "cpp", kt: "kotlin", kts: "kotlin", rs: "rust", rb: "ruby",
 };
 
+function parseWidthsComment(line) {
+  const match = /^<!--\s*table-widths:\s*([\d.\s]+)\s*-->$/.exec(String(line || "").trim());
+  if (!match) return null;
+  const widths = match[1].trim().split(/\s+/).map(Number);
+  if (!widths.length || widths.some((item) => !Number.isFinite(item) || item <= 0)) return null;
+  return widths;
+}
+
 function codeLanguage(raw) {
   const name = String(raw || "").trim().split(/\s+/)[0].toLowerCase();
   const mapped = ALIASES[name] ?? name;
@@ -222,9 +230,15 @@ export function parseMarkdown(source) {
         const cells = tableCells(lines[i++]);
         rows.push(head.map((_cell, index) => cells[index] ?? ""));
       }
+      const widths = parseWidthsComment(lines[i] ?? "");
+      if (widths) i += 1;
       blocks.push({
         type: "table",
-        data: { withHeadings: true, content: rows.map((row) => row.map((cell) => renderInline(cell))) },
+        data: {
+          withHeadings: true,
+          content: rows.map((row) => row.map((cell) => renderInline(cell))),
+          ...(widths ? { widths } : {}),
+        },
       });
       continue;
     }
@@ -359,7 +373,9 @@ function blocksToMarkdown(blocks) {
         const cells = (row) =>
           Array.from({ length: width }, (_, index) => inlineToMarkdown(row[index] ?? "").replace(/\n/g, " ").replace(/\|/g, "\\|"));
         const line = (values) => `| ${values.join(" | ")} |`;
-        parts.push([line(cells(rows[0])), line(Array(width).fill("---")), ...rows.slice(1).map((row) => line(cells(row)))].join("\n"));
+        const table = [line(cells(rows[0])), line(Array(width).fill("---")), ...rows.slice(1).map((row) => line(cells(row)))].join("\n");
+        const widths = Array.isArray(data.widths) ? data.widths.map(Number).filter((item) => Number.isFinite(item) && item > 0) : [];
+        parts.push(widths.length === width ? `${table}\n<!-- table-widths: ${widths.map((item) => Math.round(item * 100) / 100).join(" ")} -->` : table);
         break;
       }
       case "toggle": {
@@ -388,6 +404,12 @@ function blocksToMarkdown(blocks) {
       case "delimiter":
         parts.push("---");
         break;
+      case "pageLink": {
+        const title = stripHtml(data.title) || "子页面";
+        const id = String(data.pageId || data.slug || "").trim();
+        parts.push(id ? `[${title}](wiki:${id})` : title);
+        break;
+      }
       default: {
         const text = stripHtml(data.text ?? data.title ?? data.name ?? "");
         if (text) parts.push(text);

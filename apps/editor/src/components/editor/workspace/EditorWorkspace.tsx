@@ -1,7 +1,7 @@
 import type { MutableRefObject, ReactNode } from "react";
 import { useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Cloud, Download, Ellipsis, FileOutput, HardDrive, List, Menu, Redo2, RefreshCw, Settings, Trash2, Undo2 } from "lucide-react";
+import { Cloud, Download, Ellipsis, FileOutput, HardDrive, List, Menu, Plug, Redo2, RefreshCw, Settings, Trash2, Undo2 } from "lucide-react";
 import type { EditorJsDocument } from "@myblog/shared";
 import type EditorJS from "@editorjs/editorjs";
 import { BlockEditor, type EditorHistoryApi } from "@/components/editor/block-editor";
@@ -19,7 +19,7 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { isDesktopShell } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { useWorkspaceStatus } from "@/layouts/workspace/context";
+import { useWorkspace, useWorkspaceStatus } from "@/layouts/workspace/context";
 import { isImportImage, partitionImportFiles } from "@/lib/document/fileKinds";
 import { IMPORT_ACCEPT, IMPORT_WORD_OR_IMAGE_ACCEPT } from "@/lib/document/import";
 import type { ExportFormat } from "@/lib/document/export";
@@ -159,6 +159,7 @@ type Props = {
 /** 顶栏和正文区。侧栏、登录和各种弹窗留在外壳里。 */
 export function EditorWorkspace(props: Props) {
   const { t } = useTranslation();
+  const { openMcp } = useWorkspace();
   const { hint, error } = useWorkspaceStatus();
   const {
     isMobile,
@@ -432,6 +433,15 @@ export function EditorWorkspace(props: Props) {
                       {t("common.delete")}
                     </MenuRow>
                     <div className="mx-3 my-1 h-px bg-border" />
+                    <MenuRow
+                      icon={<Plug {...iconProps} />}
+                      onClick={() => {
+                        onMobileMenu(false);
+                        openMcp();
+                      }}
+                    >
+                      {t("mcpGuide.open")}
+                    </MenuRow>
                     <MenuRow
                       icon={<Settings {...iconProps} />}
                       onClick={() => {

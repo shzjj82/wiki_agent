@@ -6,6 +6,7 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 import { spellDictPlugin } from "./spell-dict-plugin";
 import { handleMergeConflict } from "./server/mergeConflict.ts";
+import { handleMcpHttp } from "./server/mcpHttp.ts";
 import { handleWorkBridge } from "./server/workBridge.ts";
 
 const editorRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -44,7 +45,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     clearScreen: false,
-    plugins: [react(), tailwindcss(), bootSplashPlugin(), mergePlugin(gatewayBase), workBridgePlugin(), spellDictPlugin()],
+    plugins: [react(), tailwindcss(), bootSplashPlugin(), mergePlugin(gatewayBase), workBridgePlugin(), mcpPlugin(gatewayBase), spellDictPlugin()],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -150,6 +151,26 @@ function mergePlugin(gatewayBase: string): Plugin {
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
         void handleMergeConflict(req, res, gatewayBase).then((hit) => {
+          if (!hit) next();
+        });
+      });
+    },
+  };
+}
+
+function mcpPlugin(gatewayBase: string): Plugin {
+  return {
+    name: "wiki-mcp-http",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void handleMcpHttp(req, res, gatewayBase).then((hit) => {
+          if (!hit) next();
+        });
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void handleMcpHttp(req, res, gatewayBase).then((hit) => {
           if (!hit) next();
         });
       });

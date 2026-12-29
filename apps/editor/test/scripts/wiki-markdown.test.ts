@@ -41,11 +41,19 @@ describe("wiki cli markdown", () => {
     expect(doc.blocks[2].data.items[0].items[0].content).toBe("备份");
     expect(doc.blocks[4].data.blocks[0]).toEqual({ type: "code", data: { code: "SELECT 1;\nSET @n=<数量>;", language: "sql" } });
     expect(documentToMarkdown(doc)).toBe(SOURCE);
+    expect(documentToMarkdown({ blocks: [{ type: "pageLink", data: { pageId: "p2", title: "附录" } }] })).toBe("[附录](wiki:p2)");
   });
 
   it("keeps a trailing hash in headings and reports lossy blocks", () => {
     expect(markdownToDocument("# C#").blocks[0].data.text).toBe("C#");
     expect(lossyBlocks({ blocks: [{ type: "attachment", data: {} }] })).toEqual(["attachment"]);
+  });
+
+  it("keeps table column widths", () => {
+    const source = ["| 篇 | 主题 |", "| --- | --- |", "| 01 | Fiber |", "<!-- table-widths: 30 70 -->"].join("\n");
+    const doc = markdownToDocument(source);
+    expect(doc.blocks[0].data.widths).toEqual([30, 70]);
+    expect(documentToMarkdown(doc)).toBe(source);
   });
 
   it("accepts markdown that starts with a dash", () => {
@@ -184,12 +192,22 @@ describe("wiki cli markdown commands", () => {
       const hits = (await tool("search_articles", { query: "追加内容" })).structuredContent;
       expect(hits.articles.map((item: { id: string }) => item.id)).toEqual([created.id]);
       expect(hits.articles[0].snippet).toContain("追加内容");
+      expect(hits.articles[0]).toHaveProperty("parentId");
       expect((await tool("search_articles", { query: "备份参数怎么写" })).structuredContent.articles[0].id).toBe(created.id);
       await tool("update_article", { id: created.id, markdown: "替换后" });
       expect((await tool("read_article", { id: created.id })).structuredContent.markdown).toBe("# MCP 文章\n\n替换后");
       expect((await tool("search_articles", { query: "追加内容" })).structuredContent.articles).toEqual([]);
       expect((await tool("search_articles", { query: "替换后" })).structuredContent.articles[0].id).toBe(created.id);
       expect((await tool("search_articles", {})).isError).toBe(true);
+      const subpage = (await tool("create_article", { markdown: "子页正文", title: "附录", parent_id: created.id })).structuredContent;
+      const parent = (await tool("read_article", { id: created.id })).structuredContent;
+      expect(parent.children.map((item: { id: string }) => item.id)).toEqual([subpage.id]);
+      expect(parent.markdown).toContain(`[附录](wiki:${subpage.id})`);
+      const nested = (await tool("read_article", { id: subpage.id })).structuredContent;
+      expect(nested.parentId).toBe(created.id);
+      expect((await tool("list_articles", { parent_id: created.id })).structuredContent.articles.map((item: { id: string }) => item.id)).toEqual([
+        subpage.id,
+      ]);
       expect((await tool("create_article", {})).isError).toBe(true);
       expect((await rpc("unknown")).error.code).toBe(-32601);
     } finally {

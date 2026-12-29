@@ -23,13 +23,57 @@
   overscroll-behavior-x: contain;
 }
 
-/* 每一行都拉成表格的同一宽度，列才能上下对齐。按内容收缩会让每行各算各的列宽。 */
+/* 每一行都拉成表格的同一宽度，列才能上下对齐。按内容收缩会让每行各算各的列宽。
+   拖过列宽后，行上的 --tc-cols 记下各列比例；没拖过仍按均分。 */
 .notion-editor .tc-row {
-  grid-template-columns: none;
+  position: relative;
+  grid-template-columns: var(--tc-cols, none);
   grid-auto-flow: column;
   grid-auto-columns: minmax(140px, 1fr);
   width: 100%;
   min-width: 0;
+}
+
+.notion-editor .tc-row[style*="--tc-cols"] {
+  grid-auto-flow: unset;
+  grid-auto-columns: unset;
+}
+
+.notion-editor .tc-col-resize {
+  position: absolute;
+  top: 0;
+  z-index: 4;
+  width: 10px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.notion-editor .tc-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+}
+
+.notion-editor .tc-col-resize:hover::after,
+.notion-editor .tc-col-resize:focus-visible::after,
+html.is-table-col-resizing .notion-editor .tc-col-resize:active::after {
+  background: var(--color-foreground);
+}
+
+html.is-table-col-resizing,
+html.is-table-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 /* 伸出行外 34px 的悬停底色，放进滚动容器会让小表格也出现横向滚动 */

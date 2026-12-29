@@ -391,7 +391,7 @@ export async function prepareSession(session, persist = saveSession) {
   return next;
 }
 
-export async function wikiRequest(session, method, pathname, body, { retried = false, persist = saveSession } = {}) {
+export async function wikiRequest(session, method, pathname, body, { retried = false, persist = session?.persist ?? saveSession } = {}) {
   const ready = await prepareSession(session, persist);
   if (!ready?.token) throw new Error("请先登录");
   const response = await wikiFetch(ready.baseUrl, pathname, {

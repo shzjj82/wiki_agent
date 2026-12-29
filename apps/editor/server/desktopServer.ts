@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { handleMergeConflict } from "./mergeConflict.ts";
+import { handleMcpHttp } from "./mcpHttp.ts";
 import { handleWorkBridge } from "./workBridge.ts";
 
 const MIME: Record<string, string> = {
@@ -657,6 +658,9 @@ async function handleRequest(
     return;
   }
   if (await handleWorkBridge(req, res)) {
+    return;
+  }
+  if (await handleMcpHttp(req, res, gatewayBase)) {
     return;
   }
   const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;

@@ -3,6 +3,7 @@ import regularUrl from "@/assets/fonts/NotoSansSC-Regular.ttf?url";
 import boldUrl from "@/assets/fonts/NotoSansSC-Bold.ttf?url";
 import { t } from "@/i18n";
 import { parseInline, stripTags, type ListItem } from "./inline";
+import { normalizeWidths } from "./tableWidths";
 
 /** 与 Word 导出同一套墨色。字号按半磅换算：正文 12pt，标题 26 / 18 / 15 / 13。 */
 const INK = "#191919";
@@ -174,11 +175,12 @@ function tableNode(data: Record<string, unknown>): PdfNode | null {
   }
   const head = Boolean(data.withHeadings);
   const width = Math.max(...rows.map((row) => row.length), 1);
+  const shares = normalizeWidths(data.widths, width);
   return {
     margin: [0, 8, 0, 8],
     table: {
       headerRows: head ? 1 : 0,
-      widths: Array.from({ length: width }, () => "*"),
+      widths: shares ? shares.map((share) => `${Math.round(share * 100) / 100}%`) : Array.from({ length: width }, () => "*"),
       body: rows.map((row, rowIndex) => {
         const isHead = head && rowIndex === 0;
         return Array.from({ length: width }, (_, col) => ({

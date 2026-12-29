@@ -10,7 +10,8 @@ const editorView = () => import("@/views/editor").then((m) => ({ Component: m.Ed
  * 页面都按需加载：登录页、分享页不会下载编辑器。
  * `/app` 下的页面都套 WorkspaceLayout（侧栏 + 内容区）；以后加的页面（如 `/app/settings`）
  * 写在编辑器路由前面即可共用侧栏，静态路径优先于动态参数匹配。
- * `/app`、`/app/:pageId`、`/app/join/:code` 必须是同一条路由，切文档时编辑器才不会重新挂载。
+ * `/app`、`/app/:pageId`、`/app/join/:code`、`/app/mcp` 必须是同一条路由，切文档时编辑器才不会重新挂载。
+ * `/app/mcp` 打开 MCP 引导弹窗，正文仍是当前文章。
  */
 export const router = createBrowserRouter([
   { path: "/login", lazy: loginView },

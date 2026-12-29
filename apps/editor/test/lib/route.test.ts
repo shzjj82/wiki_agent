@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appPagePath, appTeamPath, correctedAppPath, joinCodeFromPath, loginPath, readAppLocation, safeRedirect, teamIdFromPath } from "@/lib/route";
+import { appMcpPath, appPagePath, appTeamPath, correctedAppPath, isMcpPath, joinCodeFromPath, loginPath, readAppLocation, safeRedirect, teamIdFromPath } from "@/lib/route";
 
 describe("safeRedirect", () => {
   it("keeps in-site paths", () => {
@@ -43,6 +43,7 @@ describe("extra segments and team addresses", () => {
   it("reads only the first segment and survives a broken escape", () => {
     expect(readAppLocation("http://localhost/app/page-1/extra")).toEqual({ pageId: "page-1" });
     expect(readAppLocation("http://localhost/app/team/t1")).toEqual({ pageId: null });
+    expect(readAppLocation("http://localhost/app/mcp")).toEqual({ pageId: null });
     expect(readAppLocation("http://localhost/app/%E0%A4%A")).toEqual({ pageId: null });
   });
 
@@ -55,6 +56,14 @@ describe("extra segments and team addresses", () => {
   it("trims extra segments and leaves team addresses alone", () => {
     expect(correctedAppPath("/app/real/extra", "other", new Set(["real"]))).toBe("/app/real");
     expect(correctedAppPath("/app/team/t1", "real", new Set(["real"]))).toBeNull();
+    expect(correctedAppPath("/app/mcp", "real", new Set(["real"]))).toBeNull();
+  });
+
+  it("keeps the MCP guide address", () => {
+    expect(appMcpPath()).toBe("/app/mcp");
+    expect(isMcpPath("/app/mcp")).toBe(true);
+    expect(isMcpPath("/app/mcp/")).toBe(true);
+    expect(isMcpPath("/app/page-1")).toBe(false);
   });
 });
 
