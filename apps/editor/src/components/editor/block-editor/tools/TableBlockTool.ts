@@ -11,6 +11,7 @@ import {
   resizePair,
   roundWidths,
 } from "@/lib/document/tableWidths";
+import { isMobileViewport, MOBILE_QUERY } from "@/lib/mobile";
 
 type TableData = {
   withHeadings?: boolean;
@@ -48,6 +49,7 @@ const MIN_PX = 56;
 export class TableBlockTool extends Base {
   private widths: number[] | null;
   private observer: MutationObserver | null = null;
+  private mobileQuery: MediaQueryList | null = null;
   private syncing = false;
   private drag: { pointerId: number; index: number; startX: number; start: number[]; tableWidth: number; min: number } | null = null;
 
@@ -85,6 +87,8 @@ export class TableBlockTool extends Base {
     this.stopDrag();
     this.observer?.disconnect();
     this.observer = null;
+    this.mobileQuery?.removeEventListener("change", this.onViewportChange);
+    this.mobileQuery = null;
     this.table?.wrapper?.removeEventListener("mousemove", this.alignColumnMenu);
     super.destroy();
   }
@@ -101,8 +105,24 @@ export class TableBlockTool extends Base {
     this.observer.observe(grid, { childList: true, subtree: true });
     root.removeEventListener("mousemove", this.alignColumnMenu);
     root.addEventListener("mousemove", this.alignColumnMenu);
+    this.watchViewport();
     this.syncView();
   }
+
+  private watchViewport() {
+    if (this.mobileQuery) {
+      return;
+    }
+    this.mobileQuery = window.matchMedia(MOBILE_QUERY);
+    this.mobileQuery.addEventListener("change", this.onViewportChange);
+  }
+
+  private onViewportChange = () => {
+    if (isMobileViewport()) {
+      this.stopDrag();
+    }
+    this.syncView();
+  };
 
   private hookColumns() {
     const inner = this.table;
@@ -165,7 +185,7 @@ export class TableBlockTool extends Base {
       return;
     }
     const handles = [...row.querySelectorAll<HTMLButtonElement>(".tc-col-resize")];
-    if (this.readOnly || columns < 2) {
+    if (this.readOnly || columns < 2 || isMobileViewport()) {
       handles.forEach((handle) => handle.remove());
       return;
     }
@@ -198,7 +218,7 @@ export class TableBlockTool extends Base {
   }
 
   private beginResize(event: PointerEvent, index: number) {
-    if (this.readOnly || event.button !== 0) {
+    if (this.readOnly || event.button !== 0 || isMobileViewport()) {
       return;
     }
     const grid = this.table?.wrapper?.querySelector(".tc-table");

@@ -63,6 +63,12 @@
     overflow-x: auto;
     overflow-y: hidden;
   }
+
+  /* 窄屏列宽拖拽会抢走横向滑动，表格只保留滚动查看。 */
+  .notion-editor .tc-col-resize {
+    display: none;
+    pointer-events: none;
+  }
 }
 
 /* 移动端底栏的样式条：横向可滑，但不显示滚动条；竖向一律不滚动
