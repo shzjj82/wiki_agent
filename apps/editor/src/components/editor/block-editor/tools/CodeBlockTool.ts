@@ -7,26 +7,26 @@ import { MOBILE_QUERY } from "@/lib/mobile";
 import { menuIcons } from "../format/menuIcons";
 import { CodeBlockBar } from "./CodeBlockBar";
 
-/** highlight.js 带 20 种语言，第一次画代码块时再加载；加载前先显示纯文本。 */
-let highlightCode: ((source: string, language?: string) => string) | null = null;
+/** highlight.js 按需加载，第一次画代码块时再载入；加载前先显示纯文本。 */
+let highlightLines: ((source: string, language?: string) => string[]) | null = null;
 let highlighterLoading: Promise<void> | null = null;
 function loadHighlighter(): Promise<void> {
   highlighterLoading ??= import("@/lib/document/highlight").then((m) => {
-    highlightCode = m.highlightCode;
+    highlightLines = m.highlightLines;
   });
   return highlighterLoading;
 }
 
-function fillCodeLine(row: HTMLDivElement, line: string, language: string) {
+function fillCodeLine(row: HTMLDivElement, line: string, html: string | null) {
   if (!line) {
     row.textContent = "\u00a0";
     return;
   }
-  if (!language || !highlightCode) {
+  if (html == null) {
     row.textContent = line;
     return;
   }
-  row.innerHTML = highlightCode(line, language);
+  row.innerHTML = html || "\u00a0";
 }
 
 type CodeBlockData = {
@@ -74,9 +74,8 @@ export class CodeBlockTool implements BlockTool {
   private barHost = document.createElement("div");
   private barRoot: Root | null = null;
   private abort = new AbortController();
-  /** 已经画过的行。打字时只改动到的那几行，其余节点留着 */
+  /** 已经画过的行。行数不变时复用节点，只更新高亮内容 */
   private lineRows: HTMLDivElement[] = [];
-  private lineCache: string[] = [];
   private gutterRows: HTMLSpanElement[] = [];
   private gutterBad = 0;
   private paintFrame = 0;
@@ -358,7 +357,7 @@ export class CodeBlockTool implements BlockTool {
 
   private paintVisual() {
     const { code, language } = this.data;
-    const canHighlight = Boolean(highlightCode && language && language !== "plain");
+    const canHighlight = Boolean(highlightLines && language && language !== "plain");
     if (!canHighlight && language && language !== "plain" && !this.waitingHighlight) {
       this.waitingHighlight = true;
       void loadHighlighter().then(
@@ -374,7 +373,6 @@ export class CodeBlockTool implements BlockTool {
       );
     }
     if (this.paintedLanguage !== language || this.highlightReady !== canHighlight) {
-      this.lineCache = [];
       this.lineRows = [];
       this.paintedLanguage = language;
       this.highlightReady = canHighlight;
@@ -384,34 +382,20 @@ export class CodeBlockTool implements BlockTool {
     this.syncGutter(Math.max(lines.length, 1));
   }
 
-  /** 前后相同的行不动；中间插入或删除只重建那一段 */
+  /** 整段高亮后再分行，避免 Vue / 多行注释在逐行高亮时断开 */
   private syncLines(lines: string[], language: string) {
-    const prev = this.lineCache;
-    let start = 0;
-    while (start < prev.length && start < lines.length && prev[start] === lines[start]) start += 1;
-    let prevEnd = prev.length;
-    let nextEnd = lines.length;
-    while (prevEnd > start && nextEnd > start && prev[prevEnd - 1] === lines[nextEnd - 1]) {
-      prevEnd -= 1;
-      nextEnd -= 1;
+    const htmlLines = language && highlightLines ? highlightLines(lines.join("\n"), language) : null;
+    if (this.lineRows.length !== lines.length) {
+      this.lineRows = lines.map(() => {
+        const row = document.createElement("div");
+        row.className = "cdx-code__line";
+        return row;
+      });
+      this.pre.replaceChildren(...this.lineRows);
     }
-    if (nextEnd === start && prevEnd === start) return;
-    if (nextEnd - start === prevEnd - start) {
-      for (let index = start; index < nextEnd; index += 1) {
-        fillCodeLine(this.lineRows[index], lines[index], language);
-        this.lineCache[index] = lines[index];
-      }
-      return;
+    for (let index = 0; index < lines.length; index += 1) {
+      fillCodeLine(this.lineRows[index], lines[index], htmlLines?.[index] ?? null);
     }
-    const fresh = lines.slice(start, nextEnd).map((line) => {
-      const row = document.createElement("div");
-      row.className = "cdx-code__line";
-      fillCodeLine(row, line, language);
-      return row;
-    });
-    this.lineRows = [...this.lineRows.slice(0, start), ...fresh, ...this.lineRows.slice(prevEnd)];
-    this.lineCache = [...prev.slice(0, start), ...lines.slice(start, nextEnd), ...prev.slice(prevEnd)];
-    this.pre.replaceChildren(...this.lineRows);
   }
 
   private syncGutter(count: number) {

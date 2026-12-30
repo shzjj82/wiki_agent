@@ -338,7 +338,7 @@ function SidebarSectionsInner({
   } satisfies TreeHandlers;
 
   return (
-    <SoftScrollbar className="min-h-0 flex-1" contentClassName="flex flex-col gap-3 pb-2">
+    <SoftScrollbar className="min-h-0 flex-1" contentClassName="flex flex-col gap-3 pb-2 pr-3">
       <Collapsible open={isOpen("personal")} className="flex flex-col gap-0.5">
         <SectionHeader
           title={t("sidebar.personal")}

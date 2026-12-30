@@ -1,10 +1,10 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AppUpdateProvider, useAppUpdateUi } from "@/components/settings/update";
 import { ChangePasswordDialog } from "@/components/settings/change-password";
 import { SettingsMenu } from "@/components/settings/menu";
-import { EditorSidebar, readSidebarWidth } from "@/components/editor/sidebar";
+import { EditorSidebar, readSidebarWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_STORAGE_KEY } from "@/components/editor/sidebar";
 import { ShareDialog } from "@/components/settings/share";
 import { SyncChecklistDialog, SyncSummaryDialog } from "@/components/settings/sync";
 import { TeamDialog } from "@/components/team/dialog";
@@ -69,6 +69,31 @@ function WorkspaceShell() {
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
+
+  function startSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidthRef.current;
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    document.documentElement.classList.add("is-sidebar-resizing");
+    const move = (ev: PointerEvent) => {
+      const next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + ev.clientX - startX));
+      sidebarWidthRef.current = next;
+      setSidebarWidth(next);
+    };
+    const stop = (ev: PointerEvent) => {
+      if (target.hasPointerCapture(ev.pointerId)) {
+        target.releasePointerCapture(ev.pointerId);
+      }
+      document.documentElement.classList.remove("is-sidebar-resizing");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidthRef.current));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  }
   useEffect(() => {
     if (!isMobile) setSidebarOpen(false);
   }, [isMobile]);
@@ -338,8 +363,6 @@ function WorkspaceShell() {
         <EditorSidebar
           isMobile={isMobile}
           open={sidebarOpen}
-          widthRef={sidebarWidthRef}
-          onWidth={setSidebarWidth}
           onClose={() => setSidebarOpen(false)}
           nodes={nodes}
           pagesLoading={Boolean(session) && !pagesReady}
@@ -404,6 +427,16 @@ function WorkspaceShell() {
           onOpenUpdate={() => appUpdate.openAvailable()}
           onLogin={() => openLogin()}
         />
+        {isMobile ? null : (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("app.resizeSidebar")}
+            className="sidebar-resize"
+            style={{ left: sidebarWidth }}
+            onPointerDown={startSidebarResize}
+          />
+        )}
         <WorkspaceOutlet />
 
         <TeamMembershipDialogs

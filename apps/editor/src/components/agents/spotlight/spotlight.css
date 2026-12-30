@@ -174,12 +174,24 @@
   color: var(--muted-foreground, #78716c);
 }
 
+.spotlight-item.is-page {
+  align-items: flex-start;
+}
+
 .spotlight-item.is-page .spotlight-item-icon {
   width: 32px;
+  height: 32px;
   min-height: 32px;
+  align-self: flex-start;
+  /* 标题行高 20px，文案还有 2px 内边距，图标上移后与第一行居中 */
+  margin-top: -4px;
   border-radius: 8px;
   background: transparent;
   border: 1px solid color-mix(in oklab, var(--foreground, #191919) 14%, transparent);
+}
+
+.spotlight-item.is-page .spotlight-item-copy {
+  justify-content: flex-start;
 }
 
 .spotlight-item.is-page .spotlight-item-icon svg {
@@ -216,6 +228,7 @@
 .spotlight-item-title {
   font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
 }
 
 .spotlight-item-sub {

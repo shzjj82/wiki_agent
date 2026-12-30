@@ -3,7 +3,11 @@ import { lintCode, normalizeCodeLanguage } from "@/lib/document/codeLint";
 
 describe("normalizeCodeLanguage", () => {
   it("maps fence aliases to dropdown ids", () => {
-    expect(normalizeCodeLanguage("TSX")).toBe("typescript");
+    expect(normalizeCodeLanguage("TSX")).toBe("tsx");
+    expect(normalizeCodeLanguage("jsx")).toBe("jsx");
+    expect(normalizeCodeLanguage("vue")).toBe("vue");
+    expect(normalizeCodeLanguage("flow")).toBe("flow");
+    expect(normalizeCodeLanguage("flowtype")).toBe("flow");
     expect(normalizeCodeLanguage("yml")).toBe("yaml");
     expect(normalizeCodeLanguage("c++")).toBe("cpp");
   });

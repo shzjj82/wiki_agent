@@ -45,7 +45,7 @@ export function CodeBlockBar({ language, readOnly, getCode, onLanguage }: CodeBl
           </PopoverTrigger>
           <PopoverContent
             align="start"
-            className="max-h-72 w-44 overflow-y-auto p-1"
+            className="ws-scroll max-h-80 w-44 overflow-y-auto p-1"
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >

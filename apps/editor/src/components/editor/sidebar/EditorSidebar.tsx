@@ -1,4 +1,4 @@
-import { useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CircleArrowUp, Search, Settings, Users, X } from "lucide-react";
 import { AppSettings } from "@/components/settings/app";
@@ -14,8 +14,9 @@ import type { TeamInfo } from "@/store/teamStore";
 
 const iconProps = { size: 16 };
 const SIDEBAR_WIDTH_KEY = "editor:sidebar-width";
-const SIDEBAR_MIN = 200;
-const SIDEBAR_MAX = 480;
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 480;
+export const SIDEBAR_WIDTH_STORAGE_KEY = SIDEBAR_WIDTH_KEY;
 
 export function readSidebarWidth(): number {
   const raw = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
@@ -28,8 +29,6 @@ export function readSidebarWidth(): number {
 type Props = {
   isMobile: boolean;
   open: boolean;
-  widthRef: MutableRefObject<number>;
-  onWidth: (width: number) => void;
   onClose: () => void;
   nodes: PageNode[];
   pagesLoading: boolean;
@@ -68,8 +67,6 @@ type Props = {
 export function EditorSidebar({
   isMobile,
   open,
-  widthRef,
-  onWidth,
   onClose,
   nodes,
   pagesLoading,
@@ -106,37 +103,11 @@ export function EditorSidebar({
   const { t } = useTranslation();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = widthRef.current;
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    const aside = target.closest("aside");
-    const move = (ev: PointerEvent) => {
-      const next = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + ev.clientX - startX));
-      widthRef.current = next;
-      if (aside instanceof HTMLElement) {
-        aside.style.width = `${next}px`;
-      }
-    };
-    const stop = (ev: PointerEvent) => {
-      if (target.hasPointerCapture(ev.pointerId)) {
-        target.releasePointerCapture(ev.pointerId);
-      }
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(widthRef.current));
-      onWidth(widthRef.current);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-  }
-
   return (
     <aside
       className={cn(
-        "relative flex h-full min-h-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground",
+        "relative flex h-full min-h-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar py-4 pl-3 text-sidebar-foreground",
+        isMobile ? "pr-3" : "pr-0",
         isMobile && "fixed inset-y-0 left-0 z-50 w-[min(84vw,360px)] transition-transform duration-200 ease-out",
         isMobile && open && "translate-x-0 shadow-[12px_0_32px_rgb(0_0_0/0.14)]",
         isMobile && !open && "-translate-x-full shadow-none",
@@ -146,6 +117,7 @@ export function EditorSidebar({
         isMobile
           ? {
               paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
+              paddingRight: "max(0.75rem, env(safe-area-inset-right))",
               paddingTop: "max(1rem, env(safe-area-inset-top))",
               paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
             }
@@ -162,7 +134,10 @@ export function EditorSidebar({
       ) : null}
       <button
         type="button"
-        className="relative mb-3 flex h-8 w-full items-center rounded-md border border-input bg-background pl-7 text-left text-sm text-muted-foreground"
+        className={cn(
+          "relative mb-3 flex h-8 items-center rounded-md border border-input bg-background pl-7 text-left text-sm text-muted-foreground",
+          isMobile ? "w-full" : "mr-3 w-[calc(100%-0.75rem)]",
+        )}
         aria-label={t("app.search")}
         onClick={onSearch}
       >
@@ -174,7 +149,7 @@ export function EditorSidebar({
         {t("app.search")}
       </button>
       {pagesLoading ? (
-        <p className="px-1 text-sm text-muted-foreground">{t("app.loadingPages")}</p>
+        <p className={cn("px-1 text-sm text-muted-foreground", !isMobile && "pr-3")}>{t("app.loadingPages")}</p>
       ) : (
       <SidebarSections
         nodes={nodes}
@@ -202,7 +177,7 @@ export function EditorSidebar({
         onShare={onShare}
       />
       )}
-      <div className="mt-3 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground">
+      <div className={cn("mt-3 border-t border-sidebar-border px-1 pt-3 text-xs text-muted-foreground", !isMobile && "pr-3")}>
         <div className="flex items-center gap-0.5">
         {session ? (
           <>
@@ -235,16 +210,6 @@ export function EditorSidebar({
         </div>
       </div>
       {session ? null : <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} />}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t("app.resizeSidebar")}
-        className={cn(
-          "absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-foreground/15",
-          isMobile && "hidden",
-        )}
-        onPointerDown={startResize}
-      />
     </aside>
   );
 }

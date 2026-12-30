@@ -36,7 +36,8 @@
 
 .cdx-code__stage {
   overflow-x: auto;
-  overflow-y: visible;
+  /* overflow-x:auto 会把 overflow-y 算成 auto，代码块右侧会多出一条竖向滚动条。竖向交给页面滚。 */
+  overflow-y: hidden;
 }
 
 .cdx-code__sheet {

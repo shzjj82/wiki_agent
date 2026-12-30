@@ -44,7 +44,7 @@ function nearBottom(el: HTMLElement) {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM;
 }
 
-/** 类似 Element Plus el-scrollbar：容器内滚动，悬停 / 滚动时显示细滚动条 */
+/** 容器内滚动，滚动条在悬停或正在滚动时显示 */
 export const SoftScrollbar = forwardRef<HTMLDivElement, Props>(function SoftScrollbar(
   { children, className, contentClassName, style, onScroll, stickToBottom, jumpToBottomLabel },
   ref,

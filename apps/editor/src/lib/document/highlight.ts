@@ -1,4 +1,5 @@
 import hljs from "highlight.js/lib/core";
+import type { LanguageFn } from "highlight.js";
 import { setGrammarEngine } from "./codeLint";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
@@ -55,11 +56,67 @@ for (const [name, language] of Object.entries(LANGUAGES)) {
 
 hljs.registerLanguage("html", xml);
 hljs.registerLanguage("js", javascript);
+hljs.registerLanguage("jsx", javascript);
 hljs.registerLanguage("ts", typescript);
+hljs.registerLanguage("tsx", typescript);
+hljs.registerLanguage("flow", typescript);
 hljs.registerLanguage("py", python);
 hljs.registerLanguage("sh", bash);
 hljs.registerLanguage("shell", bash);
 hljs.registerLanguage("yml", yaml);
+
+/** Vue 单文件：模板走 HTML，script / style 按 lang 切到对应语言。 */
+const vue: LanguageFn = (api) => {
+  const markup = xml(api);
+  return {
+    ...markup,
+    name: "Vue",
+    aliases: ["vue"],
+    contains: [
+      {
+        className: "template-variable",
+        begin: /\{\{/,
+        end: /\}\}/,
+        subLanguage: "javascript",
+        excludeBegin: true,
+        excludeEnd: true,
+      },
+      {
+        className: "tag",
+        begin: /<script(?=[^>]*\blang\s*=\s*(['"]?)tsx?\1)(?=\s|>)/i,
+        end: />/,
+        starts: {
+          end: /<\/script>/i,
+          returnEnd: true,
+          subLanguage: "typescript",
+        },
+      },
+      {
+        className: "tag",
+        begin: /<style(?=[^>]*\blang\s*=\s*(['"]?)scss\1)(?=\s|>)/i,
+        end: />/,
+        starts: {
+          end: /<\/style>/i,
+          returnEnd: true,
+          subLanguage: "scss",
+        },
+      },
+      {
+        className: "tag",
+        begin: /<style(?=[^>]*\blang\s*=\s*(['"]?)less\1)(?=\s|>)/i,
+        end: />/,
+        starts: {
+          end: /<\/style>/i,
+          returnEnd: true,
+          subLanguage: "less",
+        },
+      },
+      ...(markup.contains ?? []),
+    ],
+  };
+};
+
+hljs.registerLanguage("vue", vue);
 
 setGrammarEngine(hljs);
 
@@ -69,4 +126,47 @@ export function highlightCode(source: string, language?: string): string {
     return hljs.highlight(source, { language, ignoreIllegals: true }).value;
   }
   return hljs.highlightAuto(source).value;
+}
+
+/** 整段高亮后再按行切开，跨行注释和 Vue 的 script 才能对上。 */
+export function highlightLines(source: string, language?: string): string[] {
+  return splitHighlightedLines(highlightCode(source, language));
+}
+
+/** highlight.js 只包 span。换行时先合上已打开的标签，下一行再打开。 */
+export function splitHighlightedLines(html: string): string[] {
+  const lines: string[] = [];
+  const open: string[] = [];
+  let current = "";
+  const tagRe = /<\/?span\b[^>]*>/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+
+  const pushText = (text: string) => {
+    const parts = text.split("\n");
+    current += parts[0];
+    for (let index = 1; index < parts.length; index += 1) {
+      for (let depth = open.length - 1; depth >= 0; depth -= 1) {
+        current += "</span>";
+      }
+      lines.push(current);
+      current = open.join("");
+      current += parts[index];
+    }
+  };
+
+  while ((match = tagRe.exec(html))) {
+    pushText(html.slice(last, match.index));
+    const tag = match[0];
+    current += tag;
+    if (tag.startsWith("</")) {
+      open.pop();
+    } else {
+      open.push(tag);
+    }
+    last = match.index + tag.length;
+  }
+  pushText(html.slice(last));
+  lines.push(current);
+  return lines;
 }

@@ -36,7 +36,7 @@ export function SpotlightCommandList({ items, active, loading, onActiveChange, o
   const { t } = useTranslation();
   return (
     <>
-      <ul className="spotlight-list" role="listbox">
+      <ul className="spotlight-list ws-scroll" role="listbox">
         {items.length === 0 ? (
           <li className="spotlight-empty">
             {loading ? t("spotlight.searchingPages") : t("spotlight.noMatchingCommandsOrPages")}

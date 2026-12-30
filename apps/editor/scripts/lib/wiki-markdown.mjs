@@ -3,12 +3,12 @@
  */
 
 const LANGUAGES = new Set([
-  "plain", "javascript", "typescript", "json", "html", "xml", "css", "scss", "less", "python", "java",
+  "plain", "javascript", "jsx", "typescript", "tsx", "flow", "vue", "json", "html", "xml", "css", "scss", "less", "python", "java",
   "go", "rust", "c", "cpp", "csharp", "php", "ruby", "swift", "kotlin", "sql", "bash", "yaml", "ini",
 ]);
 const ALIASES = {
-  js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript",
-  ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
+  js: "javascript", mjs: "javascript", cjs: "javascript",
+  ts: "typescript", mts: "typescript", cts: "typescript", flowtype: "flow",
   py: "python", sh: "bash", shell: "bash", zsh: "bash", yml: "yaml", htm: "html",
   cs: "csharp", "c++": "cpp", cc: "cpp", kt: "kotlin", kts: "kotlin", rs: "rust", rb: "ruby",
 };

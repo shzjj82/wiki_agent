@@ -12,7 +12,11 @@ export function setGrammarEngine(engine: HLJSApi): void {
 export const CODE_LANGUAGES: { id: string; label: string }[] = [
   { id: "plain", label: "" },
   { id: "javascript", label: "JavaScript" },
+  { id: "jsx", label: "JSX" },
   { id: "typescript", label: "TypeScript" },
+  { id: "tsx", label: "TSX" },
+  { id: "flow", label: "Flow" },
+  { id: "vue", label: "Vue" },
   { id: "json", label: "JSON" },
   { id: "html", label: "HTML" },
   { id: "xml", label: "XML" },
@@ -40,13 +44,12 @@ const CANONICAL = new Set(CODE_LANGUAGES.map((item) => item.id));
 
 const ALIASES: Record<string, string> = {
   js: "javascript",
-  jsx: "javascript",
   mjs: "javascript",
   cjs: "javascript",
   ts: "typescript",
-  tsx: "typescript",
   mts: "typescript",
   cts: "typescript",
+  flowtype: "flow",
   py: "python",
   sh: "bash",
   shell: "bash",

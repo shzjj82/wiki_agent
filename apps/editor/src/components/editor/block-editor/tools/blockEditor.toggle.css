@@ -94,7 +94,8 @@
 .notion-editor .cdx-toggle__body pre:not(.cdx-code__text) {
   margin: 0.4em 0;
   padding: 8px 10px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   border-radius: 8px;
   background: color-mix(in oklab, var(--foreground, #191919) 6%, transparent);
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;

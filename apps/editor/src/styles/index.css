@@ -96,51 +96,153 @@
 }
 
 
-/* el-scrollbar 风格：悬停 / 滚动时显示细滚动条，仅容器内滚动 */
+/* 细滚动条只在悬停时出现。页面滚动区包着正文，:focus-within 会在编辑时一直显示滚动条。
+   scrollbar-width / scrollbar-color 会改成始终占位的滚动条，颜色还会继承到表格和代码块。 */
 .ws-scrollbar {
   height: 100%;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
 }
 
-.ws-scrollbar:hover,
-.ws-scrollbar:focus-within,
-.ws-scrollbar.is-scrolling {
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+.ws-scrollbar::-webkit-scrollbar,
+.ws-scroll::-webkit-scrollbar,
+.notion-editor .tc-table::-webkit-scrollbar,
+.cdx-code__stage::-webkit-scrollbar,
+.chat-md .md-pre::-webkit-scrollbar,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-.ws-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.ws-scrollbar::-webkit-scrollbar-button,
+.ws-scroll::-webkit-scrollbar-button,
+.notion-editor .tc-table::-webkit-scrollbar-button,
+.cdx-code__stage::-webkit-scrollbar-button,
+.chat-md .md-pre::-webkit-scrollbar-button,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
-.ws-scrollbar::-webkit-scrollbar-track {
+.ws-scrollbar::-webkit-scrollbar-track,
+.ws-scroll::-webkit-scrollbar-track,
+.notion-editor .tc-table::-webkit-scrollbar-track,
+.cdx-code__stage::-webkit-scrollbar-track,
+.chat-md .md-pre::-webkit-scrollbar-track,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-track,
+.ws-scrollbar::-webkit-scrollbar-corner,
+.ws-scroll::-webkit-scrollbar-corner,
+.notion-editor .tc-table::-webkit-scrollbar-corner,
+.cdx-code__stage::-webkit-scrollbar-corner,
+.chat-md .md-pre::-webkit-scrollbar-corner,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-.ws-scrollbar::-webkit-scrollbar-thumb {
+.ws-scrollbar::-webkit-scrollbar-thumb,
+.ws-scroll::-webkit-scrollbar-thumb,
+.notion-editor .tc-table::-webkit-scrollbar-thumb,
+.cdx-code__stage::-webkit-scrollbar-thumb,
+.chat-md .md-pre::-webkit-scrollbar-thumb,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-thumb {
   background-color: transparent;
-  border-radius: 4px;
-  transition: background-color 0.2s ease;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
 }
 
 .ws-scrollbar:hover::-webkit-scrollbar-thumb,
-.ws-scrollbar:focus-within::-webkit-scrollbar-thumb,
-.ws-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
-  background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+aside .ws-scrollbar.is-scrolling::-webkit-scrollbar-thumb,
+aside:hover .ws-scrollbar::-webkit-scrollbar-thumb,
+.ws-scroll:hover::-webkit-scrollbar-thumb,
+.notion-editor .tc-table:hover::-webkit-scrollbar-thumb,
+.cdx-code:hover .cdx-code__stage::-webkit-scrollbar-thumb,
+.chat-md .md-pre:hover::-webkit-scrollbar-thumb,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text):hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--muted-foreground) 32%, transparent);
 }
 
-.ws-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+.ws-scrollbar::-webkit-scrollbar-thumb:hover,
+.ws-scroll::-webkit-scrollbar-thumb:hover,
+.notion-editor .tc-table::-webkit-scrollbar-thumb:hover,
+.cdx-code__stage::-webkit-scrollbar-thumb:hover,
+.chat-md .md-pre::-webkit-scrollbar-thumb:hover,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 48%, transparent);
+}
+
+.ws-scrollbar::-webkit-scrollbar-thumb:active,
+.ws-scroll::-webkit-scrollbar-thumb:active,
+.notion-editor .tc-table::-webkit-scrollbar-thumb:active,
+.cdx-code__stage::-webkit-scrollbar-thumb:active,
+.chat-md .md-pre::-webkit-scrollbar-thumb:active,
+.notion-editor .cdx-toggle__body pre:not(.cdx-code__text)::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in oklab, var(--muted-foreground) 58%, transparent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .ws-scrollbar,
+  .ws-scroll,
+  .notion-editor .tc-table,
+  .cdx-code__stage,
+  .chat-md .md-pre,
+  .notion-editor .cdx-toggle__body pre:not(.cdx-code__text) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .ws-scrollbar:hover,
+  aside .ws-scrollbar.is-scrolling,
+  aside:hover .ws-scrollbar,
+  .ws-scroll:hover,
+  .notion-editor .tc-table:hover,
+  .cdx-code:hover .cdx-code__stage,
+  .chat-md .md-pre:hover,
+  .notion-editor .cdx-toggle__body pre:not(.cdx-code__text):hover {
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 32%, transparent) transparent;
+  }
 }
 
 .ws-scrollbar__view {
   min-width: 0;
   max-width: 100%;
   min-height: min-content;
+}
+
+/* 侧栏宽度拖拽线与表格列宽线同一套：2px 细线压在分割线上。热区留在内容一侧，避免挡住贴边滚动条。 */
+.sidebar-resize {
+  position: absolute;
+  top: 0;
+  z-index: 20;
+  width: 10px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.sidebar-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: transparent;
+}
+
+.sidebar-resize:hover::after,
+.sidebar-resize:focus-visible::after,
+html.is-sidebar-resizing .sidebar-resize::after {
+  background: var(--color-foreground);
+}
+
+html.is-sidebar-resizing,
+html.is-sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 
