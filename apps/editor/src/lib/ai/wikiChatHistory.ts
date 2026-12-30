@@ -52,6 +52,8 @@ export function detailToThread(item: AgentConversationDetail): WikiThread {
       role: message.role,
       content: message.content,
       ...(message.sources?.length ? { sources: message.sources } : {}),
+      ...(message.reasoning ? { reasoning: message.reasoning } : {}),
+      ...(message.steps?.length ? { steps: message.steps } : {}),
     };
   });
   const fileNames = bubbles.flatMap((bubble) => bubble.attachments?.map((file) => file.name) ?? []);

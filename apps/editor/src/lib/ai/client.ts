@@ -14,8 +14,19 @@ type Envelope<T> = {
 export type AiStatusResult = {
   enabled: boolean;
   model?: string | null;
+  /** 后端声明支持深度问答 */
+  deep?: boolean;
   /** UNAUTHORIZED | AI_NOT_CONFIGURED | GATEWAY_UNAVAILABLE | FORBIDDEN | … */
   reason?: string;
+};
+
+export type AiChatMode = "fast" | "deep";
+
+export type AiChatStep = {
+  id: string;
+  tool: string;
+  label: string;
+  status: "running" | "done" | "error";
 };
 
 function requireSession(): RemoteSession {
@@ -130,9 +141,10 @@ export async function aiStatus(): Promise<AiStatusResult> {
   let json: Envelope<{
     enabled?: boolean;
     model?: string | null;
+    deep?: boolean;
   }> | null;
   try {
-    ({ response, json } = await requestAgentsJson<{ enabled?: boolean; model?: string | null }>(
+    ({ response, json } = await requestAgentsJson<{ enabled?: boolean; model?: string | null; deep?: boolean }>(
       "/wiki/agents/chat/status",
       session,
       { method: "GET" },
@@ -159,6 +171,7 @@ export async function aiStatus(): Promise<AiStatusResult> {
   return {
     enabled,
     model: json.data?.model ?? null,
+    deep: Boolean(json.data?.deep),
     reason: enabled ? undefined : "AI_NOT_CONFIGURED",
   };
 }
@@ -167,6 +180,9 @@ export type AiChatStreamHandlers = {
   onDelta?: (delta: string) => void;
   /** 提问已写入历史，不必等整段回复结束 */
   onConversationId?: (id: string) => void;
+  onReasoning?: (text: string) => void;
+  onProgress?: (text: string) => void;
+  onStep?: (step: AiChatStep) => void;
 };
 
 /**
@@ -188,10 +204,15 @@ export async function aiChat(
     conversationId?: string | null;
     /** 根据 wiki 文档回答。只检索不聊天时不要走这里，改调 rag 接口。 */
     rag?: boolean;
+    mode?: AiChatMode;
+    pageId?: string | null;
+    timeZone?: string;
+    locale?: string;
+    regenerate?: boolean;
   },
   signal?: AbortSignal,
   handlers?: AiChatStreamHandlers,
-): Promise<AiChatResult & { sources?: WikiSource[] }> {
+): Promise<AiChatResult & { sources?: WikiSource[]; steps?: AiChatStep[]; reasoning?: string }> {
   const session = requireSession();
   const messages = withDocumentContext(input.messages, input.document);
   for (const item of input.attachments ?? []) {
@@ -211,6 +232,11 @@ export async function aiChat(
         system: input.system,
         ...(input.conversationId ? { conversationId: input.conversationId } : {}),
         ...(input.rag ? { rag: true } : {}),
+        ...(input.mode === "deep" ? { mode: "deep" } : {}),
+        ...(input.pageId ? { pageId: input.pageId } : {}),
+        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
+        ...(input.locale ? { locale: input.locale } : {}),
+        ...(input.regenerate ? { regenerate: true } : {}),
       }),
       signal,
     });
@@ -257,6 +283,8 @@ export async function aiChat(
   let reply = "";
   let conversationId = pickConversationId(input.conversationId);
   let sources: WikiSource[] = [];
+  let steps: AiChatStep[] = [];
+  let reasoning = "";
 
   while (true) {
     const { done, value } = await reader.read();
@@ -277,16 +305,44 @@ export async function aiChat(
         continue;
       }
       if (data === "[DONE]") {
-        return { reply: reply.trim() || reply, conversationId, ...(sources.length ? { sources } : {}) };
+        return {
+          reply: reply.trim() || reply,
+          conversationId,
+          ...(sources.length ? { sources } : {}),
+          ...(steps.length ? { steps } : {}),
+          ...(reasoning ? { reasoning } : {}),
+        };
       }
-      let ev: { delta?: string; reply?: string; error?: string; conversationId?: string; sources?: unknown };
+      let ev: {
+        delta?: string;
+        reply?: string;
+        error?: string;
+        conversationId?: string;
+        sources?: unknown;
+        reasoning?: string;
+        progress?: string;
+        step?: unknown;
+        steps?: unknown;
+      };
       try {
-        ev = JSON.parse(data) as { delta?: string; reply?: string; error?: string; conversationId?: string; sources?: unknown };
+        ev = JSON.parse(data) as typeof ev;
       } catch {
         continue;
       }
       if (ev.error) {
         throw new Error(ev.error);
+      }
+      if (typeof ev.reasoning === "string" && ev.reasoning && typeof ev.reply !== "string") {
+        reasoning += ev.reasoning;
+        handlers?.onReasoning?.(ev.reasoning);
+      }
+      if (typeof ev.progress === "string" && ev.progress) {
+        handlers?.onProgress?.(ev.progress);
+      }
+      const nextStep = readStep(ev.step);
+      if (nextStep) {
+        steps = upsertStep(steps, nextStep);
+        handlers?.onStep?.(nextStep);
       }
       if (typeof ev.delta === "string" && ev.delta) {
         reply += ev.delta;
@@ -294,6 +350,13 @@ export async function aiChat(
       }
       if (typeof ev.reply === "string" && ev.reply) {
         reply = ev.reply;
+      }
+      if (typeof ev.reasoning === "string" && ev.reasoning && typeof ev.reply === "string") {
+        reasoning = ev.reasoning;
+      }
+      const finalSteps = readSteps(ev.steps);
+      if (finalSteps.length) {
+        steps = finalSteps;
       }
       const nextConversationId = pickConversationId(ev.conversationId);
       if (nextConversationId) {
@@ -311,7 +374,43 @@ export async function aiChat(
   if (!trimmed) {
     throw new Error("AI_EMPTY");
   }
-  return { reply: trimmed, conversationId, ...(sources.length ? { sources } : {}) };
+  return {
+    reply: trimmed,
+    conversationId,
+    ...(sources.length ? { sources } : {}),
+    ...(steps.length ? { steps } : {}),
+    ...(reasoning ? { reasoning } : {}),
+  };
+}
+
+function readStep(value: unknown): AiChatStep | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const row = value as Record<string, unknown>;
+  const id = typeof row.id === "string" ? row.id : "";
+  const tool = typeof row.tool === "string" ? row.tool : "";
+  const label = typeof row.label === "string" ? row.label : tool;
+  const status = row.status === "running" || row.status === "done" || row.status === "error" ? row.status : null;
+  if (!id || !tool || !status) {
+    return null;
+  }
+  return { id, tool, label, status };
+}
+
+function readSteps(value: unknown): AiChatStep[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map(readStep).filter((item): item is AiChatStep => Boolean(item));
+}
+
+function upsertStep(steps: AiChatStep[], step: AiChatStep): AiChatStep[] {
+  const index = steps.findIndex((item) => item.id === step.id);
+  if (index < 0) {
+    return [...steps, step];
+  }
+  return steps.map((item, i) => (i === index ? step : item));
 }
 
 async function agentsJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -382,6 +481,8 @@ export type AgentConversationMessage = {
   content: string;
   attachments?: LocalAttachment[];
   sources?: WikiSource[];
+  reasoning?: string;
+  steps?: AiChatStep[];
 };
 
 export type AgentConversationDetail = AgentConversationSummary & {
@@ -426,12 +527,16 @@ export function mapConversationMessages(data: unknown): AgentConversationDetail[
       continue;
     }
     const sources = readSources(row.sources);
+    const reasoning = asText(row.reasoning);
+    const steps = readSteps(row.steps);
     out.push({
       id: asText(row.id) || `${role}-${out.length}`,
       role,
       content,
       ...(attachments.length ? { attachments } : {}),
       ...(sources.length ? { sources } : {}),
+      ...(reasoning ? { reasoning } : {}),
+      ...(steps.length ? { steps } : {}),
     });
   }
   return out;

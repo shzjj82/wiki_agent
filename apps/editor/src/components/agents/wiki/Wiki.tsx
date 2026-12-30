@@ -23,14 +23,15 @@ type Props = {
   onClose: () => void;
   onLogin: () => void;
   onLocate?: (target: LocateTarget | null) => void;
+  pageId?: string | null;
 };
 
-export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocate }: Props) {
+export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocate, pageId }: Props) {
   const { t: tr } = useTranslation();
   const isMobile = useIsMobile();
   const viewport = useVisualViewport();
   const { frame, beginDrag, onDragMove, endDrag } = useFloatingFrame(open, focusToken);
-  const chat = useWikiChat({ open, loggedIn });
+  const chat = useWikiChat({ open, loggedIn, pageId });
   const [sheetPresent, setSheetPresent] = useState(open);
   const [sheetEntered, setSheetEntered] = useState(false);
 
@@ -173,6 +174,10 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
         canSend={chat.canSend}
         showHint={!isMobile}
         safeBottom={isMobile && !viewport.keyboardOpen}
+        mode={chat.mode}
+        deepAvailable={chat.deepAvailable}
+        onModeChange={chat.setMode}
+        onStop={chat.stop}
         onPromptChange={chat.setPrompt}
         onRemoveAttachment={chat.revokeAttachment}
         onFiles={(files) => void chat.addFiles(files)}

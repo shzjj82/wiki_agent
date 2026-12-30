@@ -19,7 +19,7 @@ const WIKI_FRAME: ChatFrameSpec = {
   storageKey: FRAME_KEY,
   minW: MIN_W,
   minH: MIN_H,
-  defaultW: 400,
+  defaultW: 480,
   defaultH: DEFAULT_H,
   legacyH: LEGACY_H,
 };
@@ -38,5 +38,5 @@ export function windowBox(frame: Frame, historyOpen: boolean): { left: number; w
 }
 
 export function useFloatingFrame(open: boolean, focusToken: number) {
-  return useChatFrame(open, focusToken, WIKI_FRAME, { x: 24, y: 24, w: 400, h: DEFAULT_H });
+  return useChatFrame(open, focusToken, WIKI_FRAME, { x: 24, y: 24, w: 480, h: DEFAULT_H });
 }

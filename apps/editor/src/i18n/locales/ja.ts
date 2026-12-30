@@ -756,7 +756,19 @@ export const ja: Messages = {
     "historyWeek": "直近 7 日",
     "historyOlder": "それ以前",
     "untitledChat": "名称未設定の会話",
-    "deleteChat": "この会話を削除"
+    "deleteChat": "この会話を削除",
+    "modeFast": "速い",
+    "modeDeep": "深い",
+    "stop": "停止",
+    "processLive": "資料を調べています",
+    "processDone": "{{count}} ステップ",
+    "toolSearch": "記事を検索",
+    "toolList": "記事を一覧",
+    "toolRead": "記事を読む",
+    "toolOther": "参照",
+    "stepRunning": "実行中",
+    "stepDone": "完了",
+    "stepError": "失敗"
   },
   "work": {
     "title": "作業",

@@ -756,7 +756,19 @@ export const ko: Messages = {
     "historyWeek": "최근 7일",
     "historyOlder": "더 이전",
     "untitledChat": "이름 없는 대화",
-    "deleteChat": "이 대화 삭제"
+    "deleteChat": "이 대화 삭제",
+    "modeFast": "빠른",
+    "modeDeep": "깊은",
+    "stop": "중지",
+    "processLive": "자료를 찾는 중",
+    "processDone": "{{count}}단계",
+    "toolSearch": "글 검색",
+    "toolList": "글 목록",
+    "toolRead": "글 읽기",
+    "toolOther": "조회",
+    "stepRunning": "진행 중",
+    "stepDone": "완료",
+    "stepError": "실패"
   },
   "work": {
     "title": "작업",

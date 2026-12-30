@@ -6,6 +6,7 @@ import { ChatMarkdown } from "@/components/agents/chat/ChatMarkdown";
 import { PendingAttachments } from "@/components/shared/attachments";
 import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
 import { type ChatBubble } from "@/lib/ai/chat";
+import { ChatProcess } from "./process";
 import { renderCitedMarkdown, withCiteMarks } from "@/lib/ai/citeMarks";
 import { sourceTypeKey, type WikiSource } from "@/lib/ai/sources";
 import { locateFromSource, parseLocate, type LocateTarget } from "@/lib/locate/target";
@@ -95,6 +96,7 @@ export function ChatMessages({
             </p>
           ) : item.role === "assistant" ? (
             <AssistantBubble key={item.id}>
+              <ChatProcess bubble={item} live={sending && item.id === replyingId} />
               <AssistantText
                 content={item.content || (sending && item.id === replyingId ? tr("spotlight.thinking") : "")}
                 sources={item.sources}

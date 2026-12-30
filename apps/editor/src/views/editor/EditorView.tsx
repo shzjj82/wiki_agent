@@ -623,6 +623,7 @@ export function EditorView() {
         open={wikiOpen}
         focusToken={wikiFocus}
         loggedIn={Boolean(session)}
+        pageId={page?.id ?? null}
         onClose={() => setWikiOpen(false)}
         onLogin={() => {
           setWikiOpen(false);

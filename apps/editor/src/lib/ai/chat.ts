@@ -21,6 +21,9 @@ export type ChatBubble = {
   notice?: boolean;
   /** 知识库命中的出处，可跳到页面或文件 */
   sources?: WikiSource[];
+  reasoning?: string;
+  steps?: Array<{ id: string; tool: string; label: string; status: "running" | "done" | "error" }>;
+  progress?: string[];
 };
 
 const TEXT_EXTS = new Set([
