@@ -249,7 +249,8 @@
 /* —— 移动端适配（< 768px） —— */
 @media (max-width: 767px) {
   .spotlight-root {
-    place-items: stretch;
+    /* 只拉满宽度。stretch 会把面板撑满整屏，结果下面空出一大块。 */
+    place-items: start stretch;
     padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
@@ -258,6 +259,12 @@
     width: 100%;
     max-height: 100%;
     border-radius: 14px;
+  }
+
+  /* 手机没有方向键、Enter、Esc，底部提示和搜索栏里的 esc 都不显示。 */
+  .spotlight-foot,
+  .spotlight-kbd {
+    display: none;
   }
 
   .spotlight-list {
