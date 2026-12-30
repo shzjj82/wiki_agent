@@ -61,6 +61,7 @@
 
   .notion-editor .tc-wrap {
     overflow-x: auto;
+    overflow-y: hidden;
   }
 }
 

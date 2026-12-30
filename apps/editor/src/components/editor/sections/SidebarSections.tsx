@@ -210,7 +210,6 @@ function LoadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
 
 type TreeHandlers = {
   selectedId?: string;
-  query?: string;
   onOpen: (id: string) => void;
   onCreateChild: (parentId: string) => void;
   onDelete: (id: string) => void;
@@ -235,14 +234,12 @@ type Props = TreeHandlers & {
   teamsFailed?: boolean;
   onRetryTeams?: () => void;
   onOpenPersonal?: () => void;
-  onSearchContent?: () => void;
   shareEpoch?: number;
 };
 
 function SidebarSectionsInner({
   nodes,
   teams,
-  query = "",
   selectedId,
   canCreateInTeam,
   onCreateInSection,
@@ -256,7 +253,6 @@ function SidebarSectionsInner({
   teamsFailed = false,
   onRetryTeams,
   onOpenPersonal,
-  onSearchContent,
   onOpen,
   onCreateChild,
   onDelete,
@@ -307,11 +303,7 @@ function SidebarSectionsInner({
   }, [session, favoritesRound]);
 
   const personal = useMemo(() => nodes.filter((node) => !node.teamId), [nodes]);
-  const needle = query.trim().toLowerCase();
-  const visibleFavorites = useMemo(() => {
-    if (!needle) return favorites;
-    return favorites.filter((item) => `${item.title} ${item.sharedBy ?? ""}`.toLowerCase().includes(needle));
-  }, [favorites, needle]);
+  const visibleFavorites = favorites;
   const byTeam = useMemo(() => {
     const map = new Map<string, PageNode[]>();
     for (const team of teams) {
@@ -335,12 +327,8 @@ function SidebarSectionsInner({
     });
   }
 
-  /** 搜标题一篇都没有时，提示去命令面板搜正文 */
-  const noTitleMatch = needle !== "" && !nodes.some((node) => pageTitle(node.title).toLowerCase().includes(needle));
-
   const treeShared = {
     selectedId,
-    query,
     onOpen,
     onCreateChild,
     onDelete,
@@ -376,15 +364,6 @@ function SidebarSectionsInner({
           </CollapsibleContent>
         ) : null}
       </Collapsible>
-
-      {noTitleMatch && onSearchContent ? (
-        <div className="flex flex-col items-start gap-1 px-2 text-xs text-muted-foreground">
-          <p>{t("sidebar.searchTitleOnly")}</p>
-          <Button type="button" variant="outline" size="xs" onClick={onSearchContent}>
-            {t("sidebar.searchContent")}
-          </Button>
-        </div>
-      ) : null}
 
       {visibleFavorites.length > 0 || favoritesFailed ? (
         <Collapsible open={isOpen("favorites")} className="flex flex-col gap-0.5">

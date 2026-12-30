@@ -69,15 +69,6 @@ function WorkspaceShell() {
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
-  const [query, setQuery] = useState("");
-  /** 侧栏过滤用防抖后的关键字，避免每个字都重建整棵树 */
-  const [sidebarQuery, setSidebarQuery] = useState("");
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSidebarQuery(query), 200);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
   useEffect(() => {
     if (!isMobile) setSidebarOpen(false);
   }, [isMobile]);
@@ -269,7 +260,7 @@ function WorkspaceShell() {
     const target = recent ?? personal[0]?.id;
     if (target) onSidebarOpen(target);
   }, [onSidebarOpen]);
-  const onSearchContent = useCallback(() => commandsRef.current?.openSearch(), []);
+  const onSearch = useCallback(() => commandsRef.current?.openSearch(), []);
   const onSidebarCreateChild = useCallback((parentId: string) => void commandsRef.current?.createPage(parentId), []);
   const onSidebarCreateInSection = useCallback((teamId: string | null) => void commandsRef.current?.createPage(null, teamId), []);
   const onSidebarDelete = useCallback((id: string) => commandsRef.current?.removePage(id), []);
@@ -350,16 +341,13 @@ function WorkspaceShell() {
           widthRef={sidebarWidthRef}
           onWidth={setSidebarWidth}
           onClose={() => setSidebarOpen(false)}
-          query={query}
-          onQuery={setQuery}
           nodes={nodes}
           pagesLoading={Boolean(session) && !pagesReady}
           teams={session ? teams : EMPTY_TEAMS}
           teamsFailed={teamsFailed}
           onRetryTeams={reloadTeams}
           onOpenPersonal={openTeamId ? onOpenPersonal : undefined}
-          onSearchContent={onSearchContent}
-          sidebarQuery={sidebarQuery}
+          onSearch={onSearch}
           selectedId={selectedPageId ?? undefined}
           shareEpoch={shareEpoch}
           session={session}

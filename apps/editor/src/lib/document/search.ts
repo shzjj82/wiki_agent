@@ -7,6 +7,8 @@ export type SearchDoc = { id: string; title: string; text: string; updatedAt: st
 export type SearchHit = {
   id: string;
   title: string;
+  /** 标题命中，或只有正文命中 */
+  match: "title" | "content";
   /** 命中正文时的上下文片段，match 是命中的原文 */
   snippet?: { before: string; match: string; after: string };
 };
@@ -195,7 +197,7 @@ function snippetAt(text: string, index: number, length: number): SearchHit["snip
   };
 }
 
-export function searchDocs(docs: SearchDoc[], query: string, limit = 8): SearchHit[] {
+export function searchDocs(docs: SearchDoc[], query: string, limit = 12): SearchHit[] {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) {
     return [];
@@ -210,18 +212,21 @@ export function searchDocs(docs: SearchDoc[], query: string, limit = 8): SearchH
     const inTitle = terms.filter((term) => title.includes(term)).length;
     const bodyTerm = terms.find((term) => text.includes(term));
     const index = bodyTerm ? text.indexOf(bodyTerm) : -1;
+    const titleHit = inTitle === terms.length;
     scored.push({
       hit: {
         id: doc.id,
         title: doc.title,
-        snippet: index >= 0 && inTitle < terms.length ? snippetAt(doc.text, index, bodyTerm!.length) : undefined,
+        match: titleHit ? "title" : "content",
+        snippet: !titleHit && index >= 0 ? snippetAt(doc.text, index, bodyTerm!.length) : undefined,
       },
-      score: inTitle * 10 + (index >= 0 ? 1 : 0),
+      score: titleHit ? 20 + (index >= 0 ? 1 : 0) : inTitle * 10 + (index >= 0 ? 1 : 0),
       updatedAt: doc.updatedAt,
     });
   }
   scored.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt));
-  return scored.slice(0, limit).map((item) => item.hit);
+  const hits = scored.map((item) => item.hit);
+  return [...hits.filter((hit) => hit.match === "title"), ...hits.filter((hit) => hit.match === "content")].slice(0, limit);
 }
 
 const WIKI_STOP = new Set([

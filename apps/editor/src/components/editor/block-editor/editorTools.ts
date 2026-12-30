@@ -4,9 +4,7 @@ import Header from "@editorjs/header";
 import List from "@editorjs/list";
 import Quote from "@editorjs/quote";
 import { TableBlockTool } from "./tools/TableBlockTool";
-import { AiAssistTriggerTool } from "./tools/AiAssistTriggerTool";
 import { ColorBackgroundSlashTool, ColorTextSlashTool } from "./tools/ColorSlashTool";
-import { AskAiInlineTool } from "./tools/AskAiInlineTool";
 import { ClearFormatInlineTool, TextColorInlineTool } from "./tools/FormatInlineTool";
 import { BoldInlineTool, InlineCodeTool, StrikeInlineTool, UnderlineInlineTool } from "./tools/MarkInlineTool";
 import CommentInlineTool from "./tools/CommentInlineTool";
@@ -34,14 +32,12 @@ export type EditorToolHost = {
   pageIdRef: MutableRefObject<string | undefined>;
   onTodoDetailRef: MutableRefObject<((request: TodoBlockDetailRequest) => void) | undefined>;
   confirmRemoveRef: MutableRefObject<(name: string) => Promise<boolean>>;
-  onAskRef: MutableRefObject<((text: string) => void) | undefined>;
   onOpenRef: MutableRefObject<((pageId: string) => void) | undefined>;
   resolveTitleRef: MutableRefObject<((pageId: string) => string | undefined) | undefined>;
   onCreateRef: MutableRefObject<(() => Promise<PageLinkData>) | undefined>;
   onUploadRef: MutableRefObject<((file: File) => Promise<AttachmentData>) | undefined>;
   onOpenFileRef: MutableRefObject<((data: AttachmentData, replace: (next: AttachmentData) => void) => void) | undefined>;
   onConfirmDeleteRef: MutableRefObject<((name: string) => Promise<boolean>) | undefined>;
-  onAiRef: MutableRefObject<((blockIndex: number) => void) | undefined>;
 };
 
 /** Editor.js 工具表。页面和嵌入态共用同一套注册，产品开关留在调用方。 */
@@ -125,12 +121,6 @@ export function createEditorTools(host: EditorToolHost) {
     ...(embed
       ? {}
       : {
-          askAi: {
-            class: AskAiInlineTool as unknown as typeof Header,
-            config: {
-              onAsk: (text: string) => host.onAskRef.current?.(text),
-            },
-          },
           comment: {
             class: CommentInlineTool as unknown as typeof Header,
           },
@@ -172,16 +162,6 @@ export function createEditorTools(host: EditorToolHost) {
         confirmDelete: (name: string) => host.onConfirmDeleteRef.current?.(name) ?? Promise.resolve(true),
       },
     },
-    ...(embed
-      ? {}
-      : {
-          aiAssist: {
-            class: AiAssistTriggerTool as unknown as typeof Header,
-            config: {
-              onInvoke: ({ blockIndex }: { blockIndex: number }) => host.onAiRef.current?.(blockIndex),
-            },
-          },
-        }),
     colorText: {
       class: ColorTextSlashTool as unknown as typeof Header,
     },

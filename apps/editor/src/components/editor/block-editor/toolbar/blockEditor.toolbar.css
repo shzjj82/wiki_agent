@@ -648,8 +648,7 @@
 }
 
 .notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="list"],
-.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="delimiter"],
-.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="aiAssist"] {
+.notion-editor .ce-popover--inline .ce-popover--nested .ce-popover-item[data-item-name="delimiter"] {
   margin-top: 6px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in oklab, var(--border, #e9e9e7) 80%, transparent);

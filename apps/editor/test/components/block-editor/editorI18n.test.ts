@@ -23,7 +23,7 @@ describe("editorI18n", () => {
     await setAppLocale("en");
     const messages = editorI18n().messages;
     expect(messages.toolNames["Todo · todo"]).toBe("Todo");
-    expect(messages.toolNames["AI Chat · ai"]).toBe("AI Chat");
+    expect(messages.toolNames["Subpage · page"]).toBe("Subpage");
     expect(messages.toolNames["Heading 1"]).toBe("Heading 1");
     expect(messages.ui.popover.Filter).toBe("Filter");
   });

@@ -20,6 +20,8 @@
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
+  /* overflow-x:auto 会把 overflow-y 算成 auto。列变窄再拉回后，多出来的高度会留下竖向滚动条。 */
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
 }
 

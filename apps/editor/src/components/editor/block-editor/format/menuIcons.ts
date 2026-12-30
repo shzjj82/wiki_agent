@@ -16,7 +16,6 @@ export const menuIcons = {
   page: lucideSvg("file-text"),
   image: lucideSvg("image"),
   file: lucideSvg("paperclip"),
-  ai: lucideSvg("sparkles"),
   code: lucideSvg("code"),
   toggle: lucideSvg("chevron-right"),
 };

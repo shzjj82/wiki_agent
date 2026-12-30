@@ -108,7 +108,6 @@ const BLOCK_ICONS: Record<string, string> = {
   image: menuIcons.image,
   file: menuIcons.file,
   page: menuIcons.page,
-  ai: menuIcons.ai,
   video: lucideSvg("video", 16),
 };
 

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { CircleArrowUp, Search, Settings, Users, X } from "lucide-react";
 import { AppSettings } from "@/components/settings/app";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NotifyBell } from "@/components/editor/notify";
 import { SidebarSections } from "@/components/editor/sections";
 import { cn } from "@/lib/utils";
@@ -32,12 +31,9 @@ type Props = {
   widthRef: MutableRefObject<number>;
   onWidth: (width: number) => void;
   onClose: () => void;
-  query: string;
-  onQuery: (query: string) => void;
   nodes: PageNode[];
   pagesLoading: boolean;
   teams: TeamInfo[];
-  sidebarQuery: string;
   selectedId?: string;
   shareEpoch: number;
   session: RemoteSession | null;
@@ -54,7 +50,7 @@ type Props = {
   onRetryTeams: () => void;
   /** 只在看空团队时传入：点「个人文章」回到最近的个人文档 */
   onOpenPersonal?: () => void;
-  onSearchContent: () => void;
+  onSearch: () => void;
   onOpen: (id: string) => void;
   onOpenPage: (id: string) => void | Promise<void>;
   onCreateChild: (parentId: string) => void;
@@ -75,12 +71,9 @@ export function EditorSidebar({
   widthRef,
   onWidth,
   onClose,
-  query,
-  onQuery,
   nodes,
   pagesLoading,
   teams,
-  sidebarQuery,
   selectedId,
   shareEpoch,
   session,
@@ -96,7 +89,7 @@ export function EditorSidebar({
   teamsFailed,
   onRetryTeams,
   onOpenPersonal,
-  onSearchContent,
+  onSearch,
   onOpen,
   onOpenPage,
   onCreateChild,
@@ -167,27 +160,25 @@ export function EditorSidebar({
           </Button>
         </div>
       ) : null}
-      <div className="relative mb-3">
+      <button
+        type="button"
+        className="relative mb-3 flex h-8 w-full items-center rounded-md border border-input bg-background pl-7 text-left text-sm text-muted-foreground"
+        aria-label={t("app.search")}
+        onClick={onSearch}
+      >
         <Search
           {...iconProps}
           size={14}
           className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
         />
-        <Input
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder={t("app.search")}
-          aria-label={t("app.search")}
-          className="h-8 bg-background pl-7"
-        />
-      </div>
+        {t("app.search")}
+      </button>
       {pagesLoading ? (
         <p className="px-1 text-sm text-muted-foreground">{t("app.loadingPages")}</p>
       ) : (
       <SidebarSections
         nodes={nodes}
         teams={teams}
-        query={sidebarQuery}
         selectedId={selectedId}
         shareEpoch={shareEpoch}
         session={session}
@@ -203,7 +194,6 @@ export function EditorSidebar({
         teamsFailed={teamsFailed}
         onRetryTeams={onRetryTeams}
         onOpenPersonal={onOpenPersonal}
-        onSearchContent={onSearchContent}
         onOpen={onOpen}
         onCreateChild={onCreateChild}
         onDelete={onDelete}

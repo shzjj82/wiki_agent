@@ -36,7 +36,7 @@ export type EditorHistoryApi = {
   canRedo: boolean;
 };
 
-const inlineTools = ["bold", "italic", "underline", "strike", "inlineCode", "link", "textColor", "clearFormat", "comment", "askAi"];
+const inlineTools = ["bold", "italic", "underline", "strike", "inlineCode", "link", "textColor", "clearFormat", "comment"];
 
 /** page=文档页全功能；embed=嵌入详情等场景，不含子页面 / 待办 / AI */
 export type BlockEditorVariant = "page" | "embed";
@@ -51,8 +51,6 @@ type Props = {
   /** 链接菜单要搜的页面，和侧栏是同一份 */
   linkPages?: LinkPage[];
   onReady?: (editor: EditorJS | null) => void;
-  onAi?: (blockIndex: number) => void;
-  onAskSelection?: (text: string) => void;
   onUploadFile?: (file: File) => Promise<AttachmentData>;
   onUploadError?: (message: string) => void;
   onOpenFile?: (data: AttachmentData, replace: (next: AttachmentData) => void) => void;
@@ -86,8 +84,6 @@ export function BlockEditor({
   resolvePageTitle,
   linkPages,
   onReady,
-  onAi,
-  onAskSelection,
   onUploadFile,
   onUploadError,
   onOpenFile,
@@ -128,16 +124,12 @@ export function BlockEditor({
   const resolveTitleRef = useRef(resolvePageTitle);
   const linkPagesRef = useRef(linkPages ?? []);
   const onReadyRef = useRef(onReady);
-  const onAiRef = useRef(onAi);
-  const onAskRef = useRef(onAskSelection);
   onChangeRef.current = onChange;
   onOpenRef.current = onOpenPage;
   onCreateRef.current = onCreateChild;
   resolveTitleRef.current = resolvePageTitle;
   linkPagesRef.current = linkPages ?? [];
   onReadyRef.current = onReady;
-  onAiRef.current = onAi;
-  onAskRef.current = onAskSelection;
   const onUploadRef = useRef(onUploadFile);
   const onUploadErrorRef = useRef(onUploadError);
   const onOpenFileRef = useRef(onOpenFile);
@@ -169,9 +161,7 @@ export function BlockEditor({
   const initialRef = useRef(doc);
   const inlineToolbar = embed
     ? ["link", "bold", "italic", "underline", "strike", "inlineCode", "textColor", "clearFormat"]
-    : readOnly
-      ? inlineTools.filter((name) => name !== "askAi")
-      : inlineTools;
+    : inlineTools;
   const history = useDocHistory();
   const readColorStyle = useColorStyle();
   const readColorStyleRef = useRef(readColorStyle);
@@ -218,14 +208,12 @@ export function BlockEditor({
       pageIdRef,
       onTodoDetailRef,
       confirmRemoveRef,
-      onAskRef,
       onOpenRef,
       resolveTitleRef,
       onCreateRef,
       onUploadRef,
       onOpenFileRef,
       onConfirmDeleteRef,
-      onAiRef,
       readyRef,
       editorInstanceRef,
       history,
@@ -519,21 +507,6 @@ export function BlockEditor({
     });
   }, [history.canUndo, history.canRedo]);
 
-  /** 呼出 AI */
-  function openAi() {
-    const editor = editorInstanceRef.current;
-    if (!editor) {
-      return;
-    }
-    let index: number;
-    try {
-      index = Math.max(0, editor.blocks.getCurrentBlockIndex());
-    } catch {
-      index = 0;
-    }
-    onAiRef.current?.(index);
-  }
-
   /* 光标在块之间移动时刷新底栏的样式高亮 */
   useEffect(() => {
     const holder = holderRef.current;
@@ -630,7 +603,6 @@ export function BlockEditor({
               onRefresh={onRefresh}
               onInsert={openBlockMenu}
               onStyle={applyBlockStyle}
-              onAi={openAi}
               onSettings={openBlockSettings}
             />,
             barSlot,

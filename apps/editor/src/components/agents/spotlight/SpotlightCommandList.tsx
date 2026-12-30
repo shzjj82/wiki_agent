@@ -1,24 +1,21 @@
 import type { ReactNode } from "react";
-import { BookOpen, FileText, PenLine, Search } from "lucide-react";
+import { BookOpen, FileText, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 export type SpotlightCommandItem = {
   id: string;
-  kind: "action" | "page";
-  title: string;
+  kind: "action" | "title" | "content";
+  title: ReactNode;
   subtitle?: ReactNode;
-  icon?: "robot" | "search" | "book";
+  icon?: "search" | "book";
 };
 
 function ActionIcon({ icon }: { icon?: SpotlightCommandItem["icon"] }) {
   if (icon === "book") {
     return <BookOpen size={22} />;
   }
-  if (icon === "search") {
-    return <Search size={22} />;
-  }
-  return <PenLine size={22} />;
+  return <Search size={22} />;
 }
 
 type Props = {
@@ -29,7 +26,11 @@ type Props = {
   onSelect: (item: SpotlightCommandItem) => void;
 };
 
-const GROUP_LABEL = { action: "spotlight.commands", page: "spotlight.pages" } as const;
+const GROUP_LABEL = {
+  action: "spotlight.commands",
+  title: "spotlight.titleMatches",
+  content: "spotlight.contentMatches",
+} as const;
 
 export function SpotlightCommandList({ items, active, loading, onActiveChange, onSelect }: Props) {
   const { t } = useTranslation();
@@ -50,12 +51,12 @@ export function SpotlightCommandList({ items, active, loading, onActiveChange, o
                 type="button"
                 role="option"
                 aria-selected={index === active}
-                className={cn("spotlight-item", item.kind === "page" && "is-page", index === active && "is-active")}
+                className={cn("spotlight-item", item.kind !== "action" && "is-page", index === active && "is-active")}
                 onMouseEnter={() => onActiveChange(index)}
                 onClick={() => onSelect(item)}
               >
                 <span className="spotlight-item-icon" aria-hidden>
-                  {item.kind === "page" ? <FileText size={18} /> : <ActionIcon icon={item.icon} />}
+                  {item.kind === "action" ? <ActionIcon icon={item.icon} /> : <FileText size={18} />}
                 </span>
                 <span className="spotlight-item-copy">
                   <span className="spotlight-item-title">{item.title}</span>

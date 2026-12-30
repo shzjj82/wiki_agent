@@ -145,14 +145,12 @@ export function mountBlockEditor(host: EditorHost): (() => void) | undefined {
       pageIdRef: host.pageIdRef,
       onTodoDetailRef: host.onTodoDetailRef,
       confirmRemoveRef: host.confirmRemoveRef,
-      onAskRef: host.onAskRef,
       onOpenRef: host.onOpenRef,
       resolveTitleRef: host.resolveTitleRef,
       onCreateRef: host.onCreateRef,
       onUploadRef: host.onUploadRef,
       onOpenFileRef: host.onOpenFileRef,
       onConfirmDeleteRef: host.onConfirmDeleteRef,
-      onAiRef: host.onAiRef,
     }),
     onReady() {
       host.readyRef.current = true;

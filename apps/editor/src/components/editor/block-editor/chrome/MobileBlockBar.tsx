@@ -65,11 +65,10 @@ type BarProps = {
   onRefresh?: () => void;
   onInsert: () => void;
   onStyle: (tool: string, data?: Record<string, unknown>) => void;
-  onAi: () => void;
   onSettings: () => void;
 };
 
-export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo, canRedo, onUndo, onRedo, refreshing, onRefresh, onInsert, onStyle, onAi, onSettings }: BarProps) {
+export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo, canRedo, onUndo, onRedo, refreshing, onRefresh, onInsert, onStyle, onSettings }: BarProps) {
   const { t } = useTranslation();
   /** 代码块不提供正文样式快捷键：那些转换对代码没有意义 */
   const showStyleShortcuts = blockKind !== "code";
@@ -145,11 +144,6 @@ export function MobileBlockBar({ barRef, keyboardOpen, embed, blockKind, canUndo
       ) : (
         <div className="min-w-0 flex-1" />
       )}
-      {!embed ? (
-        <button type="button" aria-label={t("app.aiChatTitle")} className={barButtonClass} onPointerDown={keepEditorFocus} onMouseDown={keepEditorFocus} onClick={onAi}>
-          <span className="text-xs font-semibold leading-none tracking-wide">AI</span>
-        </button>
-      ) : null}
       <button type="button" aria-label={t("app.blockActions")} className={barButtonClass} onPointerDown={keepEditorFocus} onMouseDown={keepEditorFocus} onClick={onSettings}>
         <Ellipsis {...barIconProps} />
       </button>

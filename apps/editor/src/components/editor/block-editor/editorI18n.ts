@@ -29,7 +29,6 @@ function editorMessages() {
   const unorderedList = t("editorJs.unorderedList");
   const orderedList = t("editorJs.orderedList");
   const convertTo = t("editorJs.convertTo");
-  const writingAi = t("editorJs.writingAi");
 
   return {
     ui: {
@@ -79,10 +78,7 @@ function editorMessages() {
       "Inline code": t("editorJs.inlineCode"),
       "Text color": t("blockEditor.colorText"),
       "Clear formatting": t("editorJs.clearFormatting"),
-      AI: t("editorJs.ai"),
       Comment: t("comment.add"),
-      "AI Chat · ai": t("editorJs.aiChat"),
-      "Writing · ai": writingAi,
       "Subpage · page": t("editorJs.subpage"),
       "File · file": t("editorJs.file"),
       "Image · image": t("editorJs.image"),

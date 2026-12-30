@@ -187,7 +187,8 @@ export class TableBlockTool extends Base {
 
   private moveHandles(grid: HTMLElement, row: HTMLElement, columns: number) {
     const widths = this.widths && this.widths.length === columns ? this.widths : equalWidths(columns);
-    const height = `${grid.scrollHeight}px`;
+    // 手柄挂在首行里。用 scrollHeight 会把手柄自己的旧高度算进去，列宽恢复后表格就留下一条竖向滚动条。
+    const height = `${tableBodyHeight(grid)}px`;
     let acc = 0;
     row.querySelectorAll<HTMLButtonElement>(".tc-col-resize").forEach((handle, index) => {
       acc += widths[index] ?? 0;
@@ -287,6 +288,11 @@ export class TableBlockTool extends Base {
     const box = cell.getBoundingClientRect();
     toolbox.style.left = `${box.left + box.width / 2 - wrap.left}px`;
   };
+}
+
+/** 表格内容高度只按各行本身计算，不含列宽手柄撑出来的滚动区域。 */
+function tableBodyHeight(grid: HTMLElement): number {
+  return [...grid.querySelectorAll<HTMLElement>(":scope > .tc-row")].reduce((sum, item) => sum + item.offsetHeight, 0);
 }
 
 function readTableWidths(table: Element, columns: number): number[] | null {

@@ -142,8 +142,6 @@ type Props = {
   onCreateChild: () => Promise<PageLinkData>;
   resolvePageTitle: (pageId: string) => string | undefined;
   onEditorReady: (editor: EditorJS | null) => void;
-  onAi: (index: number) => void;
-  onAskSelection: (text: string) => void;
   onUploadFile: (file: File) => Promise<AttachmentData>;
   onUploadError: (message: string) => void;
   onOpenFile: (data: AttachmentData, replace: (next: AttachmentData) => void) => void;
@@ -203,8 +201,6 @@ export function EditorWorkspace(props: Props) {
     onCreateChild,
     resolvePageTitle,
     onEditorReady,
-    onAi,
-    onAskSelection,
     onUploadFile,
     onUploadError,
     onOpenFile,
@@ -488,8 +484,6 @@ export function EditorWorkspace(props: Props) {
             resolvePageTitle={resolvePageTitle}
             linkPages={nodes}
             onReady={onEditorReady}
-            onAi={onAi}
-            onAskSelection={onAskSelection}
             onUploadFile={onUploadFile}
             onUploadError={onUploadError}
             onOpenFile={onOpenFile}

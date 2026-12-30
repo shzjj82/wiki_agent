@@ -1,4 +1,4 @@
-export type ReturnPanel = "wiki" | "spotlight" | "work";
+export type ReturnPanel = "wiki" | "work";
 
 const KEY = "editor:return-panel";
 
@@ -16,7 +16,7 @@ export function takePanel(): ReturnPanel | null {
   try {
     const value = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
-    return value === "wiki" || value === "spotlight" || value === "work" ? value : null;
+    return value === "wiki" || value === "work" ? value : null;
   } catch {
     return null;
   }

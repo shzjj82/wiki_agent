@@ -91,11 +91,6 @@ export function EditorView() {
   const workEnabled = false;
   const [workOpen, setWorkOpen] = useState(false);
   const [workFocus, setWorkFocus] = useState(0);
-  const [spotlightLaunch, setSpotlightLaunch] = useState<{
-    actionId?: string;
-    insertIndex: number;
-    selection?: string;
-  } | null>(null);
   const [editorReady, setEditorReady] = useState(false);
   const bootCoverRef = useRef(true);
   const editorRef = useRef<EditorJS | null>(null);
@@ -249,18 +244,7 @@ export function EditorView() {
     return () => window.removeEventListener("popstate", onPop);
   }, [openPageRef]);
 
-  const openSpotlight = useCallback((opts?: { actionId?: string; insertIndex?: number; selection?: string }) => {
-    const editor = editorRef.current;
-    let index = opts?.insertIndex;
-    if (typeof index !== "number" || index < 0) {
-      const current = editor?.blocks.getCurrentBlockIndex();
-      index = typeof current === "number" && current >= 0 ? current : 0;
-    }
-    setSpotlightLaunch({
-      actionId: opts?.actionId,
-      insertIndex: index,
-      selection: opts?.selection,
-    });
+  const openSpotlight = useCallback(() => {
     setSpotlightReady(true);
     setSpotlightOpen(true);
   }, []);
@@ -276,7 +260,6 @@ export function EditorView() {
   const openWiki = useCallback(() => {
     setViewing(null);
     setSpotlightOpen(false);
-    setSpotlightLaunch(null);
     setWorkOpen(false);
     setWikiReady(true);
     setWikiOpen(true);
@@ -289,7 +272,6 @@ export function EditorView() {
     }
     setViewing(null);
     setSpotlightOpen(false);
-    setSpotlightLaunch(null);
     setWikiOpen(false);
     setWorkOpen(true);
     setWorkFocus((count) => count + 1);
@@ -303,8 +285,7 @@ export function EditorView() {
     if (!panel || !session) return;
     if (panel === "wiki") openWiki();
     else if (panel === "work") openWork();
-    else openSpotlight({ actionId: "ai-chat" });
-  }, [booted, syncAsking, session, openWiki, openWork, openSpotlight]);
+  }, [booted, syncAsking, session, openWiki, openWork]);
 
   const loadAskPages = useCallback(async () => {
     const docs = await loadSearchDocs(session, nodesRef.current);
@@ -333,7 +314,6 @@ export function EditorView() {
       event.preventDefault();
       if (spotlightOpen) {
         setSpotlightOpen(false);
-        setSpotlightLaunch(null);
         return;
       }
       openSpotlight();
@@ -567,8 +547,6 @@ export function EditorView() {
           editorRef.current = editor;
           setEditorReady(Boolean(editor));
         }}
-        onAi={(index) => openSpotlight({ actionId: "ai-chat", insertIndex: index })}
-        onAskSelection={(text) => openSpotlight({ actionId: "ai-chat", selection: text })}
         onUploadFile={uploadFile}
         onUploadError={setError}
         onOpenFile={(data, replace) => {
@@ -609,22 +587,9 @@ export function EditorView() {
       <Suspense fallback={null}>
       <EditorSpotlight
         open={spotlightOpen}
-        onOpenChange={(open) => {
-          setSpotlightOpen(open);
-          if (!open) {
-            setSpotlightLaunch(null);
-          }
-        }}
+        onOpenChange={setSpotlightOpen}
         actions={
           [
-            {
-              id: "ai-chat",
-              title: t("app.aiChatTitle"),
-              chip: t("app.aiChatChip"),
-              subtitle: t("app.aiChatSubtitle"),
-              keywords: "ai 写作 助手 聊天 chat gpt 智能 bubble",
-              icon: "robot",
-            },
             {
               id: "wiki-ask",
               title: t("wikiAsk.title"),
@@ -645,16 +610,10 @@ export function EditorView() {
               : []),
           ] satisfies SpotlightAction[]
         }
-        editor={editorReady ? editorRef.current : null}
-        pageId={page?.id}
-        insertIndex={spotlightLaunch?.insertIndex ?? 0}
-        launchActionId={spotlightLaunch?.actionId}
-        selection={spotlightLaunch?.selection}
         loadPages={loadAskPages}
         onOpenPage={(id, query) => void revealPage(id, query)}
         onAskWiki={openWiki}
         onAskWork={openWork}
-        onLogin={() => loginFrom("spotlight")}
       />
       </Suspense>
       ) : null}
