@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatVersionTime } from "@/lib/document/version";
+import { documentVersion, formatVersionTime } from "@/lib/document/version";
 import type { RemoteDocumentChange } from "@/hooks/usePageActions";
 
 type Props = {
@@ -45,7 +45,9 @@ export function DocumentChangedDialog({
   const deleted = change?.action === "deleted";
   const dirty = Boolean(change?.hasLocalChanges);
   const currentTime = change ? formatVersionTime(change.currentVersion, i18n.language) : "";
-  const remoteTime = change ? formatVersionTime(change.remoteVersion, i18n.language) : "";
+  const remoteTime = change
+    ? formatVersionTime(change.remoteVersion || documentVersion(change.remoteUpdatedAt), i18n.language)
+    : "";
 
   return (
     <Dialog open={change !== null} onOpenChange={(open) => !open && !busy && onDismiss()}>
@@ -85,16 +87,14 @@ export function DocumentChangedDialog({
               <div className="rounded-lg border border-border/70 bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span>{t("collab.currentVersion")}</span>
-                  <span className="font-mono text-foreground/80">
-                    {currentTime ? `${currentTime} · ` : ""}
-                    {change.currentVersion || "-"}
+                  <span className="tabular-nums text-foreground/80">
+                    {currentTime || "-"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span>{t("collab.latestVersion")}</span>
-                  <span className="font-mono font-medium text-foreground">
-                    {remoteTime ? `${remoteTime} · ` : ""}
-                    {change.remoteVersion}
+                  <span className="tabular-nums font-medium text-foreground">
+                    {remoteTime || "-"}
                   </span>
                 </div>
               </div>

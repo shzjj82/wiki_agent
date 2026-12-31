@@ -1,31 +1,68 @@
-import { Check, ChevronDown, Sparkles, Zap } from "lucide-react";
+import { Brain, Check, ChevronDown, Sparkles, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import type { AiChatMode } from "@/lib/ai/client";
+import type { AiChatMode, AiReasoningEffort } from "@/lib/ai/client";
 import { cn } from "@/lib/utils";
 import { ComposerMenu } from "./composerMenu";
 
-const MODES = [
-  { id: "fast", icon: Zap, label: "wikiAsk.modeFast", hint: "wikiAsk.modeFastHint" },
-  { id: "deep", icon: Sparkles, label: "wikiAsk.modeDeep", hint: "wikiAsk.modeDeepHint" },
+const OPTIONS = [
+  {
+    key: "fast",
+    mode: "fast" as AiChatMode,
+    effort: undefined as AiReasoningEffort | undefined,
+    icon: Zap,
+    label: "wikiAsk.modeFast",
+    shortLabel: "wikiAsk.modeFast",
+    hint: "wikiAsk.modeFastHint",
+  },
+  {
+    key: "deep:low",
+    mode: "deep" as AiChatMode,
+    effort: "low" as AiReasoningEffort | undefined,
+    icon: Sparkles,
+    label: "wikiAsk.modeDeepLow",
+    shortLabel: "wikiAsk.modeDeepLow",
+    hint: "wikiAsk.modeDeepLowHint",
+  },
+  {
+    key: "deep:high",
+    mode: "deep" as AiChatMode,
+    effort: "high" as AiReasoningEffort | undefined,
+    icon: Sparkles,
+    label: "wikiAsk.modeDeepHigh",
+    shortLabel: "wikiAsk.modeDeepHigh",
+    hint: "wikiAsk.modeDeepHighHint",
+  },
+  {
+    key: "deep:max",
+    mode: "deep" as AiChatMode,
+    effort: "max" as AiReasoningEffort | undefined,
+    icon: Brain,
+    label: "wikiAsk.modeDeepMax",
+    shortLabel: "wikiAsk.modeDeepMax",
+    hint: "wikiAsk.modeDeepMaxHint",
+  },
 ] as const;
 
 export function ModePicker({
   mode,
+  reasoningEffort,
   mobile,
   disabled,
   onChange,
   onClosed,
 }: {
   mode: AiChatMode;
+  reasoningEffort: AiReasoningEffort;
   mobile: boolean;
   disabled: boolean;
-  onChange: (mode: AiChatMode) => void;
+  onChange: (mode: AiChatMode, effort?: AiReasoningEffort) => void;
   onClosed?: () => void;
 }) {
   const { t: tr } = useTranslation();
-  const current = MODES.find((item) => item.id === mode) ?? MODES[0];
+  const activeKey = mode === "fast" ? "fast" : `deep:${reasoningEffort}`;
+  const current = OPTIONS.find((item) => item.key === activeKey) ?? OPTIONS[2];
   const CurrentIcon = current.icon;
   return (
     <ComposerMenu
@@ -43,15 +80,15 @@ export function ModePicker({
           className="h-8 min-w-0 shrink gap-1 rounded-full px-2.5 text-xs font-normal text-muted-foreground"
         >
           <CurrentIcon />
-          <span className="truncate">{tr(current.label)}</span>
+          <span className="truncate">{tr(current.shortLabel)}</span>
           <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
         </Button>
       )}
     >
       {(close) =>
-        MODES.map((item) => {
+        OPTIONS.map((item) => {
           const Icon = item.icon;
-          const selected = item.id === mode;
+          const selected = item.key === activeKey;
           const body = (
             <>
               <Icon size={mobile ? 18 : 16} className="mt-0.5 shrink-0 text-muted-foreground" />
@@ -64,12 +101,12 @@ export function ModePicker({
           );
           return mobile ? (
             <button
-              key={item.id}
+              key={item.key}
               type="button"
               aria-pressed={selected}
               className={cn("flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left active:bg-muted", selected && "bg-muted/60")}
               onClick={() => {
-                onChange(item.id);
+                onChange(item.mode, item.effort);
                 close();
               }}
             >
@@ -77,13 +114,13 @@ export function ModePicker({
             </button>
           ) : (
             <DropdownMenuItem
-              key={item.id}
+              key={item.key}
               role="menuitemradio"
               aria-checked={selected}
               aria-label={tr(item.label)}
               className="h-auto cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2"
               onSelect={() => {
-                onChange(item.id);
+                onChange(item.mode, item.effort);
                 close();
               }}
             >

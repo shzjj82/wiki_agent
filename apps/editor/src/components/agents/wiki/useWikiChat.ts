@@ -7,6 +7,7 @@ import {
   getAgentConversation,
   listAgentConversations,
   type AiChatMode,
+  type AiReasoningEffort,
 } from "@/lib/ai/client";
 import { closeProcess } from "@/lib/ai/chatProcess";
 import { runChatTurn, type TurnSnapshot } from "@/lib/ai/mcp/turn";
@@ -54,6 +55,7 @@ type Options = {
 };
 
 const MODE_KEY = "editor:wiki-chat-mode";
+const EFFORT_KEY = "editor:wiki-chat-reasoning-effort";
 
 function loadMode(): AiChatMode {
   try {
@@ -66,6 +68,23 @@ function loadMode(): AiChatMode {
 function saveMode(mode: AiChatMode) {
   try {
     localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    /* 记不住也不影响这一次 */
+  }
+}
+
+function loadReasoningEffort(): AiReasoningEffort {
+  try {
+    const raw = localStorage.getItem(EFFORT_KEY);
+    return raw === "low" || raw === "max" ? raw : "high";
+  } catch {
+    return "high";
+  }
+}
+
+function saveReasoningEffort(effort: AiReasoningEffort) {
+  try {
+    localStorage.setItem(EFFORT_KEY, effort);
   } catch {
     /* 记不住也不影响这一次 */
   }
@@ -92,11 +111,14 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
   const [grants, setGrants] = useState<SkillGrants>(() => loadSkillGrants());
   const [pendingSkills, setPendingSkills] = useState<SkillCall[]>([]);
   const [mode, setModeState] = useState<AiChatMode>(loadMode);
+  const [reasoningEffort, setReasoningEffortState] = useState<AiReasoningEffort>(loadReasoningEffort);
   const [deepAvailable, setDeepAvailable] = useState(false);
   const [nativeTools, setNativeTools] = useState(false);
   const mcp = useMcp({ open, loggedIn, native: nativeTools, host: mcpHost });
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const reasoningEffortRef = useRef(reasoningEffort);
+  reasoningEffortRef.current = reasoningEffort;
   const deepAvailableRef = useRef(deepAvailable);
   deepAvailableRef.current = deepAvailable;
   const pageIdRef = useRef(pageId);
@@ -136,9 +158,18 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
     };
   }, [open, loggedIn]);
 
-  const setMode = (next: AiChatMode) => {
+  const setMode = (next: AiChatMode, effort?: AiReasoningEffort) => {
     setModeState(next);
     saveMode(next);
+    if (effort) {
+      setReasoningEffortState(effort);
+      saveReasoningEffort(effort);
+    }
+  };
+
+  const setReasoningEffort = (next: AiReasoningEffort) => {
+    setReasoningEffortState(next);
+    saveReasoningEffort(next);
   };
 
   useEffect(() => {
@@ -372,6 +403,7 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
         attachments: capImages(uploadedFiles),
         conversationId: threadIdRef.current,
         deep,
+        reasoningEffort: deep ? reasoningEffortRef.current : undefined,
         system: desktop ? `${t("wikiAsk.system")}\n${SKILL_SYSTEM}` : t("wikiAsk.system"),
         pageId: pageIdRef.current,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -573,6 +605,8 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
     copyReply,
     mode,
     setMode,
+    reasoningEffort,
+    setReasoningEffort,
     deepAvailable,
     allowSkill,
     mcp,

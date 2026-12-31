@@ -1,5 +1,5 @@
 import type { AiAttachment } from "@myblog/shared";
-import type { AiChatReply, AiChatStreamHandlers, ClientToolResult, aiChat } from "@/lib/ai/client";
+import type { AiChatReply, AiChatStreamHandlers, AiReasoningEffort, ClientToolResult, aiChat } from "@/lib/ai/client";
 import {
   appendNote,
   appendReasoning,
@@ -61,6 +61,7 @@ export type TurnOptions = {
   attachments: AiAttachment[];
   conversationId: string | null;
   deep: boolean;
+  reasoningEffort?: AiReasoningEffort;
   system: string;
   pageId?: string | null;
   timeZone?: string;
@@ -192,7 +193,13 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
     conversationId,
     rag: !viaDeep,
     ...(viaDeep
-      ? { mode: "deep" as const, pageId: options.pageId, timeZone: options.timeZone, locale: options.locale }
+      ? {
+          mode: "deep" as const,
+          ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
+          pageId: options.pageId,
+          timeZone: options.timeZone,
+          locale: options.locale,
+        }
       : { system: guide ? `${options.system}\n\n${guide}` : options.system }),
     ...(textual ? { keepRaw: true } : {}),
     ...(native

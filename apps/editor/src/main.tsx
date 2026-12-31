@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
-import { settleLocale } from "@/i18n";
+import { ensureInitialLocale, settleLocale } from "@/i18n";
 import { registerPwa } from "@/components/settings/pwa";
 import { bindExternalLinks } from "@/lib/openLink";
 import { applyFontStep } from "@/store/fontSize";
@@ -10,11 +10,12 @@ import "./styles/index.css";
 
 applyFontStep();
 
-void restorePersistedSession()
-  .catch(() => undefined)
-  .then(() => {
-    registerPwa();
-    bindExternalLinks();
-    createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);
-    void settleLocale().catch(() => undefined);
-  });
+void Promise.all([
+  restorePersistedSession().catch(() => undefined),
+  ensureInitialLocale().catch(() => undefined),
+]).then(() => {
+  registerPwa();
+  bindExternalLinks();
+  createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);
+  void settleLocale().catch(() => undefined);
+});

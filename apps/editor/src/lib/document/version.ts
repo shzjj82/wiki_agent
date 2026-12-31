@@ -66,14 +66,19 @@ export function formatVersionTime(version: number, locale?: string): string {
     return "";
   }
   const now = new Date();
+  const sameYear = date.getFullYear() === now.getFullYear();
   const sameDay =
-    date.getFullYear() === now.getFullYear() &&
+    sameYear &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
   try {
-    return new Intl.DateTimeFormat(locale || undefined, sameDay
-      ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
-      : { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false },
+    return new Intl.DateTimeFormat(
+      locale || undefined,
+      sameDay
+        ? { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
+        : sameYear
+          ? { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }
+          : { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false },
     ).format(date);
   } catch {
     return date.toISOString();

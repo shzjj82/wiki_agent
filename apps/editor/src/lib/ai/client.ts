@@ -19,11 +19,16 @@ export type AiStatusResult = {
   deep?: boolean;
   /** 后端声明能把客户端工具的调用交回来执行，见 docs/nestjs-client-tools.md */
   clientTools?: boolean;
+  /** 后端支持的深度推理等级列表 */
+  reasoningEfforts?: AiReasoningEffort[];
+  defaultReasoningEffort?: AiReasoningEffort;
   /** UNAUTHORIZED | AI_NOT_CONFIGURED | GATEWAY_UNAVAILABLE | FORBIDDEN | … */
   reason?: string;
 };
 
 export type AiChatMode = "fast" | "deep";
+
+export type AiReasoningEffort = "low" | "high" | "max";
 
 export type AiChatStep = ChatStep;
 
@@ -155,7 +160,14 @@ export async function aiStatus(): Promise<AiStatusResult> {
   }
 
   let response: Response;
-  type StatusData = { enabled?: boolean; model?: string | null; deep?: boolean; clientTools?: boolean };
+  type StatusData = {
+    enabled?: boolean;
+    model?: string | null;
+    deep?: boolean;
+    clientTools?: boolean;
+    reasoningEfforts?: unknown;
+    defaultReasoningEffort?: unknown;
+  };
   let json: Envelope<StatusData> | null;
   try {
     ({ response, json } = await requestAgentsJson<StatusData>(
@@ -182,11 +194,19 @@ export async function aiStatus(): Promise<AiStatusResult> {
   }
 
   const enabled = Boolean(json.data?.enabled);
+  const readEffort = (value: unknown): AiReasoningEffort | undefined =>
+    value === "low" || value === "high" || value === "max" ? value : undefined;
+  const reasoningEfforts = Array.isArray(json.data?.reasoningEfforts)
+    ? json.data.reasoningEfforts.map(readEffort).filter((item): item is AiReasoningEffort => Boolean(item))
+    : undefined;
+  const defaultReasoningEffort = readEffort(json.data?.defaultReasoningEffort);
   return {
     enabled,
     model: json.data?.model ?? null,
     deep: Boolean(json.data?.deep),
     clientTools: Boolean(json.data?.clientTools),
+    ...(reasoningEfforts?.length ? { reasoningEfforts } : {}),
+    ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
     reason: enabled ? undefined : "AI_NOT_CONFIGURED",
   };
 }
@@ -220,6 +240,7 @@ export async function aiChat(
     /** 根据 wiki 文档回答。只检索不聊天时不要走这里，改调 rag 接口。 */
     rag?: boolean;
     mode?: AiChatMode;
+    reasoningEffort?: AiReasoningEffort;
     pageId?: string | null;
     timeZone?: string;
     locale?: string;
@@ -252,6 +273,7 @@ export async function aiChat(
         ...(input.conversationId ? { conversationId: input.conversationId } : {}),
         ...(input.rag ? { rag: true } : {}),
         ...(input.mode === "deep" ? { mode: "deep" } : {}),
+        ...(input.mode === "deep" && input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
         ...(input.pageId ? { pageId: input.pageId } : {}),
         ...(input.timeZone ? { timeZone: input.timeZone } : {}),
         ...(input.locale ? { locale: input.locale } : {}),

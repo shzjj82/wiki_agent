@@ -187,6 +187,7 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
           chat.deepAvailable ? (
             <ModePicker
               mode={chat.mode}
+              reasoningEffort={chat.reasoningEffort}
               mobile={isMobile}
               disabled={chat.sending || !loggedIn}
               onChange={chat.setMode}

@@ -33,6 +33,13 @@ function draftKey(user: string, pageId: string): string {
 
 function cloneDraft(draft: Omit<PageDraft, "key">): PageDraft {
   const row: PageDraft = { ...draft, key: draftKey(draft.user, draft.pageId) };
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(row);
+    } catch {
+      // 含不可克隆代理对象时回退到 JSON 深拷贝
+    }
+  }
   return JSON.parse(JSON.stringify(row)) as PageDraft;
 }
 
@@ -64,15 +71,9 @@ function readMap(): Record<string, PageDraft> {
   return mapMemory;
 }
 
-/** 写入前丢掉缓存，避免另一个页签刚写下的草稿被整表盖掉。 */
-function readMapFresh(): Record<string, PageDraft> {
-  mapMemory = null;
-  mapRaw = null;
-  return { ...readMap() };
-}
-
 function putLocalRow(row: PageDraft): PageDraft {
-  const map = readMapFresh();
+  // readMap() 已按 localStorage 原文比对缓存；同页签打字时 O(1) 复用，跨页签写入仍会重新解析
+  const map = { ...readMap() };
   const chosen = chooseDraft(map[row.key] ?? null, row) ?? row;
   map[chosen.key] = chosen;
   writeMap(map);
