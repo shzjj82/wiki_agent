@@ -126,8 +126,6 @@ type Props = {
   onExport: (format: ExportFormat) => void;
   onDeletePage: () => void;
   onOpenWiki: () => void;
-  /** 浮窗盖在正文右下角时，正文底部多留一段滚动空间 */
-  chatOpen: boolean;
   workEnabled: boolean;
   onOpenWork: () => void;
   languageSwitch: ReactNode;
@@ -186,7 +184,6 @@ export function EditorWorkspace(props: Props) {
     onExport,
     onDeletePage,
     onOpenWiki,
-    chatOpen,
     workEnabled,
     onOpenWork,
     languageSwitch,
@@ -465,7 +462,7 @@ export function EditorWorkspace(props: Props) {
             ) : null}
           </span>
       </header>
-      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className={cn("min-h-0 min-w-0 flex-1", chatOpen && "editor-chat-open")} onDrop={onDrop}>
+      <FileDropZone hasPage={Boolean(page) && !emptyTeamId} className="min-h-0 min-w-0 flex-1" onDrop={onDrop}>
         {emptyTeamId ? (
           <EmptyState hasPages={false} teamName={emptyTeamName} canCreate={emptyTeamWritable} onCreate={() => onCreatePage(null, emptyTeamId)} onBack={onBackToPage} />
         ) : opening ? (

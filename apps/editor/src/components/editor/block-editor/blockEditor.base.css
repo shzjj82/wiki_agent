@@ -298,11 +298,6 @@
   padding-bottom: 40px !important;
 }
 
-/* 知识库浮窗开着时，最后几段也能滚到浮窗上方 */
-.editor-chat-open .notion-editor:not(.notion-editor--embed) .codex-editor__redactor {
-  padding-bottom: 70vh !important;
-}
-
 /* 整页历史回放：锁住高度 + Element Plus 式遮罩 loading（居中转圈 + 文案，无浮层按钮） */
 .notion-editor--history-applying {
   position: relative;

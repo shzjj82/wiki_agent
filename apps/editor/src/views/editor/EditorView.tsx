@@ -536,7 +536,6 @@ export function EditorView() {
           if (page) void removePage(page.id);
         }}
         onOpenWiki={openWiki}
-        chatOpen={wikiOpen && !isMobile}
         workEnabled={workEnabled}
         onOpenWork={openWork}
         languageSwitch={<LanguageSwitch onChange={(locale) => void switchLocale(locale)} />}
