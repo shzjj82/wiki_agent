@@ -71,7 +71,6 @@ export function ModePicker({
   const modelName = model?.trim() || "";
   const modeText = tr(mode === "deep" ? "wikiAsk.modeDeep" : "wikiAsk.modeFast");
   const effortText = EFFORT_LABELS[reasoningEffort];
-  const effortDisplay = mode === "deep" ? effortText : tr("wikiAsk.reasoningOff");
   const triggerPrimary = modelName || modeText;
   const triggerSecondary = modelName ? (mode === "deep" ? effortText : modeText) : mode === "deep" ? effortText : "";
   const ariaSummary = [modelName, modeText, mode === "deep" ? effortText : ""].filter(Boolean).join(" ");
@@ -131,17 +130,19 @@ export function ModePicker({
                   <ChevronRight className="size-4 opacity-60" />
                 </span>
               </button>
-              <button
-                type="button"
-                className="flex h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[15px] active:bg-muted"
-                onClick={() => setMobilePanel("effort")}
-              >
-                <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
-                <span className="flex items-center gap-1 text-muted-foreground">
-                  <span>{effortDisplay}</span>
-                  <ChevronRight className="size-4 opacity-60" />
-                </span>
-              </button>
+              {mode === "deep" ? (
+                <button
+                  type="button"
+                  className="flex h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[15px] active:bg-muted"
+                  onClick={() => setMobilePanel("effort")}
+                >
+                  <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
+                  <span className="flex items-center gap-1 text-muted-foreground">
+                    <span>{effortText}</span>
+                    <ChevronRight className="size-4 opacity-60" />
+                  </span>
+                </button>
+              ) : null}
             </div>
           ) : mobilePanel === "mode" ? (
             <div className="flex flex-col gap-1">
@@ -255,41 +256,43 @@ export function ModePicker({
                 })}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="h-10 cursor-pointer justify-between gap-4 rounded-xl px-3 text-[13px]">
-                <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
-                <span className="flex items-center gap-1 text-muted-foreground">
-                  <span>{effortDisplay}</span>
-                  <ChevronRight className="size-3.5 opacity-60" />
-                </span>
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent alignOffset={-6} collisionPadding={8} className="w-60" data-composer-menu="">
-                {EFFORTS.map((item) => {
-                  const selected = mode === "deep" && reasoningEffort === item.value;
-                  return (
-                    <DropdownMenuItem
-                      key={item.value}
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      aria-label={item.label}
-                      className="h-auto cursor-pointer items-start rounded-xl px-2.5 py-2"
-                      onSelect={() => {
-                        onChange("deep", item.value);
-                        close();
-                      }}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-medium">{item.label}</span>
-                          <Check size={15} className={cn("shrink-0", !selected && "invisible")} />
+            {mode === "deep" ? (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="h-10 cursor-pointer justify-between gap-4 rounded-xl px-3 text-[13px]">
+                  <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
+                  <span className="flex items-center gap-1 text-muted-foreground">
+                    <span>{effortText}</span>
+                    <ChevronRight className="size-3.5 opacity-60" />
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent alignOffset={-6} collisionPadding={8} className="w-60" data-composer-menu="">
+                  {EFFORTS.map((item) => {
+                    const selected = reasoningEffort === item.value;
+                    return (
+                      <DropdownMenuItem
+                        key={item.value}
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        aria-label={item.label}
+                        className="h-auto cursor-pointer items-start rounded-xl px-2.5 py-2"
+                        onSelect={() => {
+                          onChange("deep", item.value);
+                          close();
+                        }}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[13px] font-medium">{item.label}</span>
+                            <Check size={15} className={cn("shrink-0", !selected && "invisible")} />
+                          </span>
+                          <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
                         </span>
-                        <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
-                      </span>
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : null}
           </>
         )
       }
