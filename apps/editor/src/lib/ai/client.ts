@@ -1,6 +1,7 @@
 import type { AiAttachment, AiChatMessage, AiChatResult, EditorJsDocument } from "@myblog/shared";
 import { storedChatAttachments, type LocalAttachment } from "@/lib/ai/chat";
 import { readSources, type WikiSource } from "@/lib/ai/sources";
+import { dropProgress, readChatStep, readProcessItems, type ChatStep, type ProcessItem } from "@/lib/ai/chatProcess";
 import { loadSession, requestAgentsJson, requestAgentsStream, type RemoteSession } from "@/store/remoteStore";
 import { t } from "@/i18n";
 
@@ -16,18 +17,34 @@ export type AiStatusResult = {
   model?: string | null;
   /** 后端声明支持深度问答 */
   deep?: boolean;
+  /** 后端声明能把客户端工具的调用交回来执行，见 docs/nestjs-client-tools.md */
+  clientTools?: boolean;
   /** UNAUTHORIZED | AI_NOT_CONFIGURED | GATEWAY_UNAVAILABLE | FORBIDDEN | … */
   reason?: string;
 };
 
 export type AiChatMode = "fast" | "deep";
 
-export type AiChatStep = {
-  id: string;
-  tool: string;
-  label: string;
-  status: "running" | "done" | "error";
+export type AiChatStep = ChatStep;
+
+export type ClientToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
+export type ClientToolCall = { id: string; name: string; arguments: Record<string, unknown> };
+export type ClientToolResult = { id: string; content: string; status: "done" | "error" | "denied"; label?: string; pageId?: string };
+
+type ProcessResult = {
+  steps?: AiChatStep[];
+  reasoning?: string;
+  timeline?: ProcessItem[];
+  durationMs?: number;
 };
+
+export type AiChatReply = AiChatResult &
+  ProcessResult & {
+    sources?: WikiSource[];
+    /** 未经出处改写的流式原文，用来解析工具调用 */
+    raw?: string;
+    toolCalls?: ClientToolCall[];
+  };
 
 function requireSession(): RemoteSession {
   const session = loadSession();
@@ -138,13 +155,10 @@ export async function aiStatus(): Promise<AiStatusResult> {
   }
 
   let response: Response;
-  let json: Envelope<{
-    enabled?: boolean;
-    model?: string | null;
-    deep?: boolean;
-  }> | null;
+  type StatusData = { enabled?: boolean; model?: string | null; deep?: boolean; clientTools?: boolean };
+  let json: Envelope<StatusData> | null;
   try {
-    ({ response, json } = await requestAgentsJson<{ enabled?: boolean; model?: string | null; deep?: boolean }>(
+    ({ response, json } = await requestAgentsJson<StatusData>(
       "/wiki/agents/chat/status",
       session,
       { method: "GET" },
@@ -172,6 +186,7 @@ export async function aiStatus(): Promise<AiStatusResult> {
     enabled,
     model: json.data?.model ?? null,
     deep: Boolean(json.data?.deep),
+    clientTools: Boolean(json.data?.clientTools),
     reason: enabled ? undefined : "AI_NOT_CONFIGURED",
   };
 }
@@ -209,10 +224,14 @@ export async function aiChat(
     timeZone?: string;
     locale?: string;
     regenerate?: boolean;
+    clientTools?: ClientToolSpec[];
+    toolResults?: ClientToolResult[];
+    /** 需要未经出处改写的原文 */
+    keepRaw?: boolean;
   },
   signal?: AbortSignal,
   handlers?: AiChatStreamHandlers,
-): Promise<AiChatResult & { sources?: WikiSource[]; steps?: AiChatStep[]; reasoning?: string }> {
+): Promise<AiChatReply> {
   const session = requireSession();
   const messages = withDocumentContext(input.messages, input.document);
   for (const item of input.attachments ?? []) {
@@ -237,6 +256,8 @@ export async function aiChat(
         ...(input.timeZone ? { timeZone: input.timeZone } : {}),
         ...(input.locale ? { locale: input.locale } : {}),
         ...(input.regenerate ? { regenerate: true } : {}),
+        ...(input.clientTools?.length ? { clientTools: input.clientTools } : {}),
+        ...(input.toolResults?.length ? { toolResults: input.toolResults } : {}),
       }),
       signal,
     });
@@ -285,6 +306,21 @@ export async function aiChat(
   let sources: WikiSource[] = [];
   let steps: AiChatStep[] = [];
   let reasoning = "";
+  let raw = "";
+  let timeline: ProcessItem[] = [];
+  let durationMs = 0;
+  let toolCalls: ClientToolCall[] = [];
+  const finish = (text: string): AiChatReply => ({
+    reply: text,
+    conversationId,
+    ...(sources.length ? { sources } : {}),
+    ...(steps.length ? { steps } : {}),
+    ...(reasoning ? { reasoning } : {}),
+    ...(timeline.length ? { timeline } : {}),
+    ...(durationMs ? { durationMs } : {}),
+    ...(toolCalls.length ? { toolCalls } : {}),
+    ...(input.keepRaw && raw.trim() ? { raw: raw.trim() } : {}),
+  });
 
   while (true) {
     const { done, value } = await reader.read();
@@ -305,13 +341,7 @@ export async function aiChat(
         continue;
       }
       if (data === "[DONE]") {
-        return {
-          reply: reply.trim() || reply,
-          conversationId,
-          ...(sources.length ? { sources } : {}),
-          ...(steps.length ? { steps } : {}),
-          ...(reasoning ? { reasoning } : {}),
-        };
+        return finish(reply.trim() || reply);
       }
       let ev: {
         delta?: string;
@@ -323,6 +353,9 @@ export async function aiChat(
         progress?: string;
         step?: unknown;
         steps?: unknown;
+        timeline?: unknown;
+        durationMs?: unknown;
+        toolCalls?: unknown;
       };
       try {
         ev = JSON.parse(data) as typeof ev;
@@ -337,15 +370,18 @@ export async function aiChat(
         handlers?.onReasoning?.(ev.reasoning);
       }
       if (typeof ev.progress === "string" && ev.progress) {
+        reply = dropProgress(reply, ev.progress);
+        raw = dropProgress(raw, ev.progress);
         handlers?.onProgress?.(ev.progress);
       }
-      const nextStep = readStep(ev.step);
+      const nextStep = readChatStep(ev.step);
       if (nextStep) {
         steps = upsertStep(steps, nextStep);
         handlers?.onStep?.(nextStep);
       }
       if (typeof ev.delta === "string" && ev.delta) {
         reply += ev.delta;
+        raw += ev.delta;
         handlers?.onDelta?.(ev.delta);
       }
       if (typeof ev.reply === "string" && ev.reply) {
@@ -353,6 +389,14 @@ export async function aiChat(
       }
       if (typeof ev.reasoning === "string" && ev.reasoning && typeof ev.reply === "string") {
         reasoning = ev.reasoning;
+      }
+      if (typeof ev.reply === "string") {
+        timeline = readProcessItems(ev.timeline);
+        durationMs = readDuration(ev.durationMs);
+        toolCalls = readToolCalls(ev.toolCalls);
+        if (toolCalls.length) {
+          reply = ev.reply;
+        }
       }
       const finalSteps = readSteps(ev.steps);
       if (finalSteps.length) {
@@ -371,38 +415,42 @@ export async function aiChat(
   }
 
   const trimmed = reply.trim();
-  if (!trimmed) {
+  if (!trimmed && !toolCalls.length) {
     throw new Error("AI_EMPTY");
   }
-  return {
-    reply: trimmed,
-    conversationId,
-    ...(sources.length ? { sources } : {}),
-    ...(steps.length ? { steps } : {}),
-    ...(reasoning ? { reasoning } : {}),
-  };
+  return finish(trimmed);
 }
 
-function readStep(value: unknown): AiChatStep | null {
-  if (!value || typeof value !== "object") {
-    return null;
+function readDuration(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function readToolCalls(value: unknown): ClientToolCall[] {
+  if (!Array.isArray(value)) {
+    return [];
   }
-  const row = value as Record<string, unknown>;
-  const id = typeof row.id === "string" ? row.id : "";
-  const tool = typeof row.tool === "string" ? row.tool : "";
-  const label = typeof row.label === "string" ? row.label : tool;
-  const status = row.status === "running" || row.status === "done" || row.status === "error" ? row.status : null;
-  if (!id || !tool || !status) {
-    return null;
-  }
-  return { id, tool, label, status };
+  return value.flatMap((item) => {
+    const row = (item ?? {}) as Record<string, unknown>;
+    if (typeof row.id !== "string" || !row.id || typeof row.name !== "string" || !row.name) {
+      return [];
+    }
+    let args = row.arguments;
+    if (typeof args === "string") {
+      try {
+        args = JSON.parse(args) as unknown;
+      } catch {
+        args = {};
+      }
+    }
+    return [{ id: row.id, name: row.name, arguments: args && typeof args === "object" ? (args as Record<string, unknown>) : {} }];
+  });
 }
 
 function readSteps(value: unknown): AiChatStep[] {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.map(readStep).filter((item): item is AiChatStep => Boolean(item));
+  return value.map(readChatStep).filter((item): item is AiChatStep => Boolean(item));
 }
 
 function upsertStep(steps: AiChatStep[], step: AiChatStep): AiChatStep[] {
@@ -475,14 +523,12 @@ export type AgentConversationSummary = {
   updatedAt: number;
 };
 
-export type AgentConversationMessage = {
+export type AgentConversationMessage = ProcessResult & {
   id: string;
   role: "user" | "assistant";
   content: string;
   attachments?: LocalAttachment[];
   sources?: WikiSource[];
-  reasoning?: string;
-  steps?: AiChatStep[];
 };
 
 export type AgentConversationDetail = AgentConversationSummary & {
@@ -529,6 +575,8 @@ export function mapConversationMessages(data: unknown): AgentConversationDetail[
     const sources = readSources(row.sources);
     const reasoning = asText(row.reasoning);
     const steps = readSteps(row.steps);
+    const timeline = readProcessItems(row.timeline);
+    const durationMs = readDuration(row.durationMs);
     out.push({
       id: asText(row.id) || `${role}-${out.length}`,
       role,
@@ -537,6 +585,8 @@ export function mapConversationMessages(data: unknown): AgentConversationDetail[
       ...(sources.length ? { sources } : {}),
       ...(reasoning ? { reasoning } : {}),
       ...(steps.length ? { steps } : {}),
+      ...(timeline.length ? { timeline } : {}),
+      ...(durationMs ? { durationMs } : {}),
     });
   }
   return out;

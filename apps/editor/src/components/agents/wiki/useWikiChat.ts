@@ -7,13 +7,14 @@ import {
   getAgentConversation,
   listAgentConversations,
   type AiChatMode,
-  type AiChatStep,
 } from "@/lib/ai/client";
+import { closeProcess } from "@/lib/ai/chatProcess";
+import { runChatTurn, type TurnSnapshot } from "@/lib/ai/mcp/turn";
+import { forgetProcess, rememberProcess } from "@/store/chatProcessCache";
 import { citePlain } from "@/lib/ai/citeMarks";
 import { aiErrorMessage, revokeChatPreview, revokeChatPreviews, uid, type ChatBubble, type LocalAttachment } from "@/lib/ai/chat";
 import {
   abortChatTurn,
-  appendAssistantDelta,
   beginChatTurn,
   createDeltaCoalescer,
   publishTurnAttachments,
@@ -43,11 +44,13 @@ import { t } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import { capImages, readUpload, skillErrorMessage, userContent } from "@/lib/ai/wikiChatPrompt";
 import { skillLabel } from "./skills";
+import { useMcp, type McpHost } from "./useMcp";
 
 type Options = {
   open: boolean;
   loggedIn: boolean;
   pageId?: string | null;
+  mcpHost?: McpHost;
 };
 
 const MODE_KEY = "editor:wiki-chat-mode";
@@ -72,16 +75,7 @@ function patchAssistant(bubbles: ChatBubble[], assistantId: string, patch: (item
   return bubbles.map((item) => (item.id === assistantId ? patch(item) : item));
 }
 
-function upsertStep(steps: AiChatStep[] | undefined, step: AiChatStep): AiChatStep[] {
-  const current = steps ?? [];
-  const index = current.findIndex((item) => item.id === step.id);
-  if (index < 0) {
-    return [...current, step];
-  }
-  return current.map((item, i) => (i === index ? step : item));
-}
-
-export function useWikiChat({ open, loggedIn, pageId }: Options) {
+export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
   const { t: tr, i18n } = useTranslation();
   const desktop = isDesktopApp();
   const [prompt, setPrompt] = useState("");
@@ -99,6 +93,8 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
   const [pendingSkills, setPendingSkills] = useState<SkillCall[]>([]);
   const [mode, setModeState] = useState<AiChatMode>(loadMode);
   const [deepAvailable, setDeepAvailable] = useState(false);
+  const [nativeTools, setNativeTools] = useState(false);
+  const mcp = useMcp({ open, loggedIn, native: nativeTools, host: mcpHost });
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const deepAvailableRef = useRef(deepAvailable);
@@ -132,6 +128,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     void aiStatus().then((status) => {
       if (!cancelled) {
         setDeepAvailable(Boolean(status.enabled && status.deep));
+        setNativeTools(Boolean(status.clientTools));
       }
     });
     return () => {
@@ -217,6 +214,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     if (!id) {
       return;
     }
+    threadIdRef.current = id;
     setThreadId(id);
     saveActiveThreadId(id);
   };
@@ -234,6 +232,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     setPrompt("");
     clearAttachments();
     setBubbles([]);
+    threadIdRef.current = null;
     setThreadId(null);
     saveActiveThreadId(null);
     if (isMobile) {
@@ -271,6 +270,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     void (async () => {
       try {
         await deleteAgentConversation(id);
+        forgetProcess(id);
         setThreads((prev) => prev.filter((item) => item.id !== id));
         if (threadId !== id) {
           return;
@@ -282,6 +282,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
         setPrompt("");
         clearAttachments();
         setBubbles([]);
+        threadIdRef.current = null;
         setThreadId(null);
         saveActiveThreadId(null);
       } catch {
@@ -320,14 +321,26 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     const user = [...history].reverse().find((item) => item.role === "user" && !item.notice);
     const text = user?.content.trim() ?? "";
     const attach = user?.attachments ?? [];
+    const deep = deepAvailableRef.current && modeRef.current === "deep";
+    const regenerate = regenerateRef.current;
+    regenerateRef.current = false;
     setError("");
     setSending(true);
     setReplyingId(assistantId);
     setPendingSkills([]);
+    if (deep) {
+      setBubbles((prev) => patchAssistant(prev, assistantId, (item) => ({ ...item, deep: true })));
+    }
     const controller = startChatController(abortRef);
-    const deltas = createDeltaCoalescer((delta) => {
-      setBubbles((prev) => appendAssistantDelta(prev, assistantId, delta));
-    });
+    let latest: TurnSnapshot | null = null;
+    const apply = () => {
+      const snapshot = latest;
+      if (snapshot && !controller.signal.aborted) {
+        setBubbles((prev) => replaceAssistantBubble(prev, assistantId, snapshot.content, { process: snapshot.process }));
+      }
+    };
+    // 连续到达的片段合成一帧再画
+    const frames = createDeltaCoalescer(apply);
     try {
       const uploadedFiles = await publishTurnAttachments(
         attach.filter((item) => (item.kind === "image" ? Boolean(item.file || item.url) : Boolean(item.text.trim()))),
@@ -351,61 +364,52 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
           content: userContent(text, attach, tr("wikiAsk.uploaded"), tr("wikiAsk.question"), tr("ai.attachmentsPrompt")) || tr("ai.attachmentsPrompt"),
         });
       }
-      const lastUser = [...messages].reverse().find((item) => item.role === "user");
-      const deep = deepAvailableRef.current && modeRef.current === "deep";
-      const regenerate = regenerateRef.current;
-      regenerateRef.current = false;
-      const result = await aiChat(
-        {
-          messages: lastUser ? [lastUser] : messages.slice(-1),
-          attachments: capImages(uploadedFiles),
-          ...(deep ? {} : { system: desktop ? `${t("wikiAsk.system")}\n${SKILL_SYSTEM}` : t("wikiAsk.system") }),
-          conversationId: threadId,
-          rag: !deep,
-          ...(deep
-            ? {
-                mode: "deep" as const,
-                pageId: pageIdRef.current,
-                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                locale: i18n.language,
-                ...(regenerate ? { regenerate: true } : {}),
-              }
-            : {}),
+      const lastUser = [...messages].reverse().find((item) => item.role === "user") ?? messages[messages.length - 1]!;
+      const result = await runChatTurn({
+        chat: aiChat,
+        signal: controller.signal,
+        question: lastUser.content,
+        attachments: capImages(uploadedFiles),
+        conversationId: threadIdRef.current,
+        deep,
+        system: desktop ? `${t("wikiAsk.system")}\n${SKILL_SYSTEM}` : t("wikiAsk.system"),
+        pageId: pageIdRef.current,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        locale: i18n.language,
+        regenerate,
+        mcp: await mcp.bridge(),
+        onConversationId: rememberConversation,
+        onUpdate: (snapshot) => {
+          latest = snapshot;
+          if (controller.signal.aborted) {
+            // 停止时已经发出的写入，等它有了结果再更新这一步
+            const items = closeProcess(snapshot.process.items, "stopped");
+            setBubbles((prev) => patchAssistant(prev, assistantId, (item) => ({ ...item, process: { items, stopped: true } })));
+            return;
+          }
+          frames.push(".");
         },
-        controller.signal,
-        {
-          onConversationId: (id) => rememberConversation(id),
-          onDelta: (delta) => {
-            deltas.push(delta);
-          },
-          onReasoning: (text) => {
-            setBubbles((prev) =>
-              patchAssistant(prev, assistantId, (item) => ({ ...item, reasoning: `${item.reasoning ?? ""}${text}` })),
-            );
-          },
-          onProgress: (text) => {
-            deltas.flush();
-            setBubbles((prev) =>
-              patchAssistant(prev, assistantId, (item) => {
-                const content = item.content.endsWith(text) ? item.content.slice(0, -text.length).trimEnd() : item.content;
-                return { ...item, content, progress: [...(item.progress ?? []), text] };
-              }),
-            );
-          },
-          onStep: (step) => {
-            setBubbles((prev) => patchAssistant(prev, assistantId, (item) => ({ ...item, steps: upsertStep(item.steps, step) })));
-          },
-        },
-      );
-      deltas.flush();
-      const parsed = deep ? { text: result.reply.trim() || tr("spotlight.emptyReply"), skills: [] as SkillCall[] } : extractSkills(result.reply.trim() || tr("spotlight.emptyReply"));
+      });
+      frames.flush();
+      const hasSteps = result.steps.length > 0;
+      const fallback = result.error || (hasSteps && result.chained) ? "" : tr("spotlight.emptyReply");
+      const reply = result.content.trim() || fallback;
+      const parsed = deep ? { text: reply, skills: [] as SkillCall[] } : extractSkills(reply);
+      if (result.error) {
+        setError(aiErrorMessage(result.error instanceof Error ? result.error.message : tr("spotlight.failedToSend")));
+      }
       setBubbles((prev) =>
-        replaceAssistantBubble(prev, assistantId, parsed.text || prev.find((item) => item.id === assistantId)?.content || "", {
-          ...(result.sources?.length ? { sources: result.sources } : {}),
+        replaceAssistantBubble(prev, assistantId, parsed.text || (deep || result.chained ? "" : (prev.find((item) => item.id === assistantId)?.content ?? "")), {
+          ...(result.sources.length ? { sources: result.sources } : {}),
           ...(result.reasoning ? { reasoning: result.reasoning } : {}),
-          ...(result.steps?.length ? { steps: result.steps } : {}),
+          ...(hasSteps ? { steps: result.steps } : {}),
+          ...(result.chained ? { chained: true } : {}),
+          process: result.process,
         }),
       );
+      if (result.conversationId && result.process.items.length) {
+        rememberProcess(result.conversationId, result.process);
+      }
       if (!deep && desktop && parsed.skills.length) {
         setPendingSkills(parsed.skills);
       }
@@ -413,16 +417,34 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
       void refreshThreads().catch(() => undefined);
     } catch (err) {
       if (controller.signal.aborted) {
+        const snapshot = latest as TurnSnapshot | null;
+        setBubbles((prev) =>
+          prev.flatMap((item) => {
+            if (item.id !== assistantId) {
+              return [item];
+            }
+            const content = snapshot?.content ?? item.content;
+            const items = closeProcess(snapshot?.process.items ?? [], "stopped");
+            if (!content.trim() && !items.length && !deep) {
+              return [];
+            }
+            return [{ ...item, content, ...(snapshot?.chained ? { chained: true } : {}), process: { items, stopped: true } }];
+          }),
+        );
         void refreshThreads().catch(() => undefined);
-        setSending(false);
-        setReplyingId(null);
+        // 已经开始了新的一轮时，不要把它的状态清掉
+        if (!abortRef.current) {
+          setSending(false);
+          setReplyingId(null);
+        }
         return;
       }
       setError(aiErrorMessage(err instanceof Error ? err.message : tr("spotlight.failedToSend")));
       onFail();
     } finally {
-      deltas.flush();
+      frames.flush();
       if (!controller.signal.aborted) {
+        abortRef.current = null;
         setSending(false);
         setReplyingId(null);
       }
@@ -469,13 +491,13 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     if (userIndex < 0) {
       return;
     }
-    const previous = bubbles[index]?.content ?? "";
+    const previous = bubbles[index]!;
     const history = bubbles.slice(0, userIndex + 1);
     setBubbles([...history, { id: assistantId, role: "assistant", content: "" }]);
     const lastAssistant = [...bubbles].reverse().find((item) => item.role === "assistant");
-    regenerateRef.current = lastAssistant?.id === assistantId;
+    regenerateRef.current = lastAssistant?.id === assistantId && !previous.chained;
     void answer(history, assistantId, () => {
-      setBubbles((prev) => prev.map((item) => (item.id === assistantId ? { ...item, content: previous } : item)));
+      setBubbles((prev) => prev.map((item) => (item.id === assistantId ? previous : item)));
     });
   };
 
@@ -553,6 +575,7 @@ export function useWikiChat({ open, loggedIn, pageId }: Options) {
     setMode,
     deepAvailable,
     allowSkill,
+    mcp,
     canSend,
     revokeAttachment: (id: string) =>
       setAttachments((prev) => {

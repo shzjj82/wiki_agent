@@ -20,7 +20,7 @@ import { isDesktopApp } from "@/lib/ai/skills";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createLocal, ensureLocalPages, type EditorPage, type PageNode } from "@/store/localStore";
-import { createRemote, type RemoteSession } from "@/store/remoteStore";
+import { createRemote, listRemote, type RemoteSession } from "@/store/remoteStore";
 import { canWriteTeam } from "@/store/teamStore";
 import { pageTitle } from "@/i18n";
 import { documentFromMarkdown, titleFromMarkdown } from "@/lib/document/fromMarkdown";
@@ -175,6 +175,7 @@ export function EditorView() {
     refreshCurrent,
     refreshing,
     flushDrafts,
+    flushEditing,
     createPage,
     createChildLink,
     writeTodoPage,
@@ -624,6 +625,24 @@ export function EditorView() {
         focusToken={wikiFocus}
         loggedIn={Boolean(session)}
         pageId={page?.id ?? null}
+        mcpHost={{
+          titleOf: (id) => {
+            const node = nodesRef.current.find((item) => item.id === id);
+            return node ? pageTitle(node.title) : undefined;
+          },
+          beforeWrite: async () => (await flushEditing()) !== "blocked",
+          afterWrite: async (ids) => {
+            const active = sessionRef.current;
+            if (!active) return;
+            const current = pageRef.current?.id;
+            if (current && ids.includes(current)) {
+              await refreshCurrent();
+              return;
+            }
+            const list = await listRemote(active);
+            if (sessionRef.current === active) setNodes(list);
+          },
+        }}
         onClose={() => setWikiOpen(false)}
         onLogin={() => {
           setWikiOpen(false);

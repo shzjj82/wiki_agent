@@ -1,5 +1,5 @@
-import type { RefObject } from "react";
-import { Paperclip, Send, Square } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
+import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PendingAttachments } from "@/components/shared/attachments";
@@ -18,9 +18,7 @@ export function ChatComposer({
   canSend,
   showHint,
   safeBottom,
-  mode,
-  deepAvailable,
-  onModeChange,
+  tools,
   onStop,
   onPromptChange,
   onRemoveAttachment,
@@ -40,9 +38,8 @@ export function ChatComposer({
   showHint: boolean;
   /** 键盘收起时让出发送栏下的系统安全区 */
   safeBottom?: boolean;
-  mode: "fast" | "deep";
-  deepAvailable: boolean;
-  onModeChange: (mode: "fast" | "deep") => void;
+  /** 附件按钮右边的模式菜单 */
+  tools?: ReactNode;
   onStop: () => void;
   onPromptChange: (value: string) => void;
   onRemoveAttachment: (id: string) => void;
@@ -98,53 +95,34 @@ export function ChatComposer({
         />
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex min-w-0 items-center gap-1">
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            accept={`${AI_FILE_ACCEPT},.docx,.xlsx,.xls,.csv`}
-            className="hidden"
-            onChange={(event) => onFiles(Array.from(event.target.files ?? []))}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground focus-visible:border-transparent focus-visible:ring-0"
-            disabled={!loggedIn || uploading}
-            aria-label={tr("wikiAsk.attach")}
-            onClick={() => fileRef.current?.click()}
-          >
-            <Paperclip size={16} />
-          </Button>
-          {deepAvailable ? (
-            <div className="flex rounded-full bg-muted/70 p-0.5 text-[11px]">
-              <button
-                type="button"
-                className={mode === "fast" ? "rounded-full bg-background px-2 py-0.5" : "px-2 py-0.5 text-muted-foreground"}
-                disabled={sending}
-                onClick={() => onModeChange("fast")}
-              >
-                {tr("wikiAsk.modeFast")}
-              </button>
-              <button
-                type="button"
-                className={mode === "deep" ? "rounded-full bg-background px-2 py-0.5" : "px-2 py-0.5 text-muted-foreground"}
-                disabled={sending}
-                onClick={() => onModeChange("deep")}
-              >
-                {tr("wikiAsk.modeDeep")}
-              </button>
-            </div>
-          ) : null}
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept={`${AI_FILE_ACCEPT},.docx,.xlsx,.xls,.csv`}
+              className="hidden"
+              onChange={(event) => onFiles(Array.from(event.target.files ?? []))}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="rounded-full text-muted-foreground focus-visible:border-transparent focus-visible:ring-0"
+              disabled={!loggedIn || uploading}
+              aria-label={tr("wikiAsk.attach")}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Paperclip size={16} />
+            </Button>
+            {tools}
           </div>
           {sending ? (
-            <Button type="button" size="icon-sm" variant="secondary" className="rounded-full focus-visible:ring-0" aria-label={tr("wikiAsk.stop")} onClick={onStop}>
-              <Square size={13} />
+            <Button key="stop" type="button" size="icon" className="rounded-full focus-visible:ring-0" aria-label={tr("wikiAsk.stop")} title={tr("wikiAsk.stop")} onClick={onStop}>
+              <Square className="size-3 fill-current" />
             </Button>
           ) : (
-            <Button type="submit" size="icon-sm" className="rounded-full focus-visible:ring-0" disabled={!canSend} aria-label={tr("wikiAsk.send")}>
-              <Send size={15} />
+            <Button key="send" type="submit" size="icon" className="rounded-full focus-visible:ring-0 disabled:opacity-25" disabled={!canSend} aria-label={tr("wikiAsk.send")} title={tr("wikiAsk.send")}>
+              <ArrowUp className="size-[18px]" strokeWidth={2.25} />
             </Button>
           )}
         </div>

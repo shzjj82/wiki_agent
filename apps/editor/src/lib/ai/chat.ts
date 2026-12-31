@@ -1,5 +1,6 @@
 import type { AiAttachment, AiChatMessage } from "@myblog/shared";
 import type { WikiSource } from "@/lib/ai/sources";
+import type { ChatProcessState, ChatStep } from "@/lib/ai/chatProcess";
 import type EditorJS from "@editorjs/editorjs";
 import { t } from "@/i18n";
 import { isChatImageFile as isImageFile } from "@/lib/document/fileKinds";
@@ -22,8 +23,13 @@ export type ChatBubble = {
   /** 知识库命中的出处，可跳到页面或文件 */
   sources?: WikiSource[];
   reasoning?: string;
-  steps?: Array<{ id: string; tool: string; label: string; status: "running" | "done" | "error" }>;
-  progress?: string[];
+  steps?: ChatStep[];
+  /** 按发生顺序排列的思考和工具过程 */
+  process?: ChatProcessState;
+  /** 这一轮走深度模式，还没收到内容时也先显示思考状态 */
+  deep?: boolean;
+  /** 这一轮在服务端拆成了多次请求，重新回答时不能只替换最后一次 */
+  chained?: boolean;
 };
 
 const TEXT_EXTS = new Set([

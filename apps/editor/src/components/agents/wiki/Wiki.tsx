@@ -13,6 +13,10 @@ import { ChatComposer } from "./composer";
 import { ChatMessages } from "./messages";
 import { ResizeHandle } from "./resize";
 import { PendingSkills } from "./skills";
+import { composerMenuOpen } from "./composerMenu";
+import { McpConfirm } from "./mcp";
+import { ModePicker } from "./modePicker";
+import type { McpHost } from "./useMcp";
 import { useWikiChat } from "./useWikiChat";
 import "@/components/agents/chat/chat.css";
 
@@ -24,14 +28,15 @@ type Props = {
   onLogin: () => void;
   onLocate?: (target: LocateTarget | null) => void;
   pageId?: string | null;
+  mcpHost?: McpHost;
 };
 
-export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocate, pageId }: Props) {
+export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocate, pageId, mcpHost }: Props) {
   const { t: tr } = useTranslation();
   const isMobile = useIsMobile();
   const viewport = useVisualViewport();
   const { frame, beginDrag, onDragMove, endDrag } = useFloatingFrame(open, focusToken);
-  const chat = useWikiChat({ open, loggedIn, pageId });
+  const chat = useWikiChat({ open, loggedIn, pageId, mcpHost });
   const [sheetPresent, setSheetPresent] = useState(open);
   const [sheetEntered, setSheetEntered] = useState(false);
 
@@ -66,7 +71,7 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (imagePreviewOpen()) {
+        if (imagePreviewOpen() || composerMenuOpen()) {
           return;
         }
         event.preventDefault();
@@ -86,6 +91,7 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
   }
 
   const box = windowBox(frame, chat.historyOpen && !isMobile);
+  const titleOf = mcpHost?.titleOf;
 
   return (
     <aside
@@ -144,6 +150,7 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
         copiedId={chat.copiedId}
         onCopy={(item) => void chat.copyReply(item)}
         onRegenerate={chat.regenerate}
+        titleOf={titleOf}
         onLocate={(target) => {
           if (isMobile && locateInPage(target)) {
             onClose();
@@ -162,6 +169,8 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
         />
       ) : null}
 
+      {chat.mcp.pending ? <McpConfirm key={chat.mcp.pending.id} call={chat.mcp.pending} titleOf={titleOf} onDecide={chat.mcp.decide} /> : null}
+
       <ChatComposer
         inputRef={chat.inputRef}
         fileRef={chat.fileRef}
@@ -174,9 +183,17 @@ export function WikiChat({ open, focusToken, loggedIn, onClose, onLogin, onLocat
         canSend={chat.canSend}
         showHint={!isMobile}
         safeBottom={isMobile && !viewport.keyboardOpen}
-        mode={chat.mode}
-        deepAvailable={chat.deepAvailable}
-        onModeChange={chat.setMode}
+        tools={
+          chat.deepAvailable ? (
+            <ModePicker
+              mode={chat.mode}
+              mobile={isMobile}
+              disabled={chat.sending || !loggedIn}
+              onChange={chat.setMode}
+              onClosed={() => chat.inputRef.current?.focus({ preventScroll: true })}
+            />
+          ) : null
+        }
         onStop={chat.stop}
         onPromptChange={chat.setPrompt}
         onRemoveAttachment={chat.revokeAttachment}

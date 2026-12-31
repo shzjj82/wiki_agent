@@ -331,5 +331,6 @@ export function usePageActions({
     revealPage: host.revealPage,
     locate: host.locate,
     flushDrafts: host.flushDrafts,
+    flushEditing: host.flushEditing,
   };
 }

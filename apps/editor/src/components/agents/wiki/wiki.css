@@ -1,0 +1,60 @@
+/* 进行中的思考和工具行：一道从左到右的高光 */
+.wiki-shimmer {
+  background: linear-gradient(
+      90deg,
+      var(--muted-foreground, #78716c) 0%,
+      var(--muted-foreground, #78716c) 40%,
+      var(--foreground, #191919) 50%,
+      var(--muted-foreground, #78716c) 60%,
+      var(--muted-foreground, #78716c) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wiki-shimmer 2s linear infinite;
+}
+
+@keyframes wiki-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiki-shimmer {
+    animation: none;
+    background: none;
+    color: var(--muted-foreground, #78716c);
+  }
+}
+
+.chat-md.wiki-thought {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted-foreground, #78716c);
+}
+
+.chat-md.wiki-thought .md-h,
+.chat-md.wiki-thought strong {
+  font-weight: 600;
+}
+
+.wiki-thought-live {
+  max-height: 9.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.wiki-thought-live::-webkit-scrollbar {
+  display: none;
+}
+
+.wiki-thought-live[data-fade="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.75rem);
+  mask-image: linear-gradient(to bottom, transparent, #000 1.75rem);
+}
