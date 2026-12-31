@@ -114,17 +114,19 @@ export function ChatComposer({
             >
               <Paperclip size={16} />
             </Button>
-            {tools}
           </div>
-          {sending ? (
-            <Button key="stop" type="button" size="icon" className="rounded-full focus-visible:ring-0" aria-label={tr("wikiAsk.stop")} title={tr("wikiAsk.stop")} onClick={onStop}>
-              <Square className="size-3 fill-current" />
-            </Button>
-          ) : (
-            <Button key="send" type="submit" size="icon" className="rounded-full focus-visible:ring-0 disabled:opacity-25" disabled={!canSend} aria-label={tr("wikiAsk.send")} title={tr("wikiAsk.send")}>
-              <ArrowUp className="size-[18px]" strokeWidth={2.25} />
-            </Button>
-          )}
+          <div className="flex min-w-0 items-center gap-1.5">
+            {tools}
+            {sending ? (
+              <Button key="stop" type="button" size="icon" className="rounded-full focus-visible:ring-0" aria-label={tr("wikiAsk.stop")} title={tr("wikiAsk.stop")} onClick={onStop}>
+                <Square className="size-3 fill-current" />
+              </Button>
+            ) : (
+              <Button key="send" type="submit" size="icon" className="rounded-full focus-visible:ring-0 disabled:opacity-25" disabled={!canSend} aria-label={tr("wikiAsk.send")} title={tr("wikiAsk.send")}>
+                <ArrowUp className="size-[18px]" strokeWidth={2.25} />
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       {showHint ? <p className="text-muted-foreground mt-1.5 px-1 text-[11px]">{tr("wikiAsk.hint")}</p> : null}

@@ -114,6 +114,7 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
   const [reasoningEffort, setReasoningEffortState] = useState<AiReasoningEffort>(loadReasoningEffort);
   const [deepAvailable, setDeepAvailable] = useState(false);
   const [nativeTools, setNativeTools] = useState(false);
+  const [model, setModel] = useState<string | null>(null);
   const mcp = useMcp({ open, loggedIn, native: nativeTools, host: mcpHost });
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -151,6 +152,7 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
       if (!cancelled) {
         setDeepAvailable(Boolean(status.enabled && status.deep));
         setNativeTools(Boolean(status.clientTools));
+        setModel(status.model?.trim() || null);
       }
     });
     return () => {
@@ -607,6 +609,7 @@ export function useWikiChat({ open, loggedIn, pageId, mcpHost }: Options) {
     setMode,
     reasoningEffort,
     setReasoningEffort,
+    model,
     deepAvailable,
     allowSkill,
     mcp,

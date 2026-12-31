@@ -1,51 +1,56 @@
-import { Brain, Check, ChevronDown, Sparkles, Zap } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { AiChatMode, AiReasoningEffort } from "@/lib/ai/client";
 import { cn } from "@/lib/utils";
 import { ComposerMenu } from "./composerMenu";
 
-const OPTIONS = [
+const MODES = [
   {
-    key: "fast",
-    mode: "fast" as AiChatMode,
-    effort: undefined as AiReasoningEffort | undefined,
-    icon: Zap,
+    value: "fast" as AiChatMode,
     label: "wikiAsk.modeFast",
-    shortLabel: "wikiAsk.modeFast",
     hint: "wikiAsk.modeFastHint",
   },
   {
-    key: "deep:low",
-    mode: "deep" as AiChatMode,
-    effort: "low" as AiReasoningEffort | undefined,
-    icon: Sparkles,
-    label: "wikiAsk.modeDeepLow",
-    shortLabel: "wikiAsk.modeDeepLow",
+    value: "deep" as AiChatMode,
+    label: "wikiAsk.modeDeep",
+    hint: "wikiAsk.modeDeepHint",
+  },
+] as const;
+
+const EFFORTS = [
+  {
+    value: "low" as AiReasoningEffort,
+    label: "Low",
     hint: "wikiAsk.modeDeepLowHint",
   },
   {
-    key: "deep:high",
-    mode: "deep" as AiChatMode,
-    effort: "high" as AiReasoningEffort | undefined,
-    icon: Sparkles,
-    label: "wikiAsk.modeDeepHigh",
-    shortLabel: "wikiAsk.modeDeepHigh",
+    value: "high" as AiReasoningEffort,
+    label: "High",
     hint: "wikiAsk.modeDeepHighHint",
   },
   {
-    key: "deep:max",
-    mode: "deep" as AiChatMode,
-    effort: "max" as AiReasoningEffort | undefined,
-    icon: Brain,
-    label: "wikiAsk.modeDeepMax",
-    shortLabel: "wikiAsk.modeDeepMax",
+    value: "max" as AiReasoningEffort,
+    label: "Max",
     hint: "wikiAsk.modeDeepMaxHint",
   },
 ] as const;
 
+const EFFORT_LABELS: Record<AiReasoningEffort, string> = {
+  low: "Low",
+  high: "High",
+  max: "Max",
+};
+
 export function ModePicker({
+  model,
   mode,
   reasoningEffort,
   mobile,
@@ -53,6 +58,7 @@ export function ModePicker({
   onChange,
   onClosed,
 }: {
+  model?: string | null;
   mode: AiChatMode;
   reasoningEffort: AiReasoningEffort;
   mobile: boolean;
@@ -61,13 +67,32 @@ export function ModePicker({
   onClosed?: () => void;
 }) {
   const { t: tr } = useTranslation();
-  const activeKey = mode === "fast" ? "fast" : `deep:${reasoningEffort}`;
-  const current = OPTIONS.find((item) => item.key === activeKey) ?? OPTIONS[2];
-  const CurrentIcon = current.icon;
+  const [mobilePanel, setMobilePanel] = useState<"root" | "mode" | "effort">("root");
+  const modelName = model?.trim() || "";
+  const modeText = tr(mode === "deep" ? "wikiAsk.modeDeep" : "wikiAsk.modeFast");
+  const effortText = EFFORT_LABELS[reasoningEffort];
+  const effortDisplay = mode === "deep" ? effortText : tr("wikiAsk.reasoningOff");
+  const triggerPrimary = modelName || modeText;
+  const triggerSecondary = modelName ? (mode === "deep" ? effortText : modeText) : mode === "deep" ? effortText : "";
+  const ariaSummary = [modelName, modeText, mode === "deep" ? effortText : ""].filter(Boolean).join(" ");
+
   return (
     <ComposerMenu
       mobile={mobile}
-      title={tr("wikiAsk.modeTitle")}
+      align="end"
+      contentClassName="w-64"
+      title={
+        mobilePanel === "mode"
+          ? tr("wikiAsk.modeLabel")
+          : mobilePanel === "effort"
+            ? tr("wikiAsk.reasoningLabel")
+            : tr("wikiAsk.modeTitle")
+      }
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          setMobilePanel("root");
+        }
+      }}
       onClosed={onClosed}
       trigger={({ open, onClick }) => (
         <Button
@@ -75,59 +100,198 @@ export function ModePicker({
           variant="ghost"
           size="sm"
           disabled={disabled}
-          aria-label={`${tr("wikiAsk.modeTitle")}: ${tr(current.label)}`}
+          aria-label={`${tr("wikiAsk.modeTitle")}: ${ariaSummary}`}
           {...(mobile ? { "aria-haspopup": "dialog" as const, "aria-expanded": open, onClick } : {})}
-          className="h-8 min-w-0 shrink gap-1 rounded-full px-2.5 text-xs font-normal text-muted-foreground"
+          className="h-8 max-w-[220px] min-w-0 shrink gap-1.5 rounded-full px-2.5 text-xs font-normal hover:bg-muted/70 focus-visible:ring-0"
         >
-          <CurrentIcon />
-          <span className="truncate">{tr(current.shortLabel)}</span>
-          <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
+          <span className="truncate font-medium text-foreground/85">{triggerPrimary}</span>
+          {triggerSecondary ? <span className="shrink-0 text-muted-foreground">{triggerSecondary}</span> : null}
+          <ChevronUp className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150", open && "rotate-180")} />
         </Button>
       )}
     >
       {(close) =>
-        OPTIONS.map((item) => {
-          const Icon = item.icon;
-          const selected = item.key === activeKey;
-          const body = (
-            <>
-              <Icon size={mobile ? 18 : 16} className="mt-0.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1">
-                <span className={cn("block font-medium", mobile ? "text-[15px]" : "text-[13px]")}>{tr(item.label)}</span>
-                <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
-              </span>
-              <Check size={16} className={cn("shrink-0 self-center", !selected && "invisible")} />
-            </>
-          );
-          return mobile ? (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={selected}
-              className={cn("flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left active:bg-muted", selected && "bg-muted/60")}
-              onClick={() => {
-                onChange(item.mode, item.effort);
-                close();
-              }}
-            >
-              {body}
-            </button>
+        mobile ? (
+          mobilePanel === "root" ? (
+            <div className="flex flex-col gap-1">
+              {modelName ? (
+                <div className="flex h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-[15px]">
+                  <span className="shrink-0 font-medium text-foreground">{tr("wikiAsk.modelLabel")}</span>
+                  <span className="truncate text-muted-foreground">{modelName}</span>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="flex h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[15px] active:bg-muted"
+                onClick={() => setMobilePanel("mode")}
+              >
+                <span className="font-medium text-foreground">{tr("wikiAsk.modeLabel")}</span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <span>{modeText}</span>
+                  <ChevronRight className="size-4 opacity-60" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="flex h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[15px] active:bg-muted"
+                onClick={() => setMobilePanel("effort")}
+              >
+                <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <span>{effortDisplay}</span>
+                  <ChevronRight className="size-4 opacity-60" />
+                </span>
+              </button>
+            </div>
+          ) : mobilePanel === "mode" ? (
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                className="mb-1 flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground active:text-foreground"
+                onClick={() => setMobilePanel("root")}
+              >
+                <ChevronLeft className="size-3.5" />
+                <span>{tr("wikiAsk.modeBack")}</span>
+              </button>
+              {MODES.map((item) => {
+                const selected = mode === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    aria-pressed={selected}
+                    className={cn("flex w-full items-start rounded-xl px-3 py-3 text-left active:bg-muted", selected && "bg-muted/60")}
+                    onClick={() => {
+                      onChange(item.value);
+                      close();
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[15px] font-medium">{tr(item.label)}</span>
+                        <Check size={16} className={cn("shrink-0", !selected && "invisible")} />
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
-            <DropdownMenuItem
-              key={item.key}
-              role="menuitemradio"
-              aria-checked={selected}
-              aria-label={tr(item.label)}
-              className="h-auto cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2"
-              onSelect={() => {
-                onChange(item.mode, item.effort);
-                close();
-              }}
-            >
-              {body}
-            </DropdownMenuItem>
-          );
-        })
+            <div className="flex flex-col gap-1">
+              <button
+                type="button"
+                className="mb-1 flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground active:text-foreground"
+                onClick={() => setMobilePanel("root")}
+              >
+                <ChevronLeft className="size-3.5" />
+                <span>{tr("wikiAsk.modeBack")}</span>
+              </button>
+              {EFFORTS.map((item) => {
+                const selected = mode === "deep" && reasoningEffort === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    aria-pressed={selected}
+                    className={cn("flex w-full items-start rounded-xl px-3 py-3 text-left active:bg-muted", selected && "bg-muted/60")}
+                    onClick={() => {
+                      onChange("deep", item.value);
+                      close();
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="text-[15px] font-medium">{item.label}</span>
+                        <Check size={16} className={cn("shrink-0", !selected && "invisible")} />
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          <>
+            {modelName ? (
+              <div className="flex h-9 items-center justify-between gap-4 rounded-xl px-3 text-[13px] select-none">
+                <span className="shrink-0 font-medium text-foreground">{tr("wikiAsk.modelLabel")}</span>
+                <span className="truncate text-muted-foreground" title={modelName}>{modelName}</span>
+              </div>
+            ) : null}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="h-10 cursor-pointer justify-between gap-4 rounded-xl px-3 text-[13px]">
+                <span className="font-medium text-foreground">{tr("wikiAsk.modeLabel")}</span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <span>{modeText}</span>
+                  <ChevronRight className="size-3.5 opacity-60" />
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent alignOffset={-6} collisionPadding={8} className="w-60" data-composer-menu="">
+                {MODES.map((item) => {
+                  const selected = mode === item.value;
+                  return (
+                    <DropdownMenuItem
+                      key={item.value}
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      aria-label={tr(item.label)}
+                      className="h-auto cursor-pointer items-start rounded-xl px-2.5 py-2"
+                      onSelect={() => {
+                        onChange(item.value);
+                        close();
+                      }}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium">{tr(item.label)}</span>
+                          <Check size={15} className={cn("shrink-0", !selected && "invisible")} />
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="h-10 cursor-pointer justify-between gap-4 rounded-xl px-3 text-[13px]">
+                <span className="font-medium text-foreground">{tr("wikiAsk.reasoningLabel")}</span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <span>{effortDisplay}</span>
+                  <ChevronRight className="size-3.5 opacity-60" />
+                </span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent alignOffset={-6} collisionPadding={8} className="w-60" data-composer-menu="">
+                {EFFORTS.map((item) => {
+                  const selected = mode === "deep" && reasoningEffort === item.value;
+                  return (
+                    <DropdownMenuItem
+                      key={item.value}
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      aria-label={item.label}
+                      className="h-auto cursor-pointer items-start rounded-xl px-2.5 py-2"
+                      onSelect={() => {
+                        onChange("deep", item.value);
+                        close();
+                      }}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-medium">{item.label}</span>
+                          <Check size={15} className={cn("shrink-0", !selected && "invisible")} />
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">{tr(item.hint)}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </>
+        )
       }
     </ComposerMenu>
   );
