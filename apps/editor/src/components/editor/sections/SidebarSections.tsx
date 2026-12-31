@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Ellipsis, Plus, Share2, Star } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis, Plus, Share2, Star, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PageTree } from "@/components/editor/page-tree";
 import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
@@ -476,18 +476,25 @@ function SidebarSectionsInner({
           <CollapsibleContent className="flex flex-col gap-0.5">
             {teamsFailed && onRetryTeams ? <LoadFailed text={t("sidebar.teamsFailed")} onRetry={onRetryTeams} /> : null}
             {teams.length === 0 && !teamsFailed ? (
-              <div className="flex flex-wrap items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
-                <span className="mr-1">{t("team.empty")}</span>
-                {onCreateTeam ? (
-                  <Button type="button" variant="outline" size="xs" onClick={onCreateTeam}>
-                    {t("team.createTeam")}
-                  </Button>
-                ) : null}
-                {onJoinTeam ? (
-                  <Button type="button" variant="outline" size="xs" onClick={onJoinTeam}>
-                    {t("team.joinTeam")}
-                  </Button>
-                ) : null}
+              // 侧栏最窄只有 200px，提示和操作各占一行，并和页面树左对齐
+              <div className="flex flex-col gap-0.5 pl-[26px] text-muted-foreground">
+                <p className="px-2 py-1 text-xs">{t("team.empty")}</p>
+                {[
+                  { id: "create", label: t("team.createTeam"), Icon: Plus, onClick: onCreateTeam },
+                  { id: "join", label: t("team.joinTeam"), Icon: UserPlus, onClick: onJoinTeam },
+                ].map(({ id, label, Icon, onClick }) =>
+                  onClick ? (
+                    <button
+                      key={id}
+                      type="button"
+                      className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-sidebar-accent/70 hover:text-foreground focus-visible:bg-sidebar-accent/70 focus-visible:text-foreground"
+                      onClick={onClick}
+                    >
+                      <Icon size={16} className="shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                    </button>
+                  ) : null,
+                )}
               </div>
             ) : null}
             {teams.map((team) => {
