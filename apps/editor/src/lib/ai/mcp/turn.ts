@@ -118,7 +118,7 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
   let serverMs = 0;
 
   const elapsed = () => Math.max(0, (answerAt || now()) - startedAt - waited);
-  const emit = () => options.onUpdate({ content: held ? "" : textual ? hideMcpCalls(content) : content, process: { items }, chained });
+  const emit = () => options.onUpdate({ content: held ? "" : hideMcpCalls(content), process: { items }, chained });
   const setStep = (step: ChatStep) => {
     items = upsertProcessStep(items, step);
     emit();
@@ -294,6 +294,7 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
     let reply = result.reply.trim();
     if (native) {
       calls = (result.toolCalls ?? []).map((call) => normalizeCall(call.id, call.name, call.arguments, tools) ?? { id: call.id, name: call.name, args: {} });
+      reply = stripMcpCalls(reply);
     } else if (textual) {
       // 最终回答被整段换掉（例如没过审核）时，不能执行流式里收到的调用
       const trusted = hasMcpCall(reply) || reply.includes("{{cite:");
@@ -301,9 +302,7 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
       const parsed = extractMcpCalls(source, callTools, `mcp_${startedAt.toString(36)}_${round}`);
       calls = parsed.calls;
       invalid = parsed.invalid;
-      if (calls.length || invalid.length) {
-        reply = parsed.text;
-      }
+      reply = calls.length || invalid.length ? parsed.text : stripMcpCalls(reply);
     } else {
       reply = stripMcpCalls(reply);
     }

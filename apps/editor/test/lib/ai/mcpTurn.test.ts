@@ -98,6 +98,62 @@ describe("mcp text protocol", () => {
     expect(hideMcpCalls("好的<mcp_c")).toBe("好的");
     expect(hideMcpCalls('好的\n<mcp_call tool="x">正文')).toBe("好的");
     expect(hideMcpCalls("a < b")).toBe("a < b");
+    expect(hideMcpCalls("好的<｜｜DSML")).toBe("好的");
+    expect(hideMcpCalls("好的\n```xml\n<｜｜DSML")).toBe("好的");
+    expect(hideMcpCalls("好的\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"create_article\">")).toBe("好的");
+    expect(hideMcpCalls("好的\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>")).toBe("好的");
+  });
+
+  it("parses DeepSeek DSML calls in single-pipe, double-pipe, bare-invoke, and hybrid forms", () => {
+    const dsmlDouble = [
+      "我来帮你新建这篇文章。",
+      "<｜｜DSML｜｜ calls>",
+      '<｜｜DSML｜｜ invoke name="create_article">',
+      '<｜｜DSML｜｜ parameter name="title" string="true">Redis 入门</｜｜DSML｜｜ parameter>',
+      '<｜｜DSML｜｜ parameter name="markdown" string="true">',
+      "## 简介",
+      "",
+      "Redis 是内存数据库，a < b。",
+      "</｜｜DSML｜｜ parameter>",
+      "</｜｜DSML｜｜ invoke>",
+      "</｜｜DSML｜｜ calls>",
+    ].join("\n");
+    const parsedDouble = extractMcpCalls(dsmlDouble, tools);
+    expect(parsedDouble.text).toBe("我来帮你新建这篇文章。");
+    expect(parsedDouble.invalid).toEqual([]);
+    expect(parsedDouble.calls).toEqual([
+      {
+        id: "mcp_1",
+        name: "create_article",
+        args: { title: "Redis 入门", markdown: "## 简介\n\nRedis 是内存数据库，a < b。" },
+      },
+    ]);
+
+    const dsmlSingle = [
+      "先查一下。",
+      "<｜DSML｜function_calls>",
+      '<｜DSML｜invoke name="search_articles">',
+      '<｜DSML｜parameter name="query" string="true">redis</｜DSML｜parameter>',
+      '<｜DSML｜parameter name="limit" string="false">5</｜DSML｜parameter>',
+      "</｜DSML｜invoke>",
+      '<｜DSML｜invoke name="deepseek_web_search">',
+      '<｜DSML｜parameter name="query" string="true">ignore</｜DSML｜parameter>',
+      "</｜DSML｜invoke>",
+      "</｜DSML｜calls>",
+    ].join("\n");
+    const parsedSingle = extractMcpCalls(dsmlSingle, tools);
+    expect(parsedSingle.text).toBe("先查一下。");
+    expect(parsedSingle.invalid).toEqual([]);
+    expect(parsedSingle.calls).toEqual([{ id: "mcp_1", name: "search_articles", args: { query: "redis", limit: 5 } }]);
+
+    const hybrid = '好的\n<mcp_call tool="create_article" title="测试">\n## 内容\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>';
+    const parsedHybrid = extractMcpCalls(hybrid, tools);
+    expect(parsedHybrid.text).toBe("好的");
+    expect(parsedHybrid.calls).toEqual([{ id: "mcp_1", name: "create_article", args: { title: "测试", markdown: "## 内容" } }]);
+
+    const stray = "这是普通回答。\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>";
+    const parsedStray = extractMcpCalls(stray, tools);
+    expect(parsedStray).toEqual({ text: "这是普通回答。", calls: [], invalid: [] });
   });
 
   it("keeps encoded results within the limit", () => {
@@ -263,5 +319,51 @@ describe("runChatTurn", () => {
     expect(inputs[0]?.clientTools?.map((tool) => tool.name)).not.toContain("search_articles");
     expect(inputs[0]?.messages[0]?.content).toBe("新建一篇 Redis 文章");
     expect(inputs[1]?.toolResults?.[0]).toMatchObject({ id: "k1", status: "done", pageId: "p1" });
+  });
+
+  it("executes MCP when the model emits DeepSeek DSML and strips stray DSML tags", async () => {
+    const dsmlReply = [
+      "我来新建这篇文章。",
+      "<｜｜DSML｜｜ calls>",
+      '<｜｜DSML｜｜ invoke name="create_article">',
+      '<｜｜DSML｜｜ parameter name="title" string="true">Redis 入门</｜｜DSML｜｜ parameter>',
+      '<｜｜DSML｜｜ parameter name="markdown" string="true">## 简介\n内存数据库</｜｜DSML｜｜ parameter>',
+      "</｜｜DSML｜｜ invoke>",
+      "</｜｜DSML｜｜ calls>",
+    ].join("\n");
+    const streamed: string[] = [];
+    const { promise, mcp } = run(
+      [
+        (h) => {
+          h.onDelta?.("我来新建这篇文章。\n<｜｜DSML");
+          h.onDelta?.('｜｜ calls>\n<｜｜DSML｜｜ invoke name="create_article">...');
+          return { reply: dsmlReply, raw: dsmlReply };
+        },
+        { reply: "已建好。\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>" },
+      ],
+      { onUpdate: (snapshot) => streamed.push(snapshot.content) },
+    );
+    const result = await promise;
+    expect(mcp.confirm).toHaveBeenCalledOnce();
+    expect(mcp.call).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "create_article", args: { title: "Redis 入门", markdown: "## 简介\n内存数据库" } }),
+      expect.any(AbortSignal),
+    );
+    expect(result.content).toBe("已建好。");
+    expect(streamed.every((chunk) => !chunk.includes("DSML"))).toBe(true);
+
+    const thread = detailToThread({
+      id: "conv",
+      title: "t",
+      preview: "已建好。</｜｜DSML｜｜ calls>",
+      updatedAt: 1,
+      messages: [
+        { id: "1", role: "user", content: "新建一篇 Redis 文章" },
+        { id: "2", role: "assistant", content: dsmlReply },
+      ],
+    });
+    expect(thread.bubbles[1]?.content).toBe("我来新建这篇文章。");
+    expect(thread.preview).toBe("我来新建这篇文章。");
+    expect(summaryToThread({ id: "conv", title: "t", preview: "已建好。</｜｜DSML｜｜ calls>", updatedAt: 1 }).preview).toBe("已建好。");
   });
 });

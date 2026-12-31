@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Ellipsis, Plus, Share2, Star, UserPlus } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis, Plus, Share2, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PageTree } from "@/components/editor/page-tree";
 import { SoftScrollbar } from "@/components/shared/soft-scrollbar";
@@ -204,6 +204,73 @@ function LoadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
       <Button type="button" variant="outline" size="xs" onClick={onRetry}>
         {t("common.retry")}
       </Button>
+    </div>
+  );
+}
+
+function TeamEmptyIllustration() {
+  return (
+    <svg width="72" height="50" viewBox="0 0 120 82" fill="none" aria-hidden="true" className="text-muted-foreground/55">
+      <ellipse cx="60" cy="73" rx="36" ry="4.5" fill="currentColor" opacity="0.14" />
+      <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 64c0-7.8 6.5-13 15-13s15 5.2 15 13a2 2 0 0 1-2 2H23a2 2 0 0 1-2-2Z" fill="var(--sidebar)" />
+        <circle cx="36" cy="39" r="7.5" fill="var(--sidebar)" />
+        <path d="M69 64c0-7.8 6.5-13 15-13s15 5.2 15 13a2 2 0 0 1-2 2H71a2 2 0 0 1-2-2Z" fill="var(--sidebar)" />
+        <circle cx="84" cy="39" r="7.5" fill="var(--sidebar)" />
+        <path d="M40 66c0-10.2 8.6-17.5 20-17.5S80 55.8 80 66a2.5 2.5 0 0 1-2.5 2.5h-35A2.5 2.5 0 0 1 40 66Z" fill="var(--sidebar)" />
+        <circle cx="60" cy="33" r="9.5" fill="var(--sidebar)" />
+        <path d="M18 18v7M14.5 21.5h7" />
+      </g>
+      <circle cx="102" cy="24" r="2.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function TeamEmptyState({
+  label,
+  createLabel,
+  joinLabel,
+  onCreateTeam,
+  onJoinTeam,
+}: {
+  label: string;
+  createLabel: string;
+  joinLabel: string;
+  onCreateTeam?: () => void;
+  onJoinTeam?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-1 py-3 text-center">
+      <TeamEmptyIllustration />
+      <p className="text-[11px] text-muted-foreground/85">{label}</p>
+      {onCreateTeam || onJoinTeam ? (
+        <div className="flex max-w-full flex-nowrap items-center justify-center gap-1.5">
+          {onCreateTeam ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              title={createLabel}
+              className="h-6 min-w-0 shrink rounded-md border-border bg-transparent px-2 text-[11px] font-normal text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground"
+              onClick={onCreateTeam}
+            >
+              <span className="truncate">{createLabel}</span>
+            </Button>
+          ) : null}
+          {onJoinTeam ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              title={joinLabel}
+              className="h-6 min-w-0 shrink rounded-md border-border bg-transparent px-2 text-[11px] font-normal text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground"
+              onClick={onJoinTeam}
+            >
+              <span className="truncate">{joinLabel}</span>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -476,26 +543,13 @@ function SidebarSectionsInner({
           <CollapsibleContent className="flex flex-col gap-0.5">
             {teamsFailed && onRetryTeams ? <LoadFailed text={t("sidebar.teamsFailed")} onRetry={onRetryTeams} /> : null}
             {teams.length === 0 && !teamsFailed ? (
-              // 侧栏最窄只有 200px，提示和操作各占一行，并和页面树左对齐
-              <div className="flex flex-col gap-0.5 pl-[26px] text-muted-foreground">
-                <p className="px-2 py-1 text-xs">{t("team.empty")}</p>
-                {[
-                  { id: "create", label: t("team.createTeam"), Icon: Plus, onClick: onCreateTeam },
-                  { id: "join", label: t("team.joinTeam"), Icon: UserPlus, onClick: onJoinTeam },
-                ].map(({ id, label, Icon, onClick }) =>
-                  onClick ? (
-                    <button
-                      key={id}
-                      type="button"
-                      className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-sidebar-accent/70 hover:text-foreground focus-visible:bg-sidebar-accent/70 focus-visible:text-foreground"
-                      onClick={onClick}
-                    >
-                      <Icon size={16} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{label}</span>
-                    </button>
-                  ) : null,
-                )}
-              </div>
+              <TeamEmptyState
+                label={t("team.empty")}
+                createLabel={t("team.createTeam")}
+                joinLabel={t("team.joinTeam")}
+                onCreateTeam={onCreateTeam}
+                onJoinTeam={onJoinTeam}
+              />
             ) : null}
             {teams.map((team) => {
                 const key = `team:${team.id}`;

@@ -54,7 +54,7 @@ export function summaryToThread(item: AgentConversationSummary): WikiThread {
     id: item.id,
     updatedAt: item.updatedAt,
     title: cleanTitle(item.title),
-    preview: item.preview,
+    preview: stripMcpCalls(item.preview),
     bubbles: [],
   };
 }
@@ -140,7 +140,7 @@ export function detailToThread(item: AgentConversationDetail): WikiThread {
 }
 
 function previewOf(preview: string, bubbles: ChatBubble[]): string {
-  if (!/<mcp_|无需调用/.test(preview)) {
+  if (!/<mcp_|[|｜]\s*DSML\s*[|｜]|无需调用/i.test(preview)) {
     return preview;
   }
   const last = [...bubbles].reverse().find((bubble) => bubble.role === "assistant" && bubble.content.trim());
