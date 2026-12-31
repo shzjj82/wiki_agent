@@ -10,7 +10,7 @@ import {
   type ChatProcessState,
   type ProcessItem,
 } from "@/lib/ai/chatProcess";
-import { decodeMcpResults, hasMcpCall, isHandoff, stripGuide, stripGuideFromTitle, stripMcpCalls } from "@/lib/ai/mcp/protocol";
+import { decodeMcpResults, hasMcpCall, isHandoff, stripGuide, stripGuideFromTitle, stripMcpCalls, stripStrayDsml } from "@/lib/ai/mcp/protocol";
 import { recallProcess } from "@/store/chatProcessCache";
 
 export type WikiThread = {
@@ -62,7 +62,14 @@ export function summaryToThread(item: AgentConversationSummary): WikiThread {
 type StoredMessage = AgentConversationDetail["messages"][number];
 
 function storedItems(message: StoredMessage): ProcessItem[] {
-  return closeProcess(message.timeline?.length ? message.timeline : fallbackProcess(message.reasoning, message.steps), "done");
+  const items = closeProcess(message.timeline?.length ? message.timeline : fallbackProcess(message.reasoning, message.steps), "done");
+  return items.flatMap<ProcessItem>((item) => {
+    if (item.kind === "step") {
+      return [item];
+    }
+    const cleaned = item.kind === "note" ? stripMcpCalls(item.text) : stripStrayDsml(item.text);
+    return cleaned.trim() ? [{ ...item, text: cleaned }] : [];
+  });
 }
 
 function withProcess(bubble: ChatBubble, conversationId: string, items: ProcessItem[], message: StoredMessage, chained: boolean): ChatBubble {

@@ -13,7 +13,7 @@ const FileViewer = lazy(() => import("@/components/shared/file-viewer").then((m)
 const WikiChat = lazy(() => import("@/components/agents/wiki").then((m) => ({ default: m.WikiChat })));
 const WorkDesk = lazy(() => import("@/components/agents/work").then((m) => ({ default: m.WorkDesk })));
 import { ImportDialog } from "@/components/editor/import";
-import { ConflictDialog } from "@/components/settings/conflict";
+import { ConflictDialog, DocumentChangedDialog } from "@/components/settings/conflict";
 import { LanguageSwitch } from "@/components/settings/language";
 import { TodoDetailDialog, type TodoDetailTarget } from "@/components/editor/todo";
 import { isDesktopApp } from "@/lib/ai/skills";
@@ -163,6 +163,12 @@ export function EditorView() {
     openPageRef,
     conflict,
     resolveConflict,
+    remoteChange,
+    reloadRemoteChange,
+    mergeRemoteChange,
+    dismissRemoteChange,
+    leaveDeletedPage,
+    checkRemoteVersion,
     importState,
     viewing,
     setViewing,
@@ -636,11 +642,10 @@ export function EditorView() {
             if (!active) return;
             const current = pageRef.current?.id;
             if (current && ids.includes(current)) {
-              await refreshCurrent();
-              return;
+              await checkRemoteVersion(current);
             }
-            const list = await listRemote(active);
-            if (sessionRef.current === active) setNodes(list);
+            const list = await listRemote(active).catch(() => null);
+            if (list && sessionRef.current === active) setNodes(list);
           },
         }}
         onClose={() => setWikiOpen(false)}
@@ -706,6 +711,13 @@ export function EditorView() {
         </DialogContent>
       </Dialog>
       <ConflictDialog conflict={conflict} onResolve={(choices, ai) => void resolveConflict(choices, ai)} />
+      <DocumentChangedDialog
+        change={remoteChange}
+        onReload={reloadRemoteChange}
+        onMerge={mergeRemoteChange}
+        onDismiss={dismissRemoteChange}
+        onLeaveDeleted={leaveDeletedPage}
+      />
       <Dialog open={pendingDeleteId !== null} onOpenChange={(open) => !open && cancelRemove()}>
         <DialogContent>
           <DialogHeader>

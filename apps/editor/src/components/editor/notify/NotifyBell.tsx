@@ -87,7 +87,7 @@ export function NotifyBell({ session, className, onWriteTodo, onOpenPage }: Prop
       setSnapshot((prev) => (prev ? { ...prev, todos: cachedTodoTasks() } : prev));
     });
     const stopSocket = retainNotifySocket(session, (event) => {
-      if (event.type !== "event") return;
+      if (event.type !== "event" || event.kind === "document") return;
       if (event.kind === "notice" && event.action === "created") {
         setTab("unread");
       }

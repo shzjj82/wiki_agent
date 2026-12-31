@@ -17,17 +17,22 @@ const RESULT_CLOSE = "</mcp_result>";
  * 兼容 DeepSeek 原生 DSML 工具调用格式及其变体：
  * <｜DSML｜function_calls> / <｜｜DSML｜｜ calls> / <|DSML|invoke ...> / </｜｜DSML｜｜ parameter>
  */
-const DSML_TAG = "[|｜]+\\s*DSML\\s*[|｜]+\\s*";
+const DSML_BAR = "[|｜│∣ǀ┃¦]";
+const DSML_TAG = `(?:\\s*${DSML_BAR})+\\s*DSML\\s*(?:${DSML_BAR}\\s*)+`;
 const DSML_OPEN_BLOCK = new RegExp(`<${DSML_TAG}(?:function_|tool_)?calls\\b[^>]*>`, "i");
 const DSML_CLOSE_BLOCK = new RegExp(`</${DSML_TAG}(?:function_|tool_)?calls\\s*>`, "i");
 const DSML_OPEN_INVOKE = new RegExp(`<${DSML_TAG}invoke\\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\\/?)>`, "i");
 const DSML_CLOSE_INVOKE = new RegExp(`</${DSML_TAG}invoke\\s*>`, "i");
 const DSML_PARAM = new RegExp(`<${DSML_TAG}parameter\\b((?:[^>"']|"[^"]*"|'[^']*')*?)>([\\s\\S]*?)</${DSML_TAG}parameter\\s*>`, "gi");
-const DSML_CLOSE_TAIL = new RegExp(`(?:</${DSML_TAG}(?:parameter|invoke|(?:function_|tool_)?calls)\\s*>\\s*)+`, "i");
-const DSML_ANY_TAG_TEST = new RegExp(`</?${DSML_TAG}[\\w-]+(?:\\s+(?:[^>"']|"[^"]*"|'[^']*')*?)?\\s*/?>`, "i");
-const DSML_ANY_TAG_GLOBAL = new RegExp(`</?${DSML_TAG}[\\w-]+(?:\\s+(?:[^>"']|"[^"]*"|'[^']*')*?)?\\s*/?>`, "gi");
-const DSML_HIDE_START = new RegExp(`</?${DSML_TAG}(?:(?:function_|tool_)?calls|invoke|parameter)\\b`, "i");
-const DSML_PARTIAL = /^<\/?(?:[|｜]+(?:\s*(?:d(?:s(?:m(?:l(?:\s*[|｜]*(?:\s*[a-z_]*)?)?)?)?)?)?)?)?$/i;
+const DSML_CLOSE_TAIL = new RegExp(
+  `(?:(?:</${DSML_TAG}(?:parameter|invoke|(?:function_|tool_)?calls)\\s*>|<${DSML_TAG}parameter\\b(?:[^>"']|"[^"]*"|'[^']*')*>[\\s\\S]*?</${DSML_TAG}parameter\\s*>)\\s*)+`,
+  "i",
+);
+const DSML_LEADING_CLOSERS = new RegExp(`^(?:\\s*</${DSML_TAG}(?:parameter|invoke|(?:function_|tool_)?calls)\\s*>)+`, "i");
+const DSML_ANY_TAG_TEST = new RegExp(`</?${DSML_TAG}[^>]*>`, "i");
+const DSML_ANY_TAG_GLOBAL = new RegExp(`</?${DSML_TAG}[^>]*>`, "gi");
+const DSML_HIDE_START = new RegExp(`</?${DSML_TAG}`, "i");
+const DSML_PARTIAL = /^<\/?(?:\s*[|｜│∣ǀ┃¦]+(?:\s*(?:d(?:s(?:m(?:l(?:\s*[|｜│∣ǀ┃¦]*(?:\s*[^<>]*)?)?)?)?)?)?)?)?$/i;
 
 /** 深度模式的这几个只读工具由服务端执行 */
 export const SERVER_TOOLS = new Set(["search_articles", "list_articles", "read_article"]);
@@ -171,7 +176,10 @@ function coerce(tool: McpTool, args: Record<string, unknown>): Record<string, un
         out[key] = n;
       }
     } else {
-      out[key] = typeof value === "string" ? value : String(value);
+      const cleaned = stripStrayDsml(typeof value === "string" ? value : String(value));
+      if (cleaned) {
+        out[key] = cleaned;
+      }
     }
   }
   return out;
@@ -192,21 +200,26 @@ function unfence(body: string): string {
 function readBlock(attrText: string, body: string): { name: string; args: Record<string, unknown> } | null {
   const { tool, name, ...attrs } = readAttrs(attrText);
   const named = tool || name || "";
-  const text = unfence(body);
+  const extraParams = extractDsmlParams(body);
+  const bodyWithoutParams = extraParams.hasParams ? body.replace(DSML_PARAM, "") : body;
+  const text = stripStrayDsml(unfence(bodyWithoutParams));
   if (!named || (text.startsWith("{") && text.endsWith("}"))) {
     try {
       const parsed = JSON.parse(text) as Record<string, unknown>;
       const inner = parsed.arguments ?? parsed.args ?? parsed.parameters;
       const args = inner && typeof inner === "object" ? (inner as Record<string, unknown>) : parsed;
       const toolName = named || String(parsed.tool ?? parsed.name ?? "");
-      return toolName ? { name: toolName, args: { ...args, ...attrs } } : null;
+      return toolName ? { name: toolName, args: { ...args, ...extraParams.args, ...attrs } } : null;
     } catch {
       if (!named) {
         return null;
       }
     }
   }
-  return { name: named, args: { ...attrs, ...(text ? { markdown: text } : {}) } };
+  return {
+    name: named,
+    args: { ...extraParams.args, ...attrs, ...(text && !extraParams.args.markdown ? { markdown: text } : {}) },
+  };
 }
 
 /** 模型有时把调用包在代码块里，连同外层围栏一起拿掉 */
@@ -254,10 +267,8 @@ function parseDsmlParamValue(raw: string, stringAttr?: string): unknown {
   return trimmed;
 }
 
-function readDsmlInvoke(attrText: string, body: string): { name: string; args: Record<string, unknown> } | null {
-  const { name, tool, ...attrs } = readAttrs(attrText);
-  const named = name || tool || "";
-  const args: Record<string, unknown> = { ...attrs };
+function extractDsmlParams(body: string): { hasParams: boolean; args: Record<string, unknown> } {
+  const args: Record<string, unknown> = {};
   let hasParams = false;
   for (const match of body.matchAll(DSML_PARAM)) {
     const paramAttrs = readAttrs(match[1] ?? "");
@@ -266,19 +277,32 @@ function readDsmlInvoke(attrText: string, body: string): { name: string; args: R
       continue;
     }
     hasParams = true;
-    args[key] = parseDsmlParamValue(match[2] ?? "", paramAttrs.string);
+    const raw = parseDsmlParamValue(match[2] ?? "", paramAttrs.string);
+    args[key] = typeof raw === "string" ? stripStrayDsml(raw) : raw;
   }
-  if (hasParams) {
-    return named ? { name: named, args } : null;
+  return { hasParams, args };
+}
+
+function readDsmlInvoke(attrText: string, body: string): { name: string; args: Record<string, unknown> } | null {
+  const { name, tool, ...attrs } = readAttrs(attrText);
+  const named = name || tool || "";
+  const extracted = extractDsmlParams(body);
+  if (extracted.hasParams) {
+    return named ? { name: named, args: { ...attrs, ...extracted.args } } : null;
   }
   return readBlock(attrText, body);
 }
 
-function stripStrayDsml(text: string): string {
+/** 清除任何残留的 DeepSeek DSML 标签及其孤立 parameter 块 */
+export function stripStrayDsml(text: string): string {
   if (!DSML_ANY_TAG_TEST.test(text)) {
     return text;
   }
-  return text.replace(DSML_ANY_TAG_GLOBAL, "").replace(/\n{3,}/g, "\n\n").trim();
+  return text
+    .replace(DSML_PARAM, "")
+    .replace(DSML_ANY_TAG_GLOBAL, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export function hasMcpCall(text: string | undefined): boolean {
@@ -306,7 +330,7 @@ export function extractMcpCalls(
     }
   };
 
-  const extractDsmlInvokes = (inner: string): { found: number; truncated: boolean } => {
+  const extractDsmlInvokes = (inner: string, hasCloseBlock: boolean): { found: number; truncated: boolean } => {
     let found = 0;
     let cursor = inner;
     while (true) {
@@ -320,11 +344,22 @@ export function extractMcpCalls(
         cursor = afterHead;
       } else {
         const end = DSML_CLOSE_INVOKE.exec(afterHead);
-        if (!end) {
-          return { found, truncated: true };
+        if (end) {
+          body = afterHead.slice(0, end.index);
+          cursor = afterHead.slice(end.index + end[0].length);
+        } else {
+          // DeepSeek 有时省略 </｜｜DSML｜｜ invoke>，直接写下一个 invoke 或 </｜｜DSML｜｜ calls>
+          const nextInvoke = DSML_OPEN_INVOKE.exec(afterHead);
+          if (nextInvoke) {
+            body = afterHead.slice(0, nextInvoke.index);
+            cursor = afterHead.slice(nextInvoke.index);
+          } else if (hasCloseBlock) {
+            body = afterHead;
+            cursor = "";
+          } else {
+            return { found, truncated: true };
+          }
         }
-        body = afterHead.slice(0, end.index);
-        cursor = afterHead.slice(end.index + end[0].length);
       }
       found += 1;
       pushBlock(readDsmlInvoke(head[1] ?? "", body), true);
@@ -352,20 +387,22 @@ export function extractMcpCalls(
       if (!head[2]) {
         let end = after.indexOf(CLOSE);
         let closeLen = CLOSE.length;
+        let dsmlExtra = "";
         if (end < 0) {
-          // 模型偶尔开头写了 <mcp_call>，末尾却按 DSML 闭合
+          // 模型偶尔开头写了 <mcp_call>，末尾却按 DSML 闭合（甚至后面还跟了 <｜｜DSML｜｜ parameter ...> 和 </｜｜DSML｜｜ calls>）
           const dsmlTail = DSML_CLOSE_TAIL.exec(after);
           if (dsmlTail) {
             end = dsmlTail.index;
             closeLen = dsmlTail[0].length;
+            dsmlExtra = dsmlTail[0];
           }
         }
         if (end < 0) {
           invalid.push("调用内容被截断，没有执行。请缩短正文后重试");
           break;
         }
-        body = after.slice(0, end);
-        after = after.slice(end + closeLen);
+        body = dsmlExtra ? `${after.slice(0, end)}\n${dsmlExtra}` : after.slice(0, end);
+        after = after.slice(end + closeLen).replace(DSML_LEADING_CLOSERS, "");
       }
       if (before.fenced) {
         after = after.replace(/^\s*```[ \t]*/, "\n");
@@ -384,7 +421,7 @@ export function extractMcpCalls(
       let after = rest.slice(start + open[0].length);
       const end = DSML_CLOSE_BLOCK.exec(after);
       const inner = end ? after.slice(0, end.index) : after;
-      const parsed = extractDsmlInvokes(inner);
+      const parsed = extractDsmlInvokes(inner, Boolean(end));
       if (!end && (parsed.truncated || !parsed.found)) {
         invalid.push("调用内容被截断，没有执行。请缩短正文后重试");
         break;
@@ -405,13 +442,20 @@ export function extractMcpCalls(
     let after = rest.slice(start + head[0].length);
     let body = "";
     if (!head[2]) {
-      const end = DSML_CLOSE_INVOKE.exec(after);
+      const endInvoke = DSML_CLOSE_INVOKE.exec(after);
+      const endBlock = DSML_CLOSE_BLOCK.exec(after);
+      const end =
+        endInvoke && endBlock
+          ? endInvoke.index <= endBlock.index
+            ? endInvoke
+            : endBlock
+          : (endInvoke ?? endBlock);
       if (!end) {
         invalid.push("调用内容被截断，没有执行。请缩短正文后重试");
         break;
       }
       body = after.slice(0, end.index);
-      after = after.slice(end.index + end[0].length);
+      after = after.slice(end.index + end[0].length).replace(DSML_LEADING_CLOSERS, "");
     }
     if (before.fenced) {
       after = after.replace(/^\s*```[ \t]*/, "\n");

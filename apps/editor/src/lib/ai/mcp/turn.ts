@@ -28,6 +28,7 @@ import {
   refusedWrite,
   resultPageId,
   stripMcpCalls,
+  stripStrayDsml,
   toolsForMode,
   touchedPages,
   wantsWrite,
@@ -118,7 +119,13 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
   let serverMs = 0;
 
   const elapsed = () => Math.max(0, (answerAt || now()) - startedAt - waited);
-  const emit = () => options.onUpdate({ content: held ? "" : hideMcpCalls(content), process: { items }, chained });
+  const cleanLiveItems = (list: ProcessItem[]): ProcessItem[] =>
+    list.flatMap<ProcessItem>((item) => {
+      if (item.kind === "step") return [item];
+      const text = hideMcpCalls(item.text);
+      return text.trim() ? [{ ...item, text }] : [];
+    });
+  const emit = () => options.onUpdate({ content: held ? "" : hideMcpCalls(content), process: { items: cleanLiveItems(items) }, chained });
   const setStep = (step: ChatStep) => {
     items = upsertProcessStep(items, step);
     emit();
@@ -256,7 +263,7 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
             }
           },
           onReasoning: (text) => {
-            current = appendReasoning(current, text);
+            current = appendReasoning(current, stripStrayDsml(text));
             sync();
           },
           onProgress: (text) => {
@@ -287,7 +294,14 @@ export async function runChatTurn(options: TurnOptions): Promise<TurnResult> {
     conversationId = result.conversationId ?? conversationId;
     serverMs = result.durationMs ?? 0;
     // 原生续跑时服务端给的是整轮的完整过程
-    items = native && result.timeline?.length ? result.timeline : [...earlier, ...settleProcess(current, result)];
+    const rawItems = native && result.timeline?.length ? result.timeline : [...earlier, ...settleProcess(current, result)];
+    items = rawItems.flatMap<ProcessItem>((item) => {
+      if (item.kind === "step") {
+        return [item];
+      }
+      const cleaned = item.kind === "note" ? stripMcpCalls(item.text) : stripStrayDsml(item.text);
+      return cleaned.trim() ? [{ ...item, text: cleaned }] : [];
+    });
 
     let calls: McpCall[] = [];
     let invalid: string[] = [];

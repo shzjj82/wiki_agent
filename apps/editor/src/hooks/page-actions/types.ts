@@ -16,9 +16,20 @@ import type { TeamInfo } from "@/store/teamStore";
 import type { PageDraft } from "@/store/draftStore";
 
 export type HistoryMode = "push" | "replace" | "none";
-/** 服务端上我们最后见过的那一版，三方合并的 base */
-export type BaseVersion = { id: string; updatedAt: string; body: EditorJsDocument };
+/** 服务端上我们最后见过的那一版，三方合并和版本比较的基准 */
+export type BaseVersion = { id: string; updatedAt: string; version: number; body: EditorJsDocument };
 export type SaveConflict = { mine: EditorPage; latest: EditorPage; result: MergeResult };
+/** 当前打开的文章在外部（如 AI 改写、其他窗口或成员）发生变更时的弹窗状态 */
+export type RemoteDocumentChange = {
+  pageId: string;
+  action: "updated" | "deleted";
+  title: string;
+  currentVersion: number;
+  remoteVersion: number;
+  remoteUpdatedAt: string;
+  hasLocalChanges: boolean;
+  latest?: EditorPage;
+};
 export type PendingDrop = { file: File; index: number | null };
 export type ViewingFile = { data: AttachmentData; replace: (next: AttachmentData) => void };
 export type FileDeleteAsk = { name: string; resolve: (ok: boolean) => void };
@@ -64,6 +75,8 @@ export type PageActionHost = {
   setEditorEpoch: Dispatch<SetStateAction<number>>;
   setRefreshing: Dispatch<SetStateAction<boolean>>;
   setConflict: Dispatch<SetStateAction<SaveConflict | null>>;
+  remoteChange: RemoteDocumentChange | null;
+  setRemoteChange: Dispatch<SetStateAction<RemoteDocumentChange | null>>;
   saveTimer: MutableRefObject<number>;
   baseRef: MutableRefObject<BaseVersion | null>;
   saveChain: MutableRefObject<Promise<unknown>>;
@@ -71,12 +84,23 @@ export type PageActionHost = {
   editorPageRef: MutableRefObject<string | null>;
   refreshingRef: MutableRefObject<boolean>;
   conflictRef: MutableRefObject<SaveConflict | null>;
+  remoteChangeRef: MutableRefObject<RemoteDocumentChange | null>;
+  ignoredVersionRef: MutableRefObject<{ pageId: string; version: number } | null>;
+  selfVersionsRef: MutableRefObject<Map<string, Set<number>>>;
   openPageRef: MutableRefObject<(id: string, history?: HistoryMode) => Promise<void>>;
   focusedBodyRef: MutableRefObject<EditorJsDocument | null>;
   stale: (nextSession: RemoteSession) => boolean;
   revealDocument: () => void;
   patchSidebarNode: (next: EditorPage) => void;
   refreshSidebar: (active: RemoteSession) => Promise<void>;
+  noteSelfSavedVersion: (pageId: string, version: number) => void;
+  notifyRemoteChange: (change: RemoteDocumentChange) => void;
+  handleDocumentSocketEvent: (event: Extract<import("@/store/notifySocket").NotifySocketEvent, { kind: "document" }>) => Promise<void>;
+  checkRemoteVersion: (pageId: string) => Promise<void>;
+  reloadRemoteChange: () => Promise<void>;
+  mergeRemoteChange: () => Promise<void>;
+  dismissRemoteChange: () => void;
+  leaveDeletedPage: () => Promise<void>;
   mirrorParentLink: (active: RemoteSession, child: EditorPage) => Promise<void>;
   showRemote: (next: EditorPage, dirty: boolean) => void;
   stashPage: (next: EditorPage, dirty: boolean) => void;

@@ -2,6 +2,7 @@ import { trySaveEditor } from "@/lib/document/insertBlocks";
 import { unchangedDocument } from "@/lib/document/equivalent";
 import { mergeDocuments, sameDocument } from "@/lib/document/merge";
 import { isMissingPageError, isRetryableSaveError, orderDrafts, planDraftSync } from "@/lib/document/syncDraft";
+import { documentVersion, isNewerVersion } from "@/lib/document/version";
 import { draftUser, listDirtyDrafts, readDraft, readDraftLocal, writeDraft, writeDraftNow, type PageDraft } from "@/store/draftStore";
 import { retitlePageLink, titleFromBody, saveLocal, type EditorPage } from "@/store/localStore";
 import { promoteDocument } from "@/store/fileStore";
@@ -11,7 +12,7 @@ import type { PageActionHost } from "./types";
 
 function schedulePersist(host: PageActionHost, next: EditorPage) {
   window.clearTimeout(host.saveTimer.current);
-  if (host.conflictRef.current) {
+  if (host.conflictRef.current || host.remoteChangeRef.current) {
     return;
   }
   host.setHint((prev) => (prev === host.t("app.saving") ? prev : host.t("app.saving")));
@@ -74,6 +75,7 @@ export function bindPageSave(host: PageActionHost) {
         if (
           node.title === next.title &&
           node.updatedAt === next.updatedAt &&
+          node.version === next.version &&
           node.parentId === next.parentId &&
           (node.teamId ?? null) === (next.teamId ?? null)
         ) {
@@ -85,6 +87,7 @@ export function bindPageSave(host: PageActionHost) {
           title: next.title,
           parentId: next.parentId,
           updatedAt: next.updatedAt,
+          version: next.version ?? documentVersion(next),
           teamId: next.teamId,
         };
       });
@@ -112,7 +115,8 @@ export function bindPageSave(host: PageActionHost) {
     if (!body) {
       return;
     }
-    await saveRemote(active, { ...parent, body });
+    const saved = await saveRemote(active, { ...parent, body }, {}, parent.updatedAt, documentVersion(parent));
+    host.noteSelfSavedVersion(saved.id, documentVersion(saved));
   };
 
   host.showRemote = (next, dirty) => {
@@ -209,7 +213,7 @@ export function bindPageSave(host: PageActionHost) {
   };
 
   host.persistNow = async (next) => {
-    if (host.conflictRef.current) {
+    if (host.conflictRef.current || host.remoteChangeRef.current) {
       return false;
     }
     const viewingId = host.pageRef.current?.id;
@@ -231,6 +235,7 @@ export function bindPageSave(host: PageActionHost) {
         let { body } = await promoteDocument(host.session, next.body);
         let merged = false;
         let serverVersion: string | undefined;
+        let serverVersionNum: number | undefined;
         const base = host.baseRef.current;
         if (host.sameAsOpened(body)) {
           if (base?.id === next.id) {
@@ -246,9 +251,25 @@ export function bindPageSave(host: PageActionHost) {
             if (host.stale(host.session)) {
               return true;
             }
+            const latestVersion = documentVersion(latest);
             if (!sameDocument(latest.body, body)) {
+              if (host.pageRef.current?.id === next.id && isNewerVersion(latestVersion, base.version)) {
+                host.draftDirtyRef.current = false;
+                host.notifyRemoteChange({
+                  pageId: latest.id,
+                  action: "updated",
+                  title: latest.title || next.title,
+                  currentVersion: base.version,
+                  remoteVersion: latestVersion,
+                  remoteUpdatedAt: latest.updatedAt,
+                  hasLocalChanges: false,
+                  latest,
+                });
+                host.patchSidebarNode(latest);
+                return false;
+              }
               await host.rememberClean(host.session, latest);
-              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, version: latestVersion, body: latest.body };
               if (host.pageRef.current?.id === next.id) {
                 if (await keepNewerTyping(host, next, latest)) {
                   return true;
@@ -263,8 +284,8 @@ export function bindPageSave(host: PageActionHost) {
               host.setError("");
               return true;
             }
-            if (latest.updatedAt !== base.updatedAt) {
-              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+            if (latest.updatedAt !== base.updatedAt || latestVersion !== base.version) {
+              host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, version: latestVersion, body: latest.body };
             }
           }
           const updatedAt = host.baseRef.current?.id === next.id ? host.baseRef.current.updatedAt : next.updatedAt;
@@ -296,6 +317,29 @@ export function bindPageSave(host: PageActionHost) {
             return true;
           }
           serverVersion = latest.updatedAt;
+          serverVersionNum = documentVersion(latest);
+          if (
+            host.pageRef.current?.id === next.id &&
+            isNewerVersion(serverVersionNum, base.version) &&
+            !sameDocument(latest.body, base.body) &&
+            !sameDocument(body, latest.body)
+          ) {
+            const preview = mergeDocuments(base.body, body, latest.body);
+            if (preview.conflicts.length > 0) {
+              window.clearTimeout(host.saveTimer.current);
+              host.notifyRemoteChange({
+                pageId: next.id,
+                action: "updated",
+                title: latest.title || next.title,
+                currentVersion: base.version,
+                remoteVersion: serverVersionNum,
+                remoteUpdatedAt: latest.updatedAt,
+                hasLocalChanges: true,
+                latest,
+              });
+              return false;
+            }
+          }
           const decision = planDraftSync({
             baseBody: base.body,
             localBody: body,
@@ -307,7 +351,7 @@ export function bindPageSave(host: PageActionHost) {
             if (host.stale(host.session)) {
               return true;
             }
-            host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+            host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, version: serverVersionNum, body: latest.body };
             if (host.pageRef.current?.id === next.id) {
               const typed = (await trySaveEditor(host.editorRef.current)) ?? next.body;
               const shown = mergeDocuments(next.body, typed, latest.body).build();
@@ -343,7 +387,15 @@ export function bindPageSave(host: PageActionHost) {
           merged = !sameDocument(body, next.body);
         }
         const previousTitle = base?.id === next.id ? titleFromBody(base.body) : null;
-        const saved = await saveRemote(host.session, { ...next, body, title: titleFromBody(body) }, {}, serverVersion);
+        const saved = await saveRemote(
+          host.session,
+          { ...next, body, title: titleFromBody(body) },
+          {},
+          serverVersion,
+          serverVersionNum,
+        );
+        const savedVersion = documentVersion(saved);
+        host.noteSelfSavedVersion(saved.id, savedVersion);
         await host.rememberClean(host.session, saved);
         const titleChanged = previousTitle === null || previousTitle !== saved.title;
         if (saved.parentId && host.pageRef.current?.id !== saved.parentId && titleChanged) {
@@ -352,7 +404,7 @@ export function bindPageSave(host: PageActionHost) {
         if (host.stale(host.session)) {
           return true;
         }
-        host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
+        host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, version: savedVersion, body: saved.body };
         if (host.pageRef.current?.id === next.id && merged) {
           const typed = (await trySaveEditor(host.editorRef.current)) ?? next.body;
           const shown = mergeDocuments(next.body, typed, saved.body).build();
@@ -384,8 +436,12 @@ export function bindPageSave(host: PageActionHost) {
       return true;
     } catch (err) {
       if (host.session && err instanceof Error && err.message === VERSION_CONFLICT) {
-        // 读到最新版和写入之间又有人保存了：再走一轮，会先取最新版再合并
-        schedulePersist(host, host.pageRef.current?.id === next.id ? host.pageRef.current : next);
+        // 服务端版本已更新：立即检查远端版本并弹窗提醒，防止直接覆盖新改动
+        if (host.pageRef.current?.id === next.id) {
+          void host.checkRemoteVersion(next.id);
+        } else {
+          schedulePersist(host, next);
+        }
         return false;
       }
       if (host.session && host.noteRetryable(err, next.id)) {
@@ -403,6 +459,9 @@ export function bindPageSave(host: PageActionHost) {
     if (!current || !editor) {
       return "clean";
     }
+    if (host.conflictRef.current || host.remoteChangeRef.current) {
+      return "blocked";
+    }
     window.clearTimeout(host.saveTimer.current);
     const body = await trySaveEditor(editor);
     if (!body) {
@@ -416,7 +475,7 @@ export function bindPageSave(host: PageActionHost) {
     const baseBefore = host.baseRef.current;
     const ok = await host.persist({ ...current, body, title: titleFromBody(body) });
     window.clearTimeout(host.saveTimer.current);
-    if (!ok || host.conflictRef.current) {
+    if (!ok || host.conflictRef.current || host.remoteChangeRef.current) {
       return "blocked";
     }
     return host.baseRef.current === baseBefore ? "clean" : "synced";
@@ -430,10 +489,16 @@ export function bindPageSave(host: PageActionHost) {
       teamId: draft.teamId,
       body: draft.body,
       updatedAt: draft.savedAt,
+      version: documentVersion(draft.baseUpdatedAt),
     };
     host.pageRef.current = page;
     host.draftDirtyRef.current = draft.dirty;
-    host.baseRef.current = { id: draft.pageId, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
+    host.baseRef.current = {
+      id: draft.pageId,
+      updatedAt: draft.baseUpdatedAt,
+      version: documentVersion(draft.baseUpdatedAt),
+      body: draft.baseBody,
+    };
     host.setPage(page);
     host.revealDocument();
   };
@@ -449,13 +514,13 @@ export function bindPageSave(host: PageActionHost) {
   };
 
   host.flushDraftsNow = async (active: RemoteSession, prefetched?: ReadonlyMap<string, EditorPage>) => {
-    if (host.conflictRef.current || host.stale(active)) {
+    if (host.conflictRef.current || host.remoteChangeRef.current || host.stale(active)) {
       return;
     }
     const drafts = orderDrafts(await listDirtyDrafts(draftUser(active)).catch(() => [] as PageDraft[]));
     let syncedOpen = false;
     for (const draft of drafts) {
-      if (host.stale(active) || host.conflictRef.current) {
+      if (host.stale(active) || host.conflictRef.current || host.remoteChangeRef.current) {
         return;
       }
       if (host.giveUpRef.current.has(draft.pageId)) {
@@ -479,6 +544,29 @@ export function bindPageSave(host: PageActionHost) {
       if (host.stale(active)) {
         return;
       }
+      const latestVersion = documentVersion(latest);
+      const draftBaseVersion = documentVersion(draft.baseUpdatedAt);
+      if (
+        host.pageRef.current?.id === draft.pageId &&
+        isNewerVersion(latestVersion, draftBaseVersion) &&
+        !sameDocument(latest.body, draft.baseBody) &&
+        !sameDocument(draft.body, latest.body)
+      ) {
+        const preview = mergeDocuments(draft.baseBody, draft.body, latest.body);
+        if (preview.conflicts.length > 0) {
+          host.notifyRemoteChange({
+            pageId: draft.pageId,
+            action: "updated",
+            title: latest.title || draft.title,
+            currentVersion: draftBaseVersion,
+            remoteVersion: latestVersion,
+            remoteUpdatedAt: latest.updatedAt,
+            hasLocalChanges: true,
+            latest,
+          });
+          continue;
+        }
+      }
       const decision = planDraftSync({
         baseBody: draft.baseBody,
         localBody: draft.body,
@@ -489,7 +577,7 @@ export function bindPageSave(host: PageActionHost) {
         await host.rememberClean(active, latest);
         if (host.pageRef.current?.id === draft.pageId) {
           host.draftDirtyRef.current = false;
-          host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+          host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, version: latestVersion, body: latest.body };
           syncedOpen = true;
         }
         host.patchSidebarNode(latest);
@@ -499,7 +587,7 @@ export function bindPageSave(host: PageActionHost) {
         await host.rememberClean(active, latest);
         if (host.pageRef.current?.id === draft.pageId) {
           host.draftDirtyRef.current = false;
-          host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
+          host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, version: latestVersion, body: latest.body };
           syncedOpen = true;
         }
         host.patchSidebarNode(latest);
@@ -520,13 +608,21 @@ export function bindPageSave(host: PageActionHost) {
       }
       try {
         const promoted = await promoteDocument(active, decision.body);
-        const saved = await saveRemote(active, {
-          ...latest,
-          body: promoted.body,
-          title: titleFromBody(promoted.body),
-          parentId: draft.parentId,
-          teamId: draft.teamId,
-        }, {}, latest.updatedAt);
+        const saved = await saveRemote(
+          active,
+          {
+            ...latest,
+            body: promoted.body,
+            title: titleFromBody(promoted.body),
+            parentId: draft.parentId,
+            teamId: draft.teamId,
+          },
+          {},
+          latest.updatedAt,
+          latestVersion,
+        );
+        const savedVersion = documentVersion(saved);
+        host.noteSelfSavedVersion(saved.id, savedVersion);
         await host.rememberClean(active, saved);
         if (host.stale(active)) {
           return;
@@ -549,13 +645,17 @@ export function bindPageSave(host: PageActionHost) {
           host.onEdit(shown);
         } else {
           host.draftDirtyRef.current = false;
-          host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
+          host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, version: savedVersion, body: saved.body };
           host.pageRef.current = saved;
           host.setPage(saved);
           host.patchSidebarNode(saved);
           syncedOpen = true;
         }
       } catch (err) {
+        if (err instanceof Error && err.message === VERSION_CONFLICT && host.pageRef.current?.id === draft.pageId) {
+          void host.checkRemoteVersion(draft.pageId);
+          return;
+        }
         if (host.noteRetryable(err, draft.pageId)) {
           return;
         }
@@ -564,7 +664,7 @@ export function bindPageSave(host: PageActionHost) {
         }
       }
     }
-    if (syncedOpen && !host.conflictRef.current) {
+    if (syncedOpen && !host.conflictRef.current && !host.remoteChangeRef.current) {
       host.setHint(host.t("app.saved"));
       host.setError("");
     }

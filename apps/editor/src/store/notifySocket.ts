@@ -1,4 +1,18 @@
 import { GATEWAY_BASE_URL, prepareSession, type RemoteSession } from "@/store/remoteStore";
+import { documentVersion } from "@/lib/document/version";
+
+export type DocumentSocketAction = "created" | "updated" | "deleted";
+
+export type DocumentSocketItem = {
+  id: string;
+  title: string;
+  parentId: string | null;
+  teamId: string | null;
+  version: number;
+  updatedAt: string;
+  actorId: string | null;
+  clientId: string | null;
+};
 
 export type NotifySocketEvent =
   | { type: "ready"; bizCode: string; userId: string }
@@ -8,6 +22,12 @@ export type NotifySocketEvent =
       kind: "todo" | "notice";
       action: "created" | "updated" | "read-all";
       item?: unknown;
+    }
+  | {
+      type: "event";
+      kind: "document";
+      action: DocumentSocketAction;
+      item: DocumentSocketItem;
     };
 
 type Listener = (event: NotifySocketEvent) => void;
@@ -30,7 +50,26 @@ export function buildNotifySocketUrl(token: string, base = socketBases()[0]): st
   return url.toString();
 }
 
-function asSocketEvent(raw: unknown): NotifySocketEvent | null {
+function parseDocumentSocketItem(raw: unknown): DocumentSocketItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const id = typeof row.id === "string" ? row.id.trim() : "";
+  if (!id) return null;
+  const updatedAt = typeof row.updatedAt === "string" ? row.updatedAt : "";
+  const version = documentVersion({ version: row.version, updatedAt });
+  return {
+    id,
+    title: typeof row.title === "string" ? row.title : "",
+    parentId: typeof row.parentId === "string" && row.parentId ? row.parentId : null,
+    teamId: typeof row.teamId === "string" && row.teamId ? row.teamId : null,
+    version,
+    updatedAt: updatedAt || (version > 0 ? new Date(version).toISOString() : ""),
+    actorId: typeof row.actorId === "string" && row.actorId ? row.actorId : null,
+    clientId: typeof row.clientId === "string" && row.clientId ? row.clientId : null,
+  };
+}
+
+export function parseNotifySocketEvent(raw: unknown): NotifySocketEvent | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
   const type = typeof row.type === "string" ? row.type : "";
@@ -45,6 +84,15 @@ function asSocketEvent(raw: unknown): NotifySocketEvent | null {
     return { type: "error", message: typeof row.message === "string" ? row.message : "socket error" };
   }
   if (type === "event") {
+    if (row.kind === "document") {
+      const action =
+        row.action === "created" || row.action === "updated" || row.action === "deleted"
+          ? row.action
+          : null;
+      const item = parseDocumentSocketItem(row.item);
+      if (!action || !item) return null;
+      return { type: "event", kind: "document", action, item };
+    }
     const kind = row.kind === "todo" || row.kind === "notice" ? row.kind : null;
     const action =
       row.action === "created" || row.action === "updated" || row.action === "read-all" ? row.action : null;
@@ -113,7 +161,7 @@ export function connectNotifySocket(
       });
       socket.addEventListener("message", (ev) => {
         try {
-          const parsed = asSocketEvent(JSON.parse(String(ev.data)));
+          const parsed = parseNotifySocketEvent(JSON.parse(String(ev.data)));
           if (parsed) onEvent(parsed);
         } catch {
           // ignore malformed

@@ -4,17 +4,20 @@ import { useTranslation } from "react-i18next";
 import { useWorkspace } from "@/layouts/workspace/context";
 import { trySaveEditor } from "@/lib/document/insertBlocks";
 import { listRemote, loadRemote, type RemoteSession } from "@/store/remoteStore";
+import { retainNotifySocket } from "@/store/notifySocket";
 import { saveLocal, titleFromBody, type EditorPage, type PageNode } from "@/store/localStore";
 import { sameDocument } from "@/lib/document/merge";
+import { documentVersion, isNewerVersion } from "@/lib/document/version";
 import { bindPageConflict } from "./page-actions/conflict";
 import { bindPageExport } from "./page-actions/exportPage";
 import { bindPageImportDrop } from "./page-actions/importDrop";
 import { bindPageOpen } from "./page-actions/open";
+import { bindPageRemoteChange } from "./page-actions/remoteChange";
 import { bindPageSave } from "./page-actions/save";
 import { bindPageTodo } from "./page-actions/todoBind";
-import type { FileDeleteAsk, PageActionHost, PendingDrop, SaveConflict, ViewingFile } from "./page-actions/types";
+import type { FileDeleteAsk, PageActionHost, PendingDrop, RemoteDocumentChange, SaveConflict, ViewingFile } from "./page-actions/types";
 
-export type { SaveConflict } from "./page-actions/types";
+export type { RemoteDocumentChange, SaveConflict } from "./page-actions/types";
 
 /** 团队文章没有输入时多久看一次远端 */
 const PULL_MS = 20_000;
@@ -70,9 +73,13 @@ export function usePageActions({
   const editorPageRef = useRef<string | null>(null);
   const openSeqRef = useRef(0);
   const [conflict, setConflict] = useState<SaveConflict | null>(null);
+  const [remoteChange, setRemoteChange] = useState<RemoteDocumentChange | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const refreshingRef = useRef(false);
   const conflictRef = useRef<SaveConflict | null>(null);
+  const remoteChangeRef = useRef<RemoteDocumentChange | null>(null);
+  const ignoredVersionRef = useRef<{ pageId: string; version: number } | null>(null);
+  const selfVersionsRef = useRef(new Map<string, Set<number>>());
   const openPageRef = useRef<(id: string, history?: "push" | "replace" | "none") => Promise<void>>(async () => undefined);
   /** 这一页自动聚焦之后，编辑器保存出来的正文。离开失焦时再保存，和它对上就不 PUT。 */
   const focusedBodyRef = useRef<import("@myblog/shared").EditorJsDocument | null>(null);
@@ -114,6 +121,8 @@ export function usePageActions({
     setEditorEpoch,
     setRefreshing,
     setConflict,
+    remoteChange,
+    setRemoteChange,
     saveTimer,
     baseRef,
     saveChain,
@@ -122,11 +131,15 @@ export function usePageActions({
     openSeqRef,
     refreshingRef,
     conflictRef,
+    remoteChangeRef,
+    ignoredVersionRef,
+    selfVersionsRef,
     openPageRef,
     focusedBodyRef,
   } as PageActionHost;
 
   bindPageSave(host);
+  bindPageRemoteChange(host);
   bindPageOpen(host);
   bindPageImportDrop(host);
   bindPageExport(host);
@@ -135,11 +148,34 @@ export function usePageActions({
 
   useEffect(() => {
     if (page && session && !draftDirtyRef.current) {
-      baseRef.current = { id: page.id, updatedAt: page.updatedAt, body: page.body };
+      baseRef.current = {
+        id: page.id,
+        updatedAt: page.updatedAt,
+        version: documentVersion(page),
+        body: page.body,
+      };
     }
     // draftDirtyRef 是 ref，只在 page 换了的时候看一眼
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, session]);
+
+  /** 订阅服务端实时通知 WebSocket（与页头铃铛共用同一条连接），监听文档变更事件并比较时间戳版本 */
+  const handleSocketEventRef = useRef(host.handleDocumentSocketEvent);
+  handleSocketEventRef.current = host.handleDocumentSocketEvent;
+
+  useEffect(() => {
+    if (!session) {
+      remoteChangeRef.current = null;
+      setRemoteChange(null);
+      ignoredVersionRef.current = null;
+      return;
+    }
+    return retainNotifySocket(session, (event) => {
+      if (event.type === "event" && event.kind === "document") {
+        void handleSocketEventRef.current(event);
+      }
+    });
+  }, [session]);
 
   useEffect(() => {
     editorPageRef.current = editorReady ? (pageRef.current?.id ?? null) : null;
@@ -228,7 +264,7 @@ export function usePageActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedDrop, editorReady, page?.id]);
 
-  /** 没有未保存的改动时，切回窗口或定时拉一次远端和侧栏，避免旧页签盖掉别处新建的子页面 */
+  /** Socket 断线重连或切回窗口时的兜底检查：发现远端时间戳版本更新时弹出文章变更提醒 */
   useEffect(() => {
     const id = page?.id;
     if (!session || !id) {
@@ -237,7 +273,7 @@ export function usePageActions({
     let busy = false;
     const pull = async (force = false) => {
       const base = baseRef.current;
-      if (busy || document.hidden || conflictRef.current) {
+      if (busy || document.hidden || conflictRef.current || remoteChangeRef.current) {
         return;
       }
       busy = true;
@@ -246,27 +282,37 @@ export function usePageActions({
         if (list && !host.stale(session)) {
           setNodes(list);
         }
-        if (draftDirtyRef.current || base?.id !== id) {
+        if (base?.id !== id) {
+          return;
+        }
+        if (!force && draftDirtyRef.current) {
           return;
         }
         if (!force && !readOnlyRef.current && document.activeElement?.closest(".notion-editor")) {
           return;
         }
         const latest = await loadRemote(session, id).catch(() => null);
-        if (!latest || host.stale(session) || draftDirtyRef.current || pageRef.current?.id !== id || baseRef.current !== base) {
+        if (!latest || host.stale(session) || pageRef.current?.id !== id || baseRef.current !== base) {
           return;
         }
-        if (latest.updatedAt === base.updatedAt) {
+        const latestVersion = documentVersion(latest);
+        if (!isNewerVersion(latestVersion, base.version)) {
           return;
         }
         if (sameDocument(latest.body, base.body)) {
-          baseRef.current = { ...base, updatedAt: latest.updatedAt };
+          baseRef.current = { ...base, updatedAt: latest.updatedAt, version: latestVersion };
           return;
         }
-        host.baseRef.current = { id: latest.id, updatedAt: latest.updatedAt, body: latest.body };
-        await host.rememberClean(session, latest).catch(() => undefined);
-        host.showRemote(latest, false);
-        setHint(t(latest.teamId ? "collab.pulled" : "collab.mergedOwn"));
+        host.notifyRemoteChange({
+          pageId: latest.id,
+          action: "updated",
+          title: latest.title || pageRef.current?.title || "",
+          currentVersion: base.version,
+          remoteVersion: latestVersion,
+          remoteUpdatedAt: latest.updatedAt,
+          hasLocalChanges: draftDirtyRef.current,
+          latest,
+        });
       } finally {
         busy = false;
       }
@@ -300,6 +346,12 @@ export function usePageActions({
     openPageRef,
     conflict,
     resolveConflict: host.resolveConflict,
+    remoteChange,
+    reloadRemoteChange: host.reloadRemoteChange,
+    mergeRemoteChange: host.mergeRemoteChange,
+    dismissRemoteChange: host.dismissRemoteChange,
+    leaveDeletedPage: host.leaveDeletedPage,
+    checkRemoteVersion: host.checkRemoteVersion,
     importState: { open: importOpen, busy: importBusy, drop: pendingDrop },
     viewing,
     setViewing,

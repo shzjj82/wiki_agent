@@ -17,6 +17,7 @@ import { createRemote, listRemote, loadRemote, removeRemote, reparentRemote, sav
 import { canWriteTeam, writeActiveTeamId } from "@/store/teamStore";
 import { draftUser, readDraft } from "@/store/draftStore";
 import { mergeDocuments } from "@/lib/document/merge";
+import { documentVersion } from "@/lib/document/version";
 import { isMissingPageError, isRetryableSaveError, planDraftSync } from "@/lib/document/syncDraft";
 import type { PageActionHost } from "./types";
 import { isCurrentOpen } from "@/lib/document/editorChange";
@@ -32,6 +33,9 @@ export function bindPageOpen(host: PageActionHost) {
     host.setError("");
     host.setReveal(null);
     if (host.pageRef.current?.id !== id) {
+      host.remoteChangeRef.current = null;
+      host.setRemoteChange(null);
+      host.ignoredVersionRef.current = null;
       await host.flushEditing();
     } else {
       // 从空团队回到同一篇时编辑器会重新挂载，先换上最新的正文
@@ -108,7 +112,12 @@ export function bindPageOpen(host: PageActionHost) {
       const healed = withLivePageLinks({ ...loaded, body: draft.body, title: titleFromBody(draft.body) }, list);
       host.pageRef.current = healed;
       host.draftDirtyRef.current = draft.dirty;
-      host.baseRef.current = { id, updatedAt: draft.baseUpdatedAt, body: draft.baseBody };
+      host.baseRef.current = {
+        id,
+        updatedAt: draft.baseUpdatedAt,
+        version: documentVersion(draft.baseUpdatedAt),
+        body: draft.baseBody,
+      };
       if (list !== host.nodes) {
         host.setNodes(list);
       }
@@ -227,13 +236,21 @@ export function bindPageOpen(host: PageActionHost) {
       nextBody = latest.body;
     }
     const linked = nextBody.blocks.some((item) => item.type === "pageLink" && String(item.data.pageId ?? "") === link.pageId);
-    const saved = await saveRemote(host.session, {
-      ...latest,
-      body: linked ? nextBody : { ...nextBody, blocks: [...nextBody.blocks, block] },
-    }, {}, latest.updatedAt);
+    const saved = await saveRemote(
+      host.session,
+      {
+        ...latest,
+        body: linked ? nextBody : { ...nextBody, blocks: [...nextBody.blocks, block] },
+      },
+      {},
+      latest.updatedAt,
+      documentVersion(latest),
+    );
+    const savedVersion = documentVersion(saved);
+    host.noteSelfSavedVersion(saved.id, savedVersion);
     await host.rememberClean(host.session, saved).catch(() => undefined);
     if (host.pageRef.current?.id === parentId) {
-      host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, body: saved.body };
+      host.baseRef.current = { id: saved.id, updatedAt: saved.updatedAt, version: savedVersion, body: saved.body };
     }
   };
 

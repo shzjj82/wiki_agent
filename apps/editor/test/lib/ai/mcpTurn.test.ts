@@ -154,6 +154,78 @@ describe("mcp text protocol", () => {
     const stray = "这是普通回答。\n</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>";
     const parsedStray = extractMcpCalls(stray, tools);
     expect(parsedStray).toEqual({ text: "这是普通回答。", calls: [], invalid: [] });
+
+    // 真实复现 1：<mcp_call> 结尾混入 </｜｜DSML｜｜ parameter> + <｜｜DSML｜｜ parameter name="title"> + </｜｜DSML｜｜ calls>（无 </mcp_call>）
+    const mixedParams = [
+      "我来帮你新建这篇文章。",
+      '<mcp_call tool="create_article">',
+      "## 模型家族",
+      "DeepSeek-V3 与 R1。",
+      "</｜｜DSML｜｜ parameter>",
+      '<｜｜DSML｜｜ parameter name="title" string="true">DeepSeek 概览：模型家族、关键技术与人机协作定位</｜｜DSML｜｜ parameter>',
+      "</｜｜DSML｜｜ calls>",
+    ].join("\n");
+    const parsedMixed = extractMcpCalls(mixedParams, tools);
+    expect(parsedMixed.text).toBe("我来帮你新建这篇文章。");
+    expect(parsedMixed.invalid).toEqual([]);
+    expect(parsedMixed.calls).toEqual([
+      {
+        id: "mcp_1",
+        name: "create_article",
+        args: {
+          title: "DeepSeek 概览：模型家族、关键技术与人机协作定位",
+          markdown: "## 模型家族\nDeepSeek-V3 与 R1。",
+        },
+      },
+    ]);
+
+    // 真实复现 2：<mcp_call> ... </mcp_call> 正文内部夹带 DSML 闭合和参数标签
+    const embeddedInMcp = `${mixedParams}\n</mcp_call>`;
+    const parsedEmbedded = extractMcpCalls(embeddedInMcp, tools);
+    expect(parsedEmbedded.text).toBe("我来帮你新建这篇文章。");
+    expect(parsedEmbedded.calls).toEqual([
+      {
+        id: "mcp_1",
+        name: "create_article",
+        args: {
+          title: "DeepSeek 概览：模型家族、关键技术与人机协作定位",
+          markdown: "## 模型家族\nDeepSeek-V3 与 R1。",
+        },
+      },
+    ]);
+
+    // 真实复现 3：DSML calls 省略了 </｜｜DSML｜｜ invoke>，直接以 </｜｜DSML｜｜ calls> 结尾
+    const missingCloseInvoke = [
+      "开始写入。",
+      "<｜｜DSML｜｜ calls>",
+      '<｜｜DSML｜｜ invoke name="create_article">',
+      '<｜｜DSML｜｜ parameter name="markdown" string="true">## 简介\n正文</｜｜DSML｜｜ parameter>',
+      '<｜｜DSML｜｜ parameter name="title" string="true">DeepSeek 概览：模型家族、关键技术与人机协作定位</｜｜DSML｜｜ parameter>',
+      "</｜｜DSML｜｜ calls>",
+    ].join("\n");
+    const parsedMissingInvoke = extractMcpCalls(missingCloseInvoke, tools);
+    expect(parsedMissingInvoke.text).toBe("开始写入。");
+    expect(parsedMissingInvoke.invalid).toEqual([]);
+    expect(parsedMissingInvoke.calls).toEqual([
+      {
+        id: "mcp_1",
+        name: "create_article",
+        args: {
+          title: "DeepSeek 概览：模型家族、关键技术与人机协作定位",
+          markdown: "## 简介\n正文",
+        },
+      },
+    ]);
+
+    // 真实复现 4：纯文本结尾残留整段 </｜｜DSML｜｜ parameter> + <｜｜DSML｜｜ parameter ...> + </｜｜DSML｜｜ calls>
+    const strayWithParam = [
+      "已完成整理。",
+      "</｜｜DSML｜｜ parameter>",
+      '<｜｜DSML｜｜ parameter name="title" string="true">DeepSeek 概览：模型家族、关键技术与人机协作定位</｜｜DSML｜｜ parameter>',
+      "</｜｜DSML｜｜ calls>",
+    ].join("\n");
+    expect(extractMcpCalls(strayWithParam, tools)).toEqual({ text: "已完成整理。", calls: [], invalid: [] });
+    expect(hideMcpCalls(strayWithParam)).toBe("已完成整理。");
   });
 
   it("keeps encoded results within the limit", () => {

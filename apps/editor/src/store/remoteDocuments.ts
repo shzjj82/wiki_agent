@@ -1,6 +1,7 @@
 import type { EditorJsDocument } from "@myblog/shared";
 import { starterArticleDocument } from "@myblog/shared";
 import { titleFromBody, type EditorPage, type PageNode } from "@/lib/document/pageModel";
+import { documentVersion, editorClientId } from "@/lib/document/version";
 import { t } from "@/i18n";
 import { request, WIKI_APP_CODE, type RemoteSession } from "./remoteSession";
 
@@ -20,11 +21,14 @@ function toNode(raw: unknown): PageNode | null {
   }
   const parent = row.parentId;
   const rawTeam = row.teamId ?? row.team_id;
+  const updatedAt = typeof row.updatedAt === "string" ? row.updatedAt : "";
+  const version = documentVersion({ version: row.version, updatedAt });
   return {
     id,
     title: typeof row.title === "string" && row.title.trim() ? row.title : t("common.untitled"),
     parentId: typeof parent === "string" ? parent : null,
-    updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : "",
+    updatedAt,
+    version,
     teamId: typeof rawTeam === "string" && rawTeam ? rawTeam : null,
   };
 }
@@ -132,14 +136,21 @@ export async function createRemote(
 /** 网关启用版本检查后，基准过旧时返回这个代码（HTTP 409） */
 export const VERSION_CONFLICT = "VERSION_CONFLICT";
 
-/** `baseUpdatedAt`：这次修改所依据的服务端版本。网关据此拒绝覆盖别人刚保存的内容；还没启用检查时会忽略它。 */
+/** `baseVersion` / `baseUpdatedAt`：这次修改所依据的服务端时间戳版本；`clientId` 用于服务端广播时识别本标签页自保存。 */
 export async function saveRemote(
   session: RemoteSession,
   page: EditorPage,
   props: Record<string, unknown> = {},
   baseUpdatedAt?: string,
+  baseVersion?: number,
 ): Promise<EditorPage> {
   const title = titleFromBody(page.body);
+  const expectedVersion =
+    typeof baseVersion === "number" && Number.isFinite(baseVersion) && baseVersion > 0
+      ? Math.trunc(baseVersion)
+      : baseUpdatedAt
+        ? documentVersion(baseUpdatedAt)
+        : 0;
   const data = await request<{ post?: unknown; document?: unknown }>(session, "PUT", `${WIKI_DOCUMENTS}/${encodeURIComponent(page.id)}`, {
     title,
     type: "life",
@@ -149,11 +160,17 @@ export async function saveRemote(
     coverUrl: "",
     props,
     body: page.body,
+    clientId: editorClientId(),
     ...(page.teamId !== undefined ? { teamId: page.teamId } : {}),
     ...(baseUpdatedAt ? { baseUpdatedAt } : {}),
+    ...(expectedVersion > 0 ? { baseVersion: expectedVersion } : {}),
   });
   const saved = toPage(data.post ?? data.document);
-  return saved ?? { ...page, title, updatedAt: new Date().toISOString() };
+  if (saved) {
+    return saved;
+  }
+  const now = Date.now();
+  return { ...page, title, updatedAt: new Date(now).toISOString(), version: now };
 }
 
 export async function reparentRemote(session: RemoteSession, id: string, parentId: string | null): Promise<void> {
